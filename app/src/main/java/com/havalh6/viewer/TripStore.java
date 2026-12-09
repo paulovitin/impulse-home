@@ -13,6 +13,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -31,7 +32,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
     static final int DETAIL_TRIPS = 30;
     private static final String DB_NAME = "trips.db";
     static final int ROUTE_POINTS = 300;
-    private static final int DB_VERSION = 7;
+    private static final int DB_VERSION = 8;
 
     TripStore(Context context) {
         super(context.getApplicationContext(), DB_NAME, null, DB_VERSION);
@@ -70,6 +71,17 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         createClasses(db);
         createRangeCycles(db);
         createSettings(db);
+        createVideo(db);
+    }
+
+    /**
+     * Which trips had camera video (TripMedia), kept forever: a row per trip. Video is pruned after
+     * days, so this is what lets a trip say its video was deleted instead of looking unrecorded.
+     * {@code video_ms} is the most video the trip ever had; {@code deleted_ms} is set once none is left.
+     */
+    private static void createVideo(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE trip_video (trip_start INTEGER PRIMARY KEY, first_ms INTEGER NOT NULL,"
+                + "last_ms INTEGER NOT NULL, video_ms INTEGER NOT NULL DEFAULT 0, deleted_ms INTEGER)");
     }
 
     /**
@@ -205,6 +217,9 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         }
         if (oldVersion < 7) {
             createClasses(db);
+        }
+        if (oldVersion < 8) {
+            createVideo(db);
         }
     }
 
@@ -795,6 +810,67 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 out.put(trip);
             }
         } catch (JSONException ignored) {
+        }
+        return out.toString();
+    }
+
+    /** Saved trips ending at or after {@code fromMs}, oldest first: what recordings join to (TripMedia). */
+    List<TripMedia.Trip> tripSpans(long fromMs) {
+        List<TripMedia.Trip> out = new ArrayList<>();
+        String sql = "SELECT start_ms, end_ms, km FROM trips WHERE end_ms >= ? ORDER BY start_ms";
+        try (Cursor c = getReadableDatabase().rawQuery(sql, new String[]{String.valueOf(fromMs)})) {
+            while (c.moveToNext()) out.add(new TripMedia.Trip(c.getLong(0), c.getLong(1), c.isNull(2) ? 0 : c.getDouble(2)));
+        } catch (RuntimeException e) {
+            Log.w(TAG, "trip spans unavailable", e);
+        }
+        return out;
+    }
+
+    /**
+     * The trips that have video now ({@code now}: trip start -> first, last, video ms, from
+     * TripMedia.videoByTrip). Each is written as having video; every other trip that had video
+     * and is not in {@code now} has lost all of it, and is stamped deleted at {@code at}.
+     */
+    void syncVideo(Map<Long, long[]> now, long at) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (Map.Entry<Long, long[]> e : now.entrySet()) {
+                long[] v = e.getValue();
+                String start = String.valueOf(e.getKey());
+                db.execSQL("INSERT OR IGNORE INTO trip_video (trip_start, first_ms, last_ms, video_ms) VALUES (?, ?, ?, ?)",
+                        new Object[]{e.getKey(), v[0], v[1], v[2]});
+                db.execSQL("UPDATE trip_video SET first_ms = MIN(first_ms, ?), last_ms = MAX(last_ms, ?),"
+                        + " video_ms = MAX(video_ms, ?), deleted_ms = NULL WHERE trip_start = ?",
+                        new Object[]{v[0], v[1], v[2], start});
+            }
+            StringBuilder keep = new StringBuilder();
+            for (Long k : now.keySet()) keep.append(keep.length() == 0 ? "" : ",").append(k);
+            db.execSQL("UPDATE trip_video SET deleted_ms = ? WHERE deleted_ms IS NULL"
+                    + (keep.length() == 0 ? "" : " AND trip_start NOT IN (" + keep + ")"), new Object[]{at});
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Video history of trips starting at or after {@code fromMs}: [{trip, first, last, videoMs, deleted}]. */
+    String videoJson(long fromMs) {
+        JSONArray out = new JSONArray();
+        String sql = "SELECT trip_start, first_ms, last_ms, video_ms, deleted_ms FROM trip_video"
+                + " WHERE trip_start >= ? ORDER BY trip_start DESC";
+        try (Cursor c = getReadableDatabase().rawQuery(sql, new String[]{String.valueOf(fromMs)})) {
+            while (c.moveToNext()) {
+                JSONObject o = new JSONObject()
+                        .put("trip", c.getLong(0))
+                        .put("first", c.getLong(1))
+                        .put("last", c.getLong(2))
+                        .put("videoMs", c.getLong(3));
+                if (!c.isNull(4)) o.put("deleted", c.getLong(4));
+                out.put(o);
+            }
+        } catch (JSONException | RuntimeException e) {
+            Log.w(TAG, "video history unavailable", e);
         }
         return out.toString();
     }

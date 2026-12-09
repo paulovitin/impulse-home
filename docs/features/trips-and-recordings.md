@@ -20,11 +20,12 @@ MP4 per trip) recorded in the session notes that started this plan.
 | 5 | **Burndown in two forms:** Tanque and Bateria lines on the chart, with a dashed forecast; and the range left (EV km, fuel km) beside the panel's battery and fuel bars. The full cycle burndown stays in the range popup and the phone's Ciclos tab. |
 | 6 | **YouTube-style controls.** Play/pause, ±10 s, speed, Fechar, Viagens and Dados float on the video and fade after 3 s. A fullscreen icon sits at the video's bottom right. |
 | 7 | **Fullscreen video** across 1920×720, with floating controls, a thin scrubber with video bands and brake marks, and exit via the icon or "←". A small speed / gear / kW readout stays on, and can be turned off. |
-| 8 | **Playback spans the trip.** Recordings play back to back; stretches without video keep playing the telemetry while the video area says "sem vídeo neste trecho". |
-| 9 | **Video's history is remembered.** trips.db records when video existed, so a pruned trip says "vídeo apagado em DD/MM" instead of looking unrecorded. |
+| 8 | **Playback spans the trip.** Recordings play back to back; stretches without video keep playing the telemetry while the video area shows the camera-off icon and "sem vídeo". |
+| 9 | **Video's history is remembered.** trips.db records when video existed, so a pruned trip shows the camera-off icon and "expirado" instead of looking unrecorded. The date stays in the trip's detail, not in lists. |
 | 10 | **0 km "trips" are shown as "Parado"** and folded away in lists. |
 | 11 | **One trip model, three shared views** (owner, 2026-12-09). A single trip model feeds one trip map, one set of trip KPIs and one trip chart, used by ENERGIA, the trip player, Gravações and the phone. No screen keeps its own map, KPI sums or chart. Built first. |
 | 12 | **The chips colour the map too.** The route takes the colour of the first active chart chip (Potência colours by consumption, Velocidade by speed). |
+| 13 | **Compact labels** (owner, 2026-12-09). An icon plus one short word, never a sentence: camera icon for video, camera-off + "expirado" for pruned video, coverage as "27/146 min", no mark for a trip that never had video. Longer text only in a detail view. |
 
 ## What exists today (surveyed 2026-12-06)
 
@@ -109,8 +110,8 @@ map stays available behind the setting until the new one is measured.
 ### Gravações
 The list is grouped under trip headers: date, time, route, km, EV %, consumption, and a
 **"VIAGEM ›"** shortcut that opens the trip player on that trip. Recording rows below keep play,
-star and delete. When video covers only part of a trip, the header says so ("vídeo cobre 27 de
-146 min"). A last group, "Fora de viagem", holds clips outside any trip. The recorder settings
+star and delete. When video covers only part of a trip, the header shows the camera icon with the
+coverage ("27/146 min"). A last group, "Fora de viagem", holds clips outside any trip. The recorder settings
 stay in the left column as today.
 
 ### ENERGIA › Viagens

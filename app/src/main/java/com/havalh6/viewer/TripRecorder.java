@@ -108,6 +108,8 @@ final class TripRecorder implements TripEngine.Listener {
     private long lastTickElapsed;
     private String lastReadyRaw;
     private volatile String liveJson = "";
+    /** The open trip so far, for recordings made during it (TripMedia). Null: none open. */
+    private volatile TripMedia.Trip liveTrip;
     private boolean gpsOn;
 
     private final BroadcastReceiver signals = new BroadcastReceiver() {
@@ -247,12 +249,53 @@ final class TripRecorder implements TripEngine.Listener {
             engine.finishNow(t);
             TripSummary live = engine.live(t);
             liveJson = live == null ? "" : TripStore.summaryJson(live);
+            liveTrip = live == null ? null : new TripMedia.Trip(live.startMs, t, live.km);
             persist(t);
         });
     }
 
     String liveJson() {
         return liveJson;
+    }
+
+    /** Saved trips ending at or after {@code fromMs}, oldest first, then the open one if any. */
+    List<TripMedia.Trip> tripSpans(long fromMs) {
+        TripStore s = store;
+        List<TripMedia.Trip> out = s == null ? new ArrayList<>() : s.tripSpans(fromMs);
+        TripMedia.Trip open = liveTrip;
+        if (open != null) out.add(open);
+        return out;
+    }
+
+    /**
+     * The recordings on disk now ({start, end} each): trips.db notes which trips have video and
+     * stamps the ones that lost all of it (TripStore.syncVideo). On the worker, once the store is
+     * open, so a missing store never reads as "every video deleted".
+     */
+    void syncVideo(List<long[]> recordings) {
+        List<long[]> copy = new ArrayList<>(recordings);
+        worker.post(() -> {
+            TripStore s = store;
+            if (s == null) return;
+            try {
+                long from = Long.MAX_VALUE;
+                for (long[] r : copy) from = Math.min(from, r[0]);
+                List<TripMedia.Trip> spans = copy.isEmpty() ? new ArrayList<>() : tripSpans(from);
+                s.syncVideo(TripMedia.videoByTrip(copy, spans), now());
+            } catch (RuntimeException e) {
+                Log.w(TAG, "video history not saved", e);
+            }
+        });
+    }
+
+    String videoJson(long fromMs) {
+        TripStore s = store;
+        return s == null ? "[]" : s.videoJson(fromMs);
+    }
+
+    /** {@code t} is the trip still being recorded (from {@link #tripSpans}). */
+    boolean isOpen(TripMedia.Trip t) {
+        return t != null && t == liveTrip;
     }
 
     String tripsJson(int offset, int limit) {
@@ -589,6 +632,7 @@ final class TripRecorder implements TripEngine.Listener {
         engine.tick(t);
         TripSummary live = engine.live(t);
         liveJson = live == null ? "" : TripStore.summaryJson(live);
+        liveTrip = live == null ? null : new TripMedia.Trip(live.startMs, t, live.km);
         RangeLedger l = ledger;
         if (l != null) {
             // Its own guard: a failure here must never stop a trip being recorded.

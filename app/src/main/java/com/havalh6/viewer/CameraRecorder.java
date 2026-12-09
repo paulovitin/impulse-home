@@ -588,19 +588,42 @@ final class CameraRecorder {
             long used = 0;
             for (File f : clips(targetDir())) used += f.length();
             List<RecordingGroups.Group> all = groups();
+            // Each recording's trip (TripMedia): the page groups the list under them.
+            List<TripMedia.Trip> spans = all.isEmpty() ? new ArrayList<>()
+                    : TripRecorder.get(app).tripSpans(all.get(0).start());
+            List<TripMedia.Trip> withVideo = new ArrayList<>();
+            List<long[]> ranges = new ArrayList<>();
             for (int i = all.size() - 1; i >= 0; i--) {
                 RecordingGroups.Group g = all.get(i);
-                list.put(new JSONObject()
+                JSONObject o = new JSONObject()
                         .put("id", g.id())
                         .put("start", g.start())
                         .put("end", g.end())
                         .put("bytes", g.bytes())
                         .put("kept", g.kept())
                         .put("usb", u != null && g.clips.get(0).file.getPath().startsWith(u.getPath()))
-                        .put("live", isLive(g, all)));
+                        .put("live", isLive(g, all));
+                TripMedia.Trip t = TripMedia.tripFor(g.start(), g.end(), spans);
+                if (t != null) {
+                    o.put("trip", t.start);
+                    if (!withVideo.contains(t)) withVideo.add(t);
+                }
+                ranges.add(new long[]{g.start(), g.end()});
+                list.put(o);
+            }
+            JSONArray trips = new JSONArray();
+            for (TripMedia.Trip t : withVideo) {
+                trips.put(new JSONObject()
+                        .put("start", t.start)
+                        .put("end", t.end)
+                        .put("km", t.km)
+                        .put("parked", t.parked())
+                        .put("open", TripRecorder.get(app).isOpen(t))
+                        .put("videoMs", TripMedia.covered(t, ranges)));
             }
             JSONObject o = new JSONObject()
                     .put("recordings", list)
+                    .put("trips", trips)
                     .put("usedBytes", used)
                     .put("car", diskJson(carDir(), Environment.getExternalStorageDirectory()));
             // u is <stick>/Android/data/<app>/files/recordings; its parent exists, u may not yet.
@@ -659,7 +682,19 @@ final class CameraRecorder {
             sidecar(f).delete();
             ok &= f.delete();
         }
+        syncTripVideo();
         return ok;
+    }
+
+    /** trips.db keeps which trips had video, so a pruned trip still says so (TripStore.syncVideo). */
+    private void syncTripVideo() {
+        try {
+            List<long[]> ranges = new ArrayList<>();
+            for (RecordingGroups.Group g : groups()) ranges.add(new long[]{g.start(), g.end()});
+            TripRecorder.get(app).syncVideo(ranges);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "trip video sync failed", e);
+        }
     }
 
     // ── files (rec thread) ──────────────────────────────────────────────────
@@ -809,6 +844,7 @@ final class CameraRecorder {
                 ClipTelemetry.get(app).close(null);
             }
             prune();
+            syncTripVideo();
         }
 
         /** Rec thread, once: the end of the stream, or the timeout after asking for it. */

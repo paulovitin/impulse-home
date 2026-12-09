@@ -243,6 +243,10 @@ final class PersistBackup {
                         && columns(db, "main", "trip_classes") == columns(db, "src", "trip_classes")) {
                     db.execSQL("INSERT OR IGNORE INTO trip_classes SELECT * FROM src.trip_classes");
                 }
+                if (hasTable(db, "src", "trip_video") && hasTable(db, "main", "trip_video")
+                        && columns(db, "main", "trip_video") == columns(db, "src", "trip_video")) {
+                    db.execSQL("INSERT OR IGNORE INTO trip_video SELECT * FROM src.trip_video");
+                }
                 if (hasTable(db, "src", "range_cycles")
                         && columns(db, "main", "range_cycles") == columns(db, "src", "range_cycles")) {
                     db.execSQL("INSERT OR IGNORE INTO range_cycles SELECT * FROM src.range_cycles");

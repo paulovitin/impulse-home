@@ -23,6 +23,19 @@ final class TripBridge {
         return recorder.liveJson();
     }
 
+    /**
+     * Which trips had camera video, from {@code fromMs} (as a string, like getTrip):
+     * [{trip, first, last, videoMs, deleted?}]. {@code deleted} is set once all of it was pruned.
+     */
+    @JavascriptInterface
+    public String getTripVideo(String fromMs) {
+        try {
+            return recorder.videoJson(Long.parseLong(fromMs.trim()));
+        } catch (RuntimeException e) {
+            return "[]";
+        }
+    }
+
     @JavascriptInterface
     public String getTrips(int offset, int limit) {
         return recorder.tripsJson(offset, limit);

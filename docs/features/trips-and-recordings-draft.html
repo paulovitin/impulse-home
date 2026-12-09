@@ -125,7 +125,7 @@ p{margin:0 0 10px;max-width:68ch}
 <div class="rr"><span>▶ 16:34 – 16:55</span><span class="m">21 min · 280 MB</span><span>★ ✕</span></div>
 <div class="rr"><span>▶ 16:57 – 16:58</span><span class="m">1 min · 13 MB</span><span>★ ✕</span></div>
 <div class="th"><span>Sáb 05/12 · 11:20 · Charitas → S. J. Batista · 142 km · <span class="ev">88% EV</span> · 27 kWh/100</span><span class="chip">VIAGEM ›</span></div>
-<div class="rr"><span>▶ 13:18 – 13:45</span><span class="m">27 min · 365 MB · vídeo cobre 27 de 146 min</span><span>★ ✕</span></div>
+<div class="rr"><span>▶ 13:18 – 13:45</span><span class="m">27 min · 365 MB</span><span class="m">▣ 27/146 min</span><span>★ ✕</span></div>
 <div class="th" style="background:#1b2027"><span class="m">Fora de viagem</span></div>
 <div class="rr"><span>▶ Dom 06/12 11:56 – 11:57</span><span class="m">1 min · parado</span><span>★ ✕</span></div>
 </div></div></div></div>
@@ -222,13 +222,13 @@ p{margin:0 0 10px;max-width:68ch}
 <div><div class="tag"><i></i>Car · state</div><h2>A trip with no video uses the same screen</h2>
 <div class="cframe"><div class="car" style="aspect-ratio:1920/520;flex-direction:column">
 <div style="flex:1;display:flex;min-height:0">
-<div style="flex:0 0 58%;background:#0b0b0b;display:grid;place-items:center;text-align:center" class="m">vídeo apagado em 12/12<br>or: sem gravação nesta viagem</div>
+<div style="flex:0 0 58%;background:#0b0b0b;display:grid;place-items:center;text-align:center" class="m"><span style="font-size:26px">⊘</span><br>expirado</div>
 <div class="c" style="flex:1;justify-content:center;align-items:center"><span class="m">panel and map, as with video</span></div></div>
 <div style="flex:0 0 34%;background:#10161D;padding:5px 8px;display:flex;flex-direction:column;gap:3px"><div class="chips"><span style="border-color:#e8edf2;color:#e8edf2">Velocidade</span><span>Potência</span><span style="border-style:dashed;color:#5F646C">RPM</span><span>Consumo</span><span>Tanque</span><span>Bateria</span></div><div style="flex:1;background:#181B20;border-radius:4px"></div></div>
 </div></div></div>
 <div class="notes"><h3>Where the data comes from</h3>
 <p>With video, the clip telemetry gives every line several times a second. Without it, the last 30 trips have speed, power and fuel rate about once a second; older trips have a coarser route. RPM exists only with video, so its chip is dashed. Tanque has only start and end % without video.</p>
-<p>trips.db remembers when video existed, so a pruned trip says when the video was deleted.</p></div>
+<p>trips.db remembers when video existed, so a pruned trip shows ⊘ expirado instead of nothing. Labels stay compact: an icon and one word.</p></div>
 </div></section>
 
 <section class="band" id="phone" style="background:var(--panel)"><div class="wrap">
