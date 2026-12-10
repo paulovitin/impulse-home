@@ -44444,7 +44444,17 @@ class Component extends DCLogic {
         const v = +this._recAt(p, 'hvV', a.t[i]) * +a.v[i] / 1000;
         if (isFinite(v)) { kw.t.push(a.t[i]); kw.v.push(Math.round(v * 10) / 10); }
       }
-      p.data.kw = kw;
+      // A trip's gaps already carry the trip's own kW (RecordingTelemetry.addTripPoints): keep them.
+      const gapKw = p.data.kw;
+      if (gapKw && gapKw.t && gapKw.t.length) {
+        const all = [];
+        for (let i = 0; i < kw.t.length; i++) all.push([kw.t[i], kw.v[i]]);
+        for (let i = 0; i < gapKw.t.length; i++) all.push([gapKw.t[i], gapKw.v[i]]);
+        all.sort((x, y) => x[0] - y[0]);
+        p.data.kw = { t: all.map((q) => q[0]), v: all.map((q) => q[1]) };
+      } else {
+        p.data.kw = kw;
+      }
     }
     p.route = this._recRoute(p.data);
     p.routeT = p.route.map((q) => q.t);
@@ -44977,9 +44987,13 @@ class Component extends DCLogic {
     return { vidOn: !!v && v.deleted == null, vidGone: !!v && v.deleted != null };
   }
 
-  /** ABRIR › : the trip's first recording in the player (the whole trip once step 5 lands). */
+  /** ABRIR › : the whole trip in the player, its recordings on the trip's clock (step 5). */
   _openTripVideo(start, ev) {
     this._cardControlEvent(ev);
+    const ab = this._recorderBridge();
+    if (ab && typeof ab.playTrip === 'function') {
+      try { ab.playTrip(String(start)); return; } catch (e) {}
+    }
     if (!this._recordings) this._refreshRecordings(true);
     const recs = (this._recordings && Array.isArray(this._recordings.recordings)) ? this._recordings.recordings : [];
     const mine = recs.filter((c) => Number(c.trip) === Number(start)).sort((x, y) => x.start - y.start);

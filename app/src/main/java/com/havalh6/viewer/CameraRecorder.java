@@ -646,6 +646,28 @@ final class CameraRecorder {
         return RecordingGroups.find(groups(), id);
     }
 
+    /**
+     * Every clip of the trip that starts at {@code tripStart} (TripMedia: the trip each recording
+     * overlaps most), oldest first, with the trip's span as {@code span[0..1]}. Empty: no video.
+     */
+    List<RecordingGroups.Clip> tripClips(long tripStart, long[] span) {
+        List<RecordingGroups.Clip> out = new ArrayList<>();
+        List<RecordingGroups.Group> all = groups();
+        if (all.isEmpty()) return out;
+        long from = Long.MAX_VALUE;
+        for (RecordingGroups.Group g : all) from = Math.min(from, g.start());
+        List<TripMedia.Trip> spans = TripRecorder.get(app).tripSpans(Math.min(from, tripStart));
+        for (RecordingGroups.Group g : all) {
+            TripMedia.Trip t = TripMedia.tripFor(g.start(), g.end(), spans);
+            if (t == null || t.start != tripStart) continue;
+            out.addAll(g.clips);
+            span[0] = t.start;
+            span[1] = t.end;
+        }
+        out.sort((a, b) -> Long.compare(a.start, b.start));
+        return out;
+    }
+
     static File fileOf(RecordingGroups.Clip c) {
         return c.file;
     }

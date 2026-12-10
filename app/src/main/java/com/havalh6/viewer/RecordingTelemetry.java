@@ -124,6 +124,45 @@ final class RecordingTelemetry {
         }
     }
 
+    /** Trip samples (TripStore rows) the panel can use between recordings: column -> series id. */
+    private static final String[] POINT_IDS = {"spd", "kw", "lat", "lon"};
+
+    /**
+     * Trip playback: the trip's own samples where no clip has video, so the panel, the map and the
+     * scrubber go on between recordings (docs/features/trips-and-recordings.md, step 5). Each row is
+     * {epoch ms, kmh, kw, lat, lon} (NaN: unknown); {@code video} is {from, to} on the timeline;
+     * {@code tripStart} is the timeline's 0. Inside a video the clip's own records stay.
+     */
+    void addTripPoints(long tripStart, List<double[]> rows, List<long[]> video) {
+        for (int col = 0; col < POINT_IDS.length; col++) {
+            String id = POINT_IDS[col];
+            Series old = series.get(id);
+            Series out = new Series();
+            int i = 0;
+            for (double[] row : rows) {
+                long at = (long) row[0] - tripStart;
+                double v = row[col + 1];
+                if (at < 0 || at > total || Double.isNaN(v) || inside(at, video)) continue;
+                while (old != null && i < old.n && old.t[i] <= at) {
+                    out.add(old.t[i], old.v[i]);
+                    i++;
+                }
+                out.add(at, col >= 2 ? String.format(java.util.Locale.US, "%.6f", v)
+                        : String.valueOf(Math.round(v * 10) / 10.0));
+            }
+            while (old != null && i < old.n) {
+                out.add(old.t[i], old.v[i]);
+                i++;
+            }
+            if (out.n > 0) series.put(id, out);
+        }
+    }
+
+    private static boolean inside(long at, List<long[]> spans) {
+        for (long[] s : spans) if (at >= s[0] && at < s[1]) return true;
+        return false;
+    }
+
     private static boolean skipped(String id) {
         if (id.startsWith("L.")) return true;
         for (String s : SKIP) if (s.equals(id)) return true;

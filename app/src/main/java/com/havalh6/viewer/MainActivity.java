@@ -955,6 +955,18 @@ public final class MainActivity extends Activity {
             mainHandler.post(() -> openRecordingPlayer(id));
         }
 
+        /** A whole trip, its recordings on the trip's clock (step 5 of trips-and-recordings.md). */
+        @JavascriptInterface
+        public void playTrip(String tripStart) {
+            final long start;
+            try {
+                start = Long.parseLong(tripStart.trim());
+            } catch (RuntimeException e) {
+                return;
+            }
+            mainHandler.post(() -> openTripPlayer(start));
+        }
+
         /** The open recording's telemetry series (RecordingTelemetry.toJson), "" if none yet. */
         @JavascriptInterface
         public String getRecordingTelemetry() {
@@ -15232,18 +15244,31 @@ public final class MainActivity extends Activity {
         if (rootLayout == null || recordingPlayer != null) return;
         RecordingGroups.Group g = CameraRecorder.get(this).recording(id);
         if (g == null) return;
+        openPlayer(g.clips, 0, 0);
+    }
+
+    private void openTripPlayer(long tripStart) {
+        if (rootLayout == null || recordingPlayer != null) return;
+        long[] span = new long[2];
+        java.util.List<RecordingGroups.Clip> clips = CameraRecorder.get(this).tripClips(tripStart, span);
+        if (clips.isEmpty()) return;
+        openPlayer(clips, span[0], span[1]);
+    }
+
+    /** {@code tripStart} > 0: the clips on the trip's clock, gaps filled from its samples. */
+    private void openPlayer(java.util.List<RecordingGroups.Clip> clips, long tripStart, long tripEnd) {
         java.util.List<java.io.File> files = new java.util.ArrayList<>();
-        long[] starts = new long[g.clips.size()];
-        long[] lengths = new long[g.clips.size()];
-        for (int i = 0; i < g.clips.size(); i++) {
-            RecordingGroups.Clip c = g.clips.get(i);
+        long[] starts = new long[clips.size()];
+        long[] lengths = new long[clips.size()];
+        for (int i = 0; i < clips.size(); i++) {
+            RecordingGroups.Clip c = clips.get(i);
             files.add(CameraRecorder.fileOf(c));
             starts[i] = c.start;
             lengths[i] = Math.max(1, c.end - c.start);
         }
         recordingTelemetryJson = "";
         final RecordingPlayer[] self = new RecordingPlayer[1];
-        recordingPlayer = self[0] = new RecordingPlayer(this, files, starts, lengths,
+        recordingPlayer = self[0] = new RecordingPlayer(this, files, starts, lengths, tripStart, tripEnd,
                 pageTopInsetPx(), compensatedBottomMarginPx(launcherBottomGapPx()), new RecordingPlayer.Host() {
             @Override
             public void onPanel(boolean shown, int left, int top, int width, int height) {
@@ -15274,7 +15299,35 @@ public final class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         // Those widgets sit above the page, so they would show through the panel's hole: cover them.
         applyStreamViews(lastStreamViewsJson);
-        loadRecordingTelemetry(self[0], g, files, starts, lengths);
+        loadRecordingTelemetry(self[0], files, starts, lengths, tripStart, tripEnd);
+    }
+
+    /**
+     * The trip's samples for the gaps between recordings, {epoch ms, kmh, kw, lat, lon}: the
+     * per-second points while the trip still has them, else its compact route (kept forever).
+     */
+    private java.util.List<double[]> tripRows(long tripStart) {
+        java.util.List<double[]> out = new java.util.ArrayList<>();
+        try {
+            org.json.JSONObject d = new org.json.JSONObject(TripRecorder.get(this).tripJson(tripStart, 6000));
+            org.json.JSONArray pts = d.optJSONArray("points");
+            org.json.JSONArray route = d.optJSONArray("route");
+            boolean usePoints = pts != null && pts.length() >= 2;
+            org.json.JSONArray rows = usePoints ? pts : route;
+            if (rows == null) return out;
+            // points: [t, lat, lon, alt, kmh, kw, ...]; route: [lat, lon, kmh, kw, mode, rate, alt, t, road]
+            int[] col = usePoints ? new int[]{0, 4, 5, 1, 2} : new int[]{7, 2, 3, 0, 1};
+            for (int i = 0; i < rows.length(); i++) {
+                org.json.JSONArray r = rows.optJSONArray(i);
+                if (r == null || r.isNull(col[0])) continue;
+                double[] row = new double[5];
+                for (int k = 0; k < 5; k++) row[k] = r.isNull(col[k]) ? Double.NaN : r.optDouble(col[k], Double.NaN);
+                out.add(row);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "trip samples unavailable for " + tripStart, e);
+        }
+        return out;
     }
 
     /** The open recording's telemetry for the page (getRecordingTelemetry); "" until read. */
@@ -15286,16 +15339,21 @@ public final class MainActivity extends Activity {
      * Reads the clips' .tlm sidecars off the main thread (~40 KB a minute), then hands the scrubber
      * its profile and the page its series. A recording with none plays as before, without a panel.
      */
-    private void loadRecordingTelemetry(RecordingPlayer p, RecordingGroups.Group g,
-                                        java.util.List<java.io.File> files, long[] starts, long[] lengths) {
+    private void loadRecordingTelemetry(RecordingPlayer p, java.util.List<java.io.File> files,
+                                        long[] starts, long[] lengths, long tripStart, long tripEnd) {
+        final boolean trip = tripStart > 0 && tripEnd > tripStart;
         long total = 0;
         for (long l : lengths) total += l;
+        if (trip) total = Math.max(tripEnd - tripStart, starts[starts.length - 1] - tripStart + lengths[lengths.length - 1]);
         final long sum = total;
         new Thread(() -> {
             long t0 = android.os.SystemClock.uptimeMillis();
             RecordingTelemetry t = new RecordingTelemetry(sum);
             long off = 0;
+            java.util.List<long[]> video = new java.util.ArrayList<>();
             for (int i = 0; i < files.size(); i++) {
+                if (trip) off = Math.max(0, starts[i] - tripStart);
+                video.add(new long[]{off, off + lengths[i]});
                 java.io.File tlm = CameraRecorder.sidecar(files.get(i));
                 if (tlm.isFile()) {
                     try (java.io.Reader r = new java.io.InputStreamReader(
@@ -15307,6 +15365,7 @@ public final class MainActivity extends Activity {
                 }
                 off += lengths[i];
             }
+            if (trip) t.addTripPoints(tripStart, tripRows(tripStart), video);
             final boolean any = !t.isEmpty();
             final float[] profile = any ? t.speedProfile(600) : null;
             final java.util.List<long[]> events = any ? t.events() : null;

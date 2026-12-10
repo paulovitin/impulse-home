@@ -116,4 +116,28 @@ public class RecordingTelemetryTest {
         assertArrayEquals(new long[]{10_000, RecordingTelemetry.EVENT_TURN_LEFT}, ev.get(0));
         assertArrayEquals(new long[]{33_000, RecordingTelemetry.EVENT_TURN_RIGHT}, ev.get(1));
     }
+
+    @Test
+    public void aTripsGapsCarryItsOwnSamplesAndTheClipsKeepTheirs() throws Exception {
+        long trip = START - 120_000; // the trip starts 2 min before the clip
+        RecordingTelemetry t = new RecordingTelemetry(240_000);
+        t.addClip(new StringReader(clip(START, "0 spd 50", "30000 spd 60")), 120_000, START, 60_000);
+        List<long[]> video = java.util.Collections.singletonList(new long[]{120_000, 180_000});
+        List<double[]> rows = java.util.Arrays.asList(
+                new double[]{trip + 10_000, 20, 5, -22.9, -43.1},
+                new double[]{trip + 150_000, 99, 1, -22.8, -43.0}, // inside the video: the clip wins
+                new double[]{trip + 200_000, 30, Double.NaN, -22.7, -42.9});
+        t.addTripPoints(trip, rows, video);
+        RecordingTelemetry.Series spd = t.series("spd");
+        assertEquals("20.0", spd.at(15_000));
+        assertEquals("50", spd.at(125_000));
+        assertEquals("60", spd.at(155_000));
+        assertEquals("30.0", spd.at(205_000));
+        for (int i = 1; i < spd.n; i++) assertTrue(spd.t[i] >= spd.t[i - 1]);
+        assertEquals("5.0", t.series("kw").at(15_000));
+        assertEquals("5.0", t.series("kw").at(205_000)); // unknown kW adds nothing
+        assertEquals("-22.700000", t.series("lat").at(205_000));
+        float[] profile = t.speedProfile(4);
+        assertTrue(profile[0] >= 20 && profile[3] >= 30);
+    }
 }

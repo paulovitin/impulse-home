@@ -38,6 +38,10 @@ import java.util.Locale;
  * where the PAGE draws the telemetry panel and the map ({@link Host#onPanel}). Nothing here takes
  * a touch in that hole, so it reaches the WebView underneath. The scrubber is the recording's
  * speed profile with its hard stops and turn signals marked.
+ *
+ * <p>A trip plays the same way on the trip's own clock ({@link #trip}): each file sits at its real
+ * time, and between recordings the video area says "sem vídeo" while the timeline, the panel and
+ * the map go on with the trip's samples (docs/features/trips-and-recordings.md, step 5).
  */
 final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTextureListener {
     private static final String TAG = "H6Play";
@@ -49,6 +53,9 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     /** After a double-tap, each tap on the same side within this adds another step. */
     private static final long STREAK_MS = 900;
     private static final String PREFS = "recording_player";
+    /** Files closer than this play straight on; a longer gap plays as "sem vídeo". */
+    private static final long GAP_JOIN_MS = 2_000;
+    private static final int VIDEO_BAND = 0xFFB48CFF;
 
     /** What the activity does with the panel and the position: the page draws the panel. */
     interface Host {
@@ -69,6 +76,8 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private final long[] lengths;
     private final long[] offsets;
     private final long total;
+    /** Trip playback: offsets are real times from the trip's start, with gaps between files. */
+    private final boolean trip;
     private final Runnable onClose;
     private final Host host;
     private final int topInset;
@@ -86,6 +95,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private final TextView data;
     private final TextView clock;
     private final Scrubber bar;
+    private final LinearLayout gapBox;
 
     private Surface surface;
     private MediaPlayer player;
@@ -94,6 +104,10 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private long pendingSeekMs;
     private boolean wantPlay = true;
     private boolean ended;
+    /** Between recordings on a trip: no player; the position runs on the clock from gapPos. */
+    private boolean gap;
+    private long gapPos;
+    private long gapClock;
     private int speedIdx;
     private boolean closed;
     private boolean hasTelemetry;
@@ -114,6 +128,15 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
 
     RecordingPlayer(Context c, List<File> files, long[] starts, long[] lengths,
                     int topInset, int bottomInset, Host host, Runnable onClose) {
+        this(c, files, starts, lengths, 0, 0, topInset, bottomInset, host, onClose);
+    }
+
+    /**
+     * {@code tripStart} > 0: a trip from {@code tripStart} to {@code tripEnd} (epoch ms). The files
+     * are placed at their own times, in order; it opens at the first one.
+     */
+    RecordingPlayer(Context c, List<File> files, long[] starts, long[] lengths, long tripStart, long tripEnd,
+                    int topInset, int bottomInset, Host host, Runnable onClose) {
         super(c);
         this.files = files;
         this.starts = starts;
@@ -122,13 +145,15 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         this.host = host;
         this.topInset = topInset;
         this.bottomInset = bottomInset;
+        trip = tripStart > 0 && tripEnd > tripStart;
         offsets = new long[lengths.length];
         long sum = 0;
         for (int i = 0; i < lengths.length; i++) {
-            offsets[i] = sum;
+            offsets[i] = trip ? Math.max(0, starts[i] - tripStart) : sum;
             sum += lengths[i];
         }
-        total = Math.max(1, sum);
+        long last = lengths.length == 0 ? 0 : offsets[lengths.length - 1] + lengths[lengths.length - 1];
+        total = Math.max(1, trip ? Math.max(tripEnd - tripStart, last) : sum);
         panelWanted = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("panel", true);
 
         // NOT clickable: the panel's hole must pass touches to the page. Each part below takes its own.
@@ -158,6 +183,25 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         ripple.setAlpha(0f);
         ripple.setClickable(false);
         videoBox.addView(ripple, new FrameLayout.LayoutParams(dp(150), dp(150)));
+        // Between recordings: the icon and one word, and a way to the next video (compact labels).
+        gapBox = new LinearLayout(c);
+        gapBox.setOrientation(LinearLayout.VERTICAL);
+        gapBox.setGravity(Gravity.CENTER);
+        TextView gapText = new TextView(c);
+        gapText.setText("⊘  sem vídeo");
+        gapText.setTextColor(0xFF8B97A3);
+        gapText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 26);
+        gapText.setGravity(Gravity.CENTER);
+        gapBox.addView(gapText);
+        TextView next = button("próximo ›", "Ir para o próximo vídeo da viagem");
+        next.setPadding(dp(22), 0, dp(22), 0);
+        next.setOnClickListener(v -> nextVideo());
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(60));
+        np.topMargin = dp(18);
+        gapBox.addView(next, np);
+        gapBox.setVisibility(GONE);
+        videoBox.addView(gapBox, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         videoBox.setOnTouchListener((v, e) -> onVideoTouch(e));
         addView(videoBox, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0));
         panelFoot = new View(c);
@@ -179,6 +223,10 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         play.setOnClickListener(v -> toggle());
         speed = button("1×", "Velocidade");
         speed.setOnClickListener(v -> {
+            if (gap) {
+                gapPos = position();
+                gapClock = SystemClock.uptimeMillis();
+            }
             speedIdx = (speedIdx + 1) % SPEEDS.length;
             speed.setText((int) SPEEDS[speedIdx] + "×");
             applySpeed();
@@ -409,6 +457,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
             return;
         }
         ended = false;
+        setGap(false);
         index = i;
         pendingSeekMs = atMs;
         if (surface == null) return; // onSurfaceTextureAvailable opens it
@@ -428,12 +477,12 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
             }
         });
         p.setOnCompletionListener(mp -> {
-            if (player == mp) open(index + 1, 0);
+            if (player == mp) advance();
         });
         p.setOnErrorListener((mp, what, extra) -> {
             Log.w(TAG, "cannot play " + files.get(index).getName() + " (" + what + "/" + extra + ")");
             main.post(() -> {
-                if (player == mp) open(index + 1, 0);
+                if (player == mp) advance();
             });
             return true;
         });
@@ -444,9 +493,62 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         } catch (Exception e) {
             Log.w(TAG, "cannot open " + files.get(i).getName(), e);
             main.post(() -> {
-                if (player == p) open(index + 1, 0);
+                if (player == p) advance();
             });
         }
+    }
+
+    /** File {@code index} is done: the next one, or on a trip the gap before it. */
+    private void advance() {
+        int n = index + 1;
+        if (!trip) {
+            open(n, 0);
+            return;
+        }
+        long end = offsets[index] + lengths[index];
+        if (n < files.size() && offsets[n] - end <= GAP_JOIN_MS) open(n, Math.max(0, end - offsets[n]));
+        else enterGap(end);
+    }
+
+    /** Trip only: no video at {@code at}; the clock carries the position until the next file. */
+    private void enterGap(long at) {
+        releasePlayer();
+        if (at >= total) {
+            ended = true;
+            wantPlay = false;
+            showPlay();
+            return;
+        }
+        ended = false;
+        gapPos = at;
+        gapClock = SystemClock.uptimeMillis();
+        setGap(true);
+    }
+
+    private void setGap(boolean on) {
+        gap = on;
+        gapBox.setVisibility(on ? VISIBLE : GONE);
+        video.setAlpha(on ? 0f : 1f);
+    }
+
+    /** "próximo ›": the start of the next file after here, else the trip's end. */
+    private void nextVideo() {
+        long at = position();
+        for (int i = 0; i < files.size(); i++) {
+            if (offsets[i] > at) {
+                seekTo(offsets[i]);
+                return;
+            }
+        }
+        seekTo(total - 1);
+    }
+
+    /** The file playing at {@code ms} on the timeline, -1 in a gap. */
+    private int fileContaining(long ms) {
+        for (int i = 0; i < files.size(); i++) {
+            if (ms >= offsets[i] && ms < offsets[i] + lengths[i]) return i;
+        }
+        return -1;
     }
 
     private void releasePlayer() {
@@ -468,10 +570,15 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     }
 
     private void toggle() {
+        if (gap) {
+            gapPos = position();
+            gapClock = SystemClock.uptimeMillis();
+        }
         wantPlay = !wantPlay;
         showPlay();
         if (wantPlay && ended) {
-            open(0, 0);
+            if (trip) seekTo(files.isEmpty() ? 0 : offsets[0]);
+            else open(0, 0);
         } else if (player != null && prepared) {
             if (wantPlay) {
                 player.start();
@@ -491,12 +598,17 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     /** Milliseconds into the whole recording. */
     private long position() {
         if (ended) return total;
+        if (gap) {
+            long run = wantPlay ? (long) ((SystemClock.uptimeMillis() - gapClock) * SPEEDS[speedIdx]) : 0;
+            return Math.min(total, gapPos + run);
+        }
         long in = player != null && prepared ? player.getCurrentPosition() : pendingSeekMs;
         return offsets[index] + Math.min(in, lengths[index]);
     }
 
     private int fileAt(long ms) {
         int i = 0;
+        if (offsets.length == 0) return 0;
         while (i + 1 < offsets.length && offsets[i + 1] <= ms) i++;
         return i;
     }
@@ -505,9 +617,16 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     void seekTo(long ms) {
         if (closed) return;
         long at = Math.max(0, Math.min(total - 1, ms));
-        int i = fileAt(at);
+        int i = trip ? fileContaining(at) : fileAt(at);
+        if (i < 0) {
+            enterGap(at);
+            bar.setPosition(at);
+            showClock(at);
+            pushPosition(at);
+            return;
+        }
         long in = at - offsets[i];
-        if (i == index && player != null && prepared && !ended) {
+        if (i == index && player != null && prepared && !ended && !gap) {
             player.seekTo((int) Math.max(0, Math.min(in, player.getDuration() - 200)));
         } else {
             open(i, in);
@@ -519,7 +638,8 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
 
     private void showClock(long at) {
         int i = fileAt(Math.min(at, total - 1));
-        String when = new SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(new Date(starts[i] + at - offsets[i]));
+        long epoch = files.isEmpty() ? at : starts[i] + at - offsets[i];
+        String when = new SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(new Date(epoch));
         clock.setText(when + "  ·  " + hms(at) + " / " + hms(total));
     }
 
@@ -547,6 +667,12 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         @Override
         public void run() {
             if (closed) return;
+            if (gap && wantPlay) {
+                long at = position();
+                int i = fileContaining(at);
+                if (i >= 0) open(i, at - offsets[i]);
+                else if (at >= total) enterGap(total);
+            }
             if (!bar.dragging) {
                 long at = position();
                 bar.setPosition(at);
@@ -585,7 +711,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     @Override
     public void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
         surface = new Surface(st);
-        if (!closed && !ended) open(index, pendingSeekMs);
+        if (!closed && !ended && !gap) open(index, pendingSeekMs);
     }
 
     @Override
@@ -677,6 +803,15 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
                 c.drawRect(0, h / 2 - dp(2), w, h / 2 + dp(2), mark);
             }
             c.drawRect(0, 0, x, h, played);
+            if (trip) {
+                // Where the trip has video: a band along the bottom, as on the page's chart.
+                mark.setColor(VIDEO_BAND);
+                for (int i = 0; i < offsets.length; i++) {
+                    float a = w * offsets[i] / (float) total;
+                    float b = w * (offsets[i] + lengths[i]) / (float) total;
+                    c.drawRect(a, h - dp(5), Math.max(a + dp(2), b), h, mark);
+                }
+            }
             if (events != null) {
                 float r = dp(5);
                 for (long[] e : events) {
