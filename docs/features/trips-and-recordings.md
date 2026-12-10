@@ -155,11 +155,12 @@ default, so it can be rolled back.
 
 1. **Join**: pure Java `TripMedia` (trip ↔ recording groups by overlap, "Fora de viagem",
    parked trips) with a JVM test built from the car's real times above.
-2. **trips.db v7**: a `trip_video` table (trip `start_ms`, recording start / end, `deleted_ms`),
+2. **trips.db v8**: a `trip_video` table (trip `start_ms`, recording start / end, `deleted_ms`),
    written when a clip closes and when it is pruned. A migration, never a drop.
 3. **Shared pieces**: the trip model, trip KPIs, trip map and trip chart (see *Shared pieces*).
-   The player switches to them first, since it already runs MapLibre; ENERGIA's KPIs switch at
-   the same time, as they are pure sums.
+   The pure part is `tripKit.js` (done: model, KPIs, route bands; ENERGIA's cost and km/L read
+   it; `scripts/test-trip-kit.mjs`). The map and chart components land with their first user,
+   the player (steps 5 and 7), so each is built against a real screen.
 4. **Gravações grouped** with "VIAGEM ›"; **ENERGIA** camera icon and "ABRIR ›".
 5. **Trip scope in the player**: one timeline for the trip, recordings back to back, gaps
    playing telemetry from the trip model.

@@ -78,6 +78,7 @@ def prepareViewerSource = tasks.register("prepareViewerSource", Exec) {
         rootProject.file("index.html"),
         rootProject.file("telemetryClient.js"),
         rootProject.file("appLauncherClient.js"),
+        rootProject.file("tripKit.js"),
         rootProject.file("scripts/prepare-android-www.mjs")
     )
     inputs.dir(rootProject.file("vendor"))
@@ -92,6 +93,7 @@ def viewerAssets = tasks.register("syncViewerAssets", Sync) {
         include "support.js"
         include "telemetryClient.js"
         include "appLauncherClient.js"
+        include "tripKit.js"
         include "vendor/**"
     }
     from(rootProject.file("assets")) {

@@ -58,7 +58,7 @@ const transformed = await esbuild.transform(originalScript, {
 html = html.slice(0, scriptStart) + '\n' + transformed.code + html.slice(end);
 fs.writeFileSync(path.join(outDir, 'index.html'), html);
 
-for (const name of ['telemetryClient.js', 'appLauncherClient.js']) {
+for (const name of ['telemetryClient.js', 'appLauncherClient.js', 'tripKit.js']) {
   fs.copyFileSync(path.join(root, name), path.join(outDir, name));
 }
 

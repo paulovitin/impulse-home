@@ -53,6 +53,7 @@
 <script src="./support.js"></script>
 <script src="./telemetryClient.js"></script>
 <script src="./appLauncherClient.js"></script>
+<script src="./tripKit.js"></script>
 <script src="./assets/clock-core.js"></script>
 <script src="./assets/clock-faces.js"></script>
 <script src="./assets/clock-elements.js"></script>
@@ -47459,15 +47460,10 @@ class Component extends DCLogic {
   }
 
   /** What a trip (or a day / month row) cost: fuel at the tank's price, net pack energy at the pack's. */
+  /** The trip's cost at the prices in force then; the sum itself is TripKit's (tripKit.js), shared with every trip screen. */
   _energyTripCost(t) {
     const ms = Number(t.startMs) || (t.period ? new Date(String(t.period).length > 7 ? t.period + 'T12:00' : t.period + '-15T12:00').getTime() : Date.now());
-    const pf = this._energyPriceAt('fuel', ms);
-    const pk = this._energyPriceAt('kwh', ms);
-    if (!isFinite(pf) && !isFinite(pk)) return null;
-    const fuel = (Number(t.fuelL) || 0) * (isFinite(pf) ? pf : 0);
-    const ev = Math.max(0, (Number(t.kwhOut) || 0) - (Number(t.kwhIn) || 0)) * (isFinite(pk) ? pk : 0);
-    const km = Number(t.km) || 0;
-    return { fuel: isFinite(pf) ? fuel : NaN, ev: isFinite(pk) ? ev : NaN, total: fuel + ev, perKm: km >= 0.5 ? (fuel + ev) / km : NaN };
+    return TripKit.cost(t, this._energyPriceAt('fuel', ms), this._energyPriceAt('kwh', ms));
   }
 
   /** DADOS rows grouped for display, in the order the flat list already has. */
@@ -47581,8 +47577,7 @@ class Component extends DCLogic {
   /** km/L of a trip or period under the chosen basis. */
   _energyTripKmPerL(t) {
     if (this._energyFuelBasis() === 'ice') return this._energyIceKmPerL(t);
-    const fuelL = Number(t.fuelL) || 0;
-    return fuelL >= 0.05 && Number(t.km) > 0 ? Number(t.km) / fuelL : NaN;
+    return TripKit.kmPerL(t);
   }
 
   _setEnergyFuelBasis(next, ev) {
