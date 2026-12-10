@@ -1025,7 +1025,7 @@ window.HavalSplash = (function () {
                 <sc-if value="{{ wg.consumptionShowTrips }}" hint-placeholder-val="{{ false }}">
                   <div class="hv-energy-trips">
                     <div class="hv-energy-list slim-scrollbar">
-                      <sc-for list="{{ wg.consumptionTrips }}" as="tr" hint-placeholder-count="5"><button type="button" class="{{ tr.cls }}" onClick="{{ tr.onClick }}"><strong data-en-live="{{ tr.liveTitle }}">{{ tr.title }}</strong><small data-en-live="{{ tr.liveMeta }}">{{ tr.meta }}</small></button></sc-for>
+                      <sc-for list="{{ wg.consumptionTrips }}" as="tr" hint-placeholder-count="5"><button type="button" class="{{ tr.cls }}" onClick="{{ tr.onClick }}"><strong data-en-live="{{ tr.liveTitle }}">{{ tr.title }}</strong><small data-en-live="{{ tr.liveMeta }}">{{ tr.meta }}</small><sc-if value="{{ tr.vidOn }}" hint-placeholder-val="{{ false }}"><i class="hv-trip-vid" aria-label="Com vídeo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg></i></sc-if><sc-if value="{{ tr.vidGone }}" hint-placeholder-val="{{ false }}"><i class="hv-trip-vid gone" aria-label="Vídeo expirado"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 6.5l-4 4V7a1 1 0 0 0-1-1H9.82L21 17.18zM3.27 2L2 3.27 4.73 6H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73z"></path></svg><span>expirado</span></i></sc-if></button></sc-for>
                       <sc-if value="{{ wg.consumptionTripsEmptyShow }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">{{ wg.consumptionTripsEmpty }}</p></sc-if>
                     </div>
                     <sc-if value="{{ wg.consumptionShowDetail }}" hint-placeholder-val="{{ false }}">
@@ -1907,9 +1907,10 @@ window.HavalSplash = (function () {
             <p class="hv-studio-note" lang="pt-BR">{{ recPrivacyNote }}</p>
           </div>
           <div>
-            <div class="hv-studio-label">GRAVAÇÕES</div>
+            <div class="hv-studio-label hv-rec-titlerow"><span>GRAVAÇÕES</span><span class="hv-studio-chip-row hv-rec-groupchips"><button type="button" class="{{ recGroupListClass }}" onClick="{{ recGroupList }}">Lista</button><button type="button" class="{{ recGroupTripClass }}" onClick="{{ recGroupTrip }}">Viagens</button></span></div>
             <div class="hv-rec-list">
               <sc-for list="{{ recItems }}" as="rc" hint-placeholder-count="0">
+                <sc-if value="{{ rc.head }}" hint-placeholder-val="{{ false }}"><div class="hv-rec-trip {{ rc.headClass }}"><span class="hv-rec-trip-when">{{ rc.headWhen }}</span><span class="hv-rec-trip-route">{{ rc.headRoute }}</span><span class="hv-rec-trip-km">{{ rc.headKm }}</span><sc-if value="{{ rc.headHasEv }}" hint-placeholder-val="{{ false }}"><span class="hv-rec-trip-ev"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 2v11h3v9l7-12h-4l4-8z"></path></svg>{{ rc.headEv }}</span></sc-if><sc-if value="{{ rc.headHasVid }}" hint-placeholder-val="{{ false }}"><span class="hv-rec-trip-vid"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg>{{ rc.headVid }}</span></sc-if><sc-if value="{{ rc.headCanOpen }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-rec-trip-open" onClick="{{ rc.onTrip }}" aria-label="Abrir a viagem em Energia">VIAGEM ›</button></sc-if></div></sc-if>
                 <div class="hv-rec-row">
                   <button type="button" class="hv-rec-play" onClick="{{ rc.onPlay }}" aria-label="{{ rc.playLabel }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg><span class="hv-rec-when">{{ rc.when }}</span><span class="hv-rec-live">{{ rc.live }}</span></button>
                   <span class="hv-rec-size">{{ rc.length }}</span>
@@ -2100,7 +2101,7 @@ window.HavalSplash = (function () {
 </template>
 <template id="hv-focusPanelView-template">
 <section class="hv-card-focus {{ focusedCardPopupClass }}" role="dialog" aria-label="{{ focusedCardTitle }}" onTouchStart="{{ desktopSwipeStart }}" onTouchMove="{{ desktopSwipeMove }}" onTouchEnd="{{ desktopSwipeEnd }}" onTouchCancel="{{ desktopSwipeCancel }}" onMouseDown="{{ desktopSwipeStart }}" onMouseMove="{{ desktopSwipeMove }}" onMouseUp="{{ desktopSwipeEnd }}">
-    <header class="hv-card-focus-head {{ focusedCardHeadClass }}"><button type="button" class="hv-pop-x {{ focusedSettingsBackClass }}" onClick="{{ closeFocusedCard }}" aria-label="{{ focusedCloseAria }}"><sc-if value="{{ focusedSettingsBack }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg><span>VOLTAR</span></sc-if><sc-if value="{{ focusedSettingsBackOff }}" hint-placeholder-val="{{ true }}">×</sc-if></button><span class="hv-card-focus-title">{{ focusedCardTitle }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tabs hv-energy-headtabs" role="tablist" aria-label="Visões de consumo"><button type="button" role="tab" class="{{ focusedConsumptionTabNowClass }}" aria-selected="{{ focusedConsumptionTabNowOn }}" onClick="{{ focusedConsumptionTabNow }}">AGORA</button><button type="button" role="tab" class="{{ focusedConsumptionTabTripsClass }}" aria-selected="{{ focusedConsumptionTabTripsOn }}" onClick="{{ focusedConsumptionTabTrips }}">VIAGENS</button><button type="button" role="tab" class="{{ focusedConsumptionTabHistoryClass }}" aria-selected="{{ focusedConsumptionTabHistoryOn }}" onClick="{{ focusedConsumptionTabHistory }}">HISTÓRICO</button></div><button type="button" class="hv-energy-gear {{ focusedConsumptionSettingsClass }}" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Configurações de consumo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsRange }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-gear {{ focusedRangeSettingsClass }}" onClick="{{ focusedRangeSettingsToggle }}" aria-label="Configurações de autonomia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsClimate }}" hint-placeholder-val="{{ false }}"><div class="hv-clim hv-clim-headx"><span class="cap meta"><span class="hv-clim-tq" title="Dentro"><svg viewBox="6 6 88 88" aria-hidden="true"><path fill-rule="evenodd" d="m75 63.043c3.6406 1.2891 6.25 4.75 6.25 8.832 0 5.1797-4.1953 9.375-9.375 9.375s-9.375-4.1953-9.375-9.375c0-4.082 2.6094-7.543 6.25-8.832v-31.793h6.25zm-3.125 5.707c-1.7266 0-3.125 1.3984-3.125 3.125s1.3984 3.125 3.125 3.125 3.125-1.3984 3.125-3.125-1.3984-3.125-3.125-3.125z"></path><path fill-rule="evenodd" d="m71.875 6.0586c8.6289 0 15.625 6.9961 15.625 15.625v34.891c3.8594 3.9414 6.25 9.3438 6.25 15.301 0 12.082-9.793 21.875-21.875 21.875s-21.875-9.793-21.875-21.875c0-5.957 2.3906-11.359 6.25-15.301v-34.891c0-8.6289 6.9961-15.625 15.625-15.625zm0 6.25c-5.1758 0-9.375 4.1953-9.375 9.375v37.613l-1.0391 0.92969c-3.2031 2.8633-5.2109 7.0234-5.2109 11.648 0 8.6289 6.9961 15.625 15.625 15.625s15.625-6.9961 15.625-15.625c0-4.625-2.0078-8.7852-5.2109-11.648l-1.0391-0.92969v-37.613c0-5.1797-4.1992-9.375-9.375-9.375z"></path><path d="m50 18.75h-20.91l-4.3047 20.074-9.1602 12.215v30.211h9.375v-11.539h18.75v6.25h-12.5v11.539h-21.875v-38.539l6.2539-8.3359h-6.2539v-6.25h9.9727l4.6875-21.875h25.965z"></path><path d="m46.875 59.375h-21.875v-6.25h21.875z"></path></svg></span><b data-cv="inside">—</b><span class="hv-clim-tq" title="Fora"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg></span><b data-cv="outside">—</b> · <span data-cv="mode"></span></span></div></sc-if><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><span class="hv-head-spacer"></span><sc-if value="{{ focusedConsumptionHeadDetail }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-bartitle hv-energy-headtitle"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div></sc-if></sc-if></header>
+    <header class="hv-card-focus-head {{ focusedCardHeadClass }}"><button type="button" class="hv-pop-x {{ focusedSettingsBackClass }}" onClick="{{ closeFocusedCard }}" aria-label="{{ focusedCloseAria }}"><sc-if value="{{ focusedSettingsBack }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg><span>VOLTAR</span></sc-if><sc-if value="{{ focusedSettingsBackOff }}" hint-placeholder-val="{{ true }}">×</sc-if></button><span class="hv-card-focus-title">{{ focusedCardTitle }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tabs hv-energy-headtabs" role="tablist" aria-label="Visões de consumo"><button type="button" role="tab" class="{{ focusedConsumptionTabNowClass }}" aria-selected="{{ focusedConsumptionTabNowOn }}" onClick="{{ focusedConsumptionTabNow }}">AGORA</button><button type="button" role="tab" class="{{ focusedConsumptionTabTripsClass }}" aria-selected="{{ focusedConsumptionTabTripsOn }}" onClick="{{ focusedConsumptionTabTrips }}">VIAGENS</button><button type="button" role="tab" class="{{ focusedConsumptionTabHistoryClass }}" aria-selected="{{ focusedConsumptionTabHistoryOn }}" onClick="{{ focusedConsumptionTabHistory }}">HISTÓRICO</button></div><button type="button" class="hv-energy-gear {{ focusedConsumptionSettingsClass }}" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Configurações de consumo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsRange }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-gear {{ focusedRangeSettingsClass }}" onClick="{{ focusedRangeSettingsToggle }}" aria-label="Configurações de autonomia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsClimate }}" hint-placeholder-val="{{ false }}"><div class="hv-clim hv-clim-headx"><span class="cap meta"><span class="hv-clim-tq" title="Dentro"><svg viewBox="6 6 88 88" aria-hidden="true"><path fill-rule="evenodd" d="m75 63.043c3.6406 1.2891 6.25 4.75 6.25 8.832 0 5.1797-4.1953 9.375-9.375 9.375s-9.375-4.1953-9.375-9.375c0-4.082 2.6094-7.543 6.25-8.832v-31.793h6.25zm-3.125 5.707c-1.7266 0-3.125 1.3984-3.125 3.125s1.3984 3.125 3.125 3.125 3.125-1.3984 3.125-3.125-1.3984-3.125-3.125-3.125z"></path><path fill-rule="evenodd" d="m71.875 6.0586c8.6289 0 15.625 6.9961 15.625 15.625v34.891c3.8594 3.9414 6.25 9.3438 6.25 15.301 0 12.082-9.793 21.875-21.875 21.875s-21.875-9.793-21.875-21.875c0-5.957 2.3906-11.359 6.25-15.301v-34.891c0-8.6289 6.9961-15.625 15.625-15.625zm0 6.25c-5.1758 0-9.375 4.1953-9.375 9.375v37.613l-1.0391 0.92969c-3.2031 2.8633-5.2109 7.0234-5.2109 11.648 0 8.6289 6.9961 15.625 15.625 15.625s15.625-6.9961 15.625-15.625c0-4.625-2.0078-8.7852-5.2109-11.648l-1.0391-0.92969v-37.613c0-5.1797-4.1992-9.375-9.375-9.375z"></path><path d="m50 18.75h-20.91l-4.3047 20.074-9.1602 12.215v30.211h9.375v-11.539h18.75v6.25h-12.5v11.539h-21.875v-38.539l6.2539-8.3359h-6.2539v-6.25h9.9727l4.6875-21.875h25.965z"></path><path d="m46.875 59.375h-21.875v-6.25h21.875z"></path></svg></span><b data-cv="inside">—</b><span class="hv-clim-tq" title="Fora"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg></span><b data-cv="outside">—</b> · <span data-cv="mode"></span></span></div></sc-if><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><span class="hv-head-spacer"></span><sc-if value="{{ focusedConsumptionHeadDetail }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-bartitle hv-energy-headtitle"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div></sc-if><sc-if value="{{ focusedConsumptionDetailHasVideo }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-trip-open" onClick="{{ focusedConsumptionDetailOpen }}" aria-label="Assistir ao vídeo da viagem"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg>ABRIR ›</button></sc-if></sc-if></header>
     <span class="hv-card-focus-badge {{ focusedCardBadgeClass }}">{{ focusedCardBadge }}</span>
         <sc-if value="{{ focusedConsumptionSettingsOpen }}" hint-placeholder-val="{{ false }}">
           <div class="hv-energy-settings slim-scrollbar" role="dialog" aria-label="Configurações de consumo">
@@ -2266,7 +2267,7 @@ window.HavalSplash = (function () {
           <div class="hv-energy-trips">
             <div class="hv-energy-tripcol">
               <div class="hv-energy-list slim-scrollbar">
-                <sc-for list="{{ focusedConsumptionTrips }}" as="tr" hint-placeholder-count="5"><button type="button" class="{{ tr.cls }}" onClick="{{ tr.onClick }}"><strong data-en-live="{{ tr.liveTitle }}">{{ tr.title }}</strong><small data-en-live="{{ tr.liveMeta }}">{{ tr.meta }}</small></button></sc-for>
+                <sc-for list="{{ focusedConsumptionTrips }}" as="tr" hint-placeholder-count="5"><button type="button" class="{{ tr.cls }}" onClick="{{ tr.onClick }}"><strong data-en-live="{{ tr.liveTitle }}">{{ tr.title }}</strong><small data-en-live="{{ tr.liveMeta }}">{{ tr.meta }}</small><sc-if value="{{ tr.vidOn }}" hint-placeholder-val="{{ false }}"><i class="hv-trip-vid" aria-label="Com vídeo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg></i></sc-if><sc-if value="{{ tr.vidGone }}" hint-placeholder-val="{{ false }}"><i class="hv-trip-vid gone" aria-label="Vídeo expirado"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 6.5l-4 4V7a1 1 0 0 0-1-1H9.82L21 17.18zM3.27 2L2 3.27 4.73 6H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73z"></path></svg><span>expirado</span></i></sc-if></button></sc-for>
                 <sc-if value="{{ focusedConsumptionTripsEmptyShow }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">{{ focusedConsumptionTripsEmpty }}</p></sc-if>
               </div>
               <sc-if value="{{ focusedConsumptionShowToggles }}" hint-placeholder-val="{{ true }}"><div class="hv-energy-seg hv-energy-tripseg" role="group" aria-label="Mostrar"><button type="button" class="{{ focusedConsumptionTripMapClass }}" onClick="{{ focusedConsumptionTripViewMap }}" aria-label="Mapa"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9a.5.5 0 0 0-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9a.5.5 0 0 0 .36-.48V3.5a.5.5 0 0 0-.5-.5zM15 19l-6-2.11V5l6 2.11z"></path></svg></button><button type="button" class="{{ focusedConsumptionTripDataClass }}" onClick="{{ focusedConsumptionTripViewData }}" aria-label="Dados"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zm2 4v3h6V7zm8 0v3h6V7zm-8 5v3h6v-3zm8 0v3h6v-3zm-8 5v2h6v-2zm8 0v2h6v-2z"></path></svg></button></div></sc-if>
@@ -3795,6 +3796,27 @@ window.HavalSplash = (function () {
     .hv-rec-tab .hv-studio-chip-row, .hv-rec-tab .hv-studio-actions { margin: 6px 0 10px; }
     .hv-rec-tab p.hv-studio-note { margin: 6px 0; }
     .hv-rec-list { margin: 10px 0 12px; }
+    .hv-rec-titlerow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .hv-rec-groupchips { margin: 0; }
+    .hv-rec-trip { display: flex; align-items: center; gap: 14px; min-height: 52px; margin: 14px 0 6px; padding: 0 4px 0 6px;
+      border-bottom: 1px solid rgba(255,255,255,.14); font-size: var(--hv-fp-label); color: var(--hv-text-secondary); white-space: nowrap; }
+    .hv-rec-list > .hv-rec-trip:first-child { margin-top: 0; }
+    .hv-rec-trip-when { color: var(--hv-text); font-weight: 600; }
+    .hv-rec-trip-route { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .hv-rec-trip.out .hv-rec-trip-route { flex: 1; }
+    .hv-rec-trip svg { width: 20px; height: 20px; vertical-align: -4px; margin-right: 4px; }
+    .hv-rec-trip-ev svg { color: #63d9e7; }
+    .hv-rec-trip-vid svg { color: #b48cff; }
+    .hv-rec-trip-open { flex: none; height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--hv-accent);
+      background: transparent; color: var(--hv-accent); font: 600 var(--hv-fp-label)/1 var(--hv-font); }
+    .hv-energy-list > button { position: relative; }
+    .hv-trip-vid { position: absolute; right: 12px; top: 10px; display: flex; align-items: center; gap: 4px; font-style: normal;
+      font-size: var(--hv-fp-label); color: #b48cff; }
+    .hv-trip-vid svg { width: 22px; height: 22px; }
+    .hv-trip-vid.gone { color: var(--hv-text-secondary); }
+    .hv-trip-open { display: inline-flex; align-items: center; gap: 6px; height: 44px; margin-right: 12px; padding: 0 14px; border-radius: 10px;
+      border: 1px solid #b48cff; background: transparent; color: #b48cff; font: 600 var(--hv-fp-label)/1 var(--hv-font); white-space: nowrap; }
+    .hv-trip-open svg { width: 22px; height: 22px; }
     .hv-rec-row {
       display: grid; grid-template-columns: minmax(0, 1fr) 72px 68px auto 44px minmax(44px, auto); align-items: center; gap: 10px;
       min-height: 56px; border-bottom: 1px solid var(--hv-widget-border);
@@ -44855,10 +44877,119 @@ class Component extends DCLogic {
     this._syncStreamViews(); // the badge
   }
 
+  // ── Recordings by trip (docs/features/trips-and-recordings.md, step 4) ──
+  //
+  // Off by default: the GRAVAÇÕES "Lista | Viagens" chips switch it, and the same setting puts the
+  // video marks and ABRIR in ENERGIA › Viagens. Labels stay an icon and a word (owner, 2026-12-09).
+
+  _tripGroupOn() {
+    if (this._tripGroup == null) {
+      try { this._tripGroup = localStorage.getItem('h6_trip_group') === '1'; } catch (e) { this._tripGroup = false; }
+    }
+    return this._tripGroup;
+  }
+
+  _setTripGroup(on, ev) {
+    this._cardControlEvent(ev);
+    this._tripGroup = !!on;
+    try { localStorage.setItem('h6_trip_group', on ? '1' : '0'); } catch (e) {}
+    if (on && !this._energyCache) this._energyFetchHistory(false);
+    this._energyPaintedSig = '';
+    this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1, energyRev: (st.energyRev || 0) + 1 }));
+  }
+
+  /** ENERGIA's saved trips by start, for the group headers (places, EV share). */
+  _tripByStart(start) {
+    const trips = (this._energyCache && this._energyCache.trips) || [];
+    for (let i = 0; i < trips.length; i++) if (Number(trips[i].startMs) === Number(start)) return trips[i];
+    return null;
+  }
+
+  /**
+   * Recordings in trip groups, newest trip first, "Fora de viagem" last: [{rec, head, trip, span}].
+   * head is set on a group's first row. Grouping off: every row as it was, no heads.
+   */
+  _recTripGroups(recs, spans) {
+    if (!this._tripGroupOn()) return recs.map((c) => ({ rec: c, head: false }));
+    const bySpan = {};
+    (Array.isArray(spans) ? spans : []).forEach((t) => { bySpan[String(t.start)] = t; });
+    const order = [];
+    const groups = {};
+    recs.forEach((c) => {
+      const key = c.trip != null && bySpan[String(c.trip)] ? String(c.trip) : 'out';
+      if (!groups[key]) { groups[key] = []; if (key !== 'out') order.push(key); }
+      groups[key].push(c);
+    });
+    if (groups.out) order.push('out');
+    const out = [];
+    order.forEach((key) => groups[key].forEach((c, i) => out.push({ rec: c, head: i === 0, key: key, span: bySpan[key] || null })));
+    return out;
+  }
+
+  /** A group header's fields, compact: "Sáb 05/12 · 11:20", route, "142 km", EV %, video "27/146 min", VIAGEM ›. */
+  _recTripHead(g) {
+    const none = { head: false, headClass: '', headWhen: '', headRoute: '', headKm: '', headHasEv: false, headEv: '',
+      headHasVid: false, headVid: '', headCanOpen: false, onTrip: null };
+    if (!g.head) return none;
+    if (!g.span) return Object.assign(none, { head: true, headClass: 'out', headWhen: 'Fora de viagem' });
+    const sp = g.span;
+    const two = (n) => String(n).padStart(2, '0');
+    const a = new Date(Number(sp.start));
+    const day = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][a.getDay()];
+    const t = this._tripByStart(sp.start);
+    const kpi = t && typeof TripKit !== 'undefined' ? TripKit.kpis(t, {}) : null;
+    const tripMin = Math.max(1, Math.round((Number(sp.end) - Number(sp.start)) / 60000));
+    const vidMin = Math.round((Number(sp.videoMs) || 0) / 60000);
+    return Object.assign(none, {
+      head: true,
+      headClass: sp.open ? 'live' : (sp.parked ? 'parked' : ''),
+      headWhen: day + ' ' + two(a.getDate()) + '/' + two(a.getMonth() + 1) + ' · ' + two(a.getHours()) + ':' + two(a.getMinutes()),
+      headRoute: sp.open ? '● agora' : (sp.parked ? 'Parado' : (t ? this._energyPlaces(t) : '')),
+      headKm: sp.parked ? '' : this._energyKm(Number(sp.km) || 0),
+      headHasEv: !!kpi && isFinite(kpi.evShare) && !sp.parked,
+      headEv: kpi && isFinite(kpi.evShare) ? Math.round(kpi.evShare * 100) + '%' : '',
+      // Only when the video does not cover the trip: whole trips need no fraction.
+      headHasVid: vidMin < tripMin - 1,
+      headVid: vidMin + '/' + tripMin + ' min',
+      headCanOpen: !sp.open && !!t,
+      onTrip: (ev) => this._openTripFromRecordings(sp.start, ev),
+    });
+  }
+
+  /** VIAGEM › : ENERGIA › Viagens on that trip (the trip player takes over in step 5). */
+  _openTripFromRecordings(start, ev) {
+    this._cardControlEvent(ev);
+    this._closeDesktopStudio();
+    setTimeout(() => {
+      if (this._unmounted) return;
+      this._openFocusedCard('consumption');
+      this._uiOnlySetState({ energyTab: 'trips', energyTripStart: String(start), energyStopSel: -1, energyMapMax: false });
+    }, 0);
+  }
+
+  /** ENERGIA rows: video now (camera), or all of it pruned (camera-off "expirado"); nothing for no video. */
+  _tripVideoMark(start) {
+    if (!this._tripGroupOn()) return { vidOn: false, vidGone: false };
+    const v = this._energyCache && this._energyCache.video ? this._energyCache.video[String(start)] : null;
+    return { vidOn: !!v && v.deleted == null, vidGone: !!v && v.deleted != null };
+  }
+
+  /** ABRIR › : the trip's first recording in the player (the whole trip once step 5 lands). */
+  _openTripVideo(start, ev) {
+    this._cardControlEvent(ev);
+    if (!this._recordings) this._refreshRecordings(true);
+    const recs = (this._recordings && Array.isArray(this._recordings.recordings)) ? this._recordings.recordings : [];
+    const mine = recs.filter((c) => Number(c.trip) === Number(start)).sort((x, y) => x.start - y.start);
+    const b = this._recorderBridge();
+    if (mine.length && b && typeof b.playRecording === 'function') { try { b.playRecording(mine[0].id); } catch (e) {} }
+  }
+
   /** Re-read the clip list (Dados tab open, or after starring / deleting). */
   _refreshRecordings(noCommit) {
     const b = this._recorderBridge();
     if (!b || typeof b.listRecordings !== 'function') return;
+    // Trip headers need ENERGIA's saved trips (places, EV share) even if ENERGIA was never opened.
+    if (this._tripGroupOn() && !this._energyCache) this._energyFetchHistory(false);
     try { this._recordings = JSON.parse(b.listRecordings() || '{}') || {}; } catch (e) { this._recordings = {}; }
     if (!noCommit) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
   }
@@ -45142,14 +45273,19 @@ class Component extends DCLogic {
         ? 'Sem limite: as mais antigas saem só quando restar 1 GB livre.'
         : 'Usando ' + this._fmtBytes(list.usedBytes) + ' de ' + this._fmtBytes((st.maxMb || 0) * 1024 * 1024)
           + '. As mais antigas saem primeiro.',
-      recItems: items.slice(0, 80).map((c) => {
+      recGroupListClass: chip(!this._tripGroupOn()),
+      recGroupTripClass: chip(this._tripGroupOn()),
+      recGroupList: (ev) => this._setTripGroup(false, ev),
+      recGroupTrip: (ev) => this._setTripGroup(true, ev),
+      recItems: this._recTripGroups(items.slice(0, 80), list.trips).map((g) => {
+        const c = g.rec;
         const two = (n) => String(n).padStart(2, '0');
         const a = new Date(Number(c.start) || 0);
         const z = new Date(Number(c.end) || 0);
         const hm = (d) => two(d.getHours()) + ':' + two(d.getMinutes());
         const asking = !!this._recAsk && this._recAsk.id === c.id && Date.now() < this._recAsk.until;
         const when = two(a.getDate()) + '/' + two(a.getMonth() + 1) + ' · ' + hm(a) + ' – ' + hm(z);
-        return {
+        return Object.assign(this._recTripHead(g), {
           when,
           live: c.live ? '● gravando' : '',
           length: this._fmtRecLength(z - a),
@@ -45190,7 +45326,7 @@ class Component extends DCLogic {
             }, 4100);
             this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
           },
-        };
+        });
       }),
       recEmpty: !items.length,
       // Follows where the next clip really goes: the car also when USB is picked but not in.
@@ -46744,6 +46880,13 @@ class Component extends DCLogic {
         return { '7d': since(back(6)), '30d': since(back(29)), '12m': since(new Date(d.getFullYear(), d.getMonth() - 11, 1)),
           all: parse(() => b.getSpeedBins('')) };
       })(),
+      // Which trips had camera video, and which lost all of it (trips.db trip_video).
+      video: (() => {
+        const out = {};
+        if (typeof b.getTripVideo !== 'function') return out;
+        parse(() => b.getTripVideo(String(from.getTime()))).forEach((v) => { if (v && v.trip != null) out[String(v.trip)] = v; });
+        return out;
+      })(),
       // Every refuel and charge, oldest first: prices blend through these.
       stopList: (() => {
         if (typeof b.getStops !== 'function') return [];
@@ -48193,6 +48336,7 @@ class Component extends DCLogic {
       consumptionTripsEmpty: '',
       consumptionTripsEmptyShow: false,
       consumptionHasDetail: false,
+      consumptionDetailHasVideo: false,
       consumptionHeadDetail: false,
       consumptionDetailTitle: '',
       consumptionDetailMeta: '',
@@ -48365,6 +48509,8 @@ class Component extends DCLogic {
           : (places ? this._energyWhen(r.trip.startMs) : span(r.trip)) + ' · ' + this._energyKm(r.trip.km),
         liveTitle: r.live ? 'rowTitle' : '',
         liveMeta: r.live ? 'rowMeta' : '',
+        vidOn: !r.live && this._tripVideoMark(r.key).vidOn,
+        vidGone: !r.live && this._tripVideoMark(r.key).vidGone,
         onClick: (ev) => (pick ? this._toggleEnergyTripPick(r.key, r.live, ev) : this._selectEnergyTrip(r.key, ev)),
       };
     });
@@ -48454,6 +48600,8 @@ class Component extends DCLogic {
         : 'As viagens são gravadas pelo app do carro na central.',
       consumptionHasDetail: !!t,
       consumptionHeadDetail: !!t,
+      consumptionDetailHasVideo: !!t && !row.live && this._tripVideoMark(row.key).vidOn,
+      consumptionDetailOpen: (ev) => (row ? this._openTripVideo(row.key, ev) : this._cardControlEvent(ev)),
       consumptionDetailTitle: !t ? '' : (row.live ? 'Viagem atual' : (places || this._energyWhen(t.startMs))),
       consumptionDetailMeta: !t ? '' : (row.live ? this._energyLiveTripTexts(t, m.demo).detailMeta
         : (places ? this._energyWhen(t.startMs) + ' · ' : '') + this._energyKm(t.km) + ' · ' + span(t) + (m.demo ? ' · DEMO' : '')),
