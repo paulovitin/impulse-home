@@ -166,6 +166,10 @@ default, so it can be rolled back.
    playing telemetry from the trip model.
 6. **Floating controls and fullscreen**: the native bottom row moves onto the video; fullscreen
    hides the panel and the chart strip, as Dados does today.
+   Map scrubbing: a tap on the map snaps the arrow to the nearest point of the trajectory and
+   the player jumps to that moment; press and hold, then drag, and the arrow follows the
+   trajectory under the finger while the video and panel follow it (playback paused while
+   dragging, resumed on release). In a gap it shows the trip data with "⊘ sem vídeo".
 7. **Wide chart with toggle chips** on the shared trip chart: per-line scale, availability, the
    last selection remembered, the first chip colouring the map.
 8. **Panel additions**: Consumo agora, range left.
