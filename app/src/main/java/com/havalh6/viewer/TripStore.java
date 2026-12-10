@@ -828,10 +828,11 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
 
     /**
      * The trips that have video now ({@code now}: trip start -> first, last, video ms, from
-     * TripMedia.videoByTrip). Each is written as having video; every other trip that had video
-     * and is not in {@code now} has lost all of it, and is stamped deleted at {@code at}.
+     * TripMedia.videoByTrip). Each is written as having video. With {@code stampMissing}, every
+     * other trip that had video and is not in {@code now} has lost all of it, and is stamped
+     * deleted at {@code at}; without it (a disk may be out) absence proves nothing.
      */
-    void syncVideo(Map<Long, long[]> now, long at) {
+    void syncVideo(Map<Long, long[]> now, long at, boolean stampMissing) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -846,7 +847,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             }
             StringBuilder keep = new StringBuilder();
             for (Long k : now.keySet()) keep.append(keep.length() == 0 ? "" : ",").append(k);
-            db.execSQL("UPDATE trip_video SET deleted_ms = ? WHERE deleted_ms IS NULL"
+            if (stampMissing) db.execSQL("UPDATE trip_video SET deleted_ms = ? WHERE deleted_ms IS NULL"
                     + (keep.length() == 0 ? "" : " AND trip_start NOT IN (" + keep + ")"), new Object[]{at});
             db.setTransactionSuccessful();
         } finally {

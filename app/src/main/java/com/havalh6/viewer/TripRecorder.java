@@ -272,7 +272,7 @@ final class TripRecorder implements TripEngine.Listener {
      * stamps the ones that lost all of it (TripStore.syncVideo). On the worker, once the store is
      * open, so a missing store never reads as "every video deleted".
      */
-    void syncVideo(List<long[]> recordings) {
+    void syncVideo(List<long[]> recordings, boolean stampMissing) {
         List<long[]> copy = new ArrayList<>(recordings);
         worker.post(() -> {
             TripStore s = store;
@@ -281,7 +281,7 @@ final class TripRecorder implements TripEngine.Listener {
                 long from = Long.MAX_VALUE;
                 for (long[] r : copy) from = Math.min(from, r[0]);
                 List<TripMedia.Trip> spans = copy.isEmpty() ? new ArrayList<>() : tripSpans(from);
-                s.syncVideo(TripMedia.videoByTrip(copy, spans), now());
+                s.syncVideo(TripMedia.videoByTrip(copy, spans), now(), stampMissing);
             } catch (RuntimeException e) {
                 Log.w(TAG, "video history not saved", e);
             }

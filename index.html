@@ -3817,6 +3817,9 @@ window.HavalSplash = (function () {
     .hv-trip-open { display: inline-flex; align-items: center; gap: 6px; height: 44px; margin-right: 12px; padding: 0 14px; border-radius: 10px;
       border: 1px solid #b48cff; background: transparent; color: #b48cff; font: 600 var(--hv-fp-label)/1 var(--hv-font); white-space: nowrap; }
     .hv-trip-open svg { width: 22px; height: 22px; }
+    #hv-root .hv-card-focus-head .hv-trip-open { order: 9; flex: none; width: auto; min-width: 0; height: 44px; padding: 0 14px; margin: 0 0 0 12px;
+      color: #b48cff; border: 1px solid #b48cff; background: transparent; }
+    #hv-root .hv-card-focus-head .hv-trip-open svg { flex: none; width: 22px; height: 22px; }
     .hv-rec-row {
       display: grid; grid-template-columns: minmax(0, 1fr) 72px 68px auto 44px minmax(44px, auto); align-items: center; gap: 10px;
       min-height: 56px; border-bottom: 1px solid var(--hv-widget-border);

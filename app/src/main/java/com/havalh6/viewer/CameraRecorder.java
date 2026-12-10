@@ -125,6 +125,8 @@ final class CameraRecorder {
     private volatile long startedAtMs;
     private volatile String quality;
     /** The driver's choice. With no stick in, "usb" records to the car until one is back. */
+    /** A USB stick has held recordings once: from then on, its absence is not proof of deletion. */
+    private static final String PREF_USB_SEEN = "usb_seen";
     private volatile String dest;
     private volatile File usb;
     private volatile String usbLabel = "";
@@ -335,6 +337,9 @@ final class CameraRecorder {
         }
         usb = found;
         usbLabel = label;
+        if (found != null && prefs != null && !prefs.getBoolean(PREF_USB_SEEN, false)) {
+            prefs.edit().putBoolean(PREF_USB_SEEN, true).apply();
+        }
     }
 
     private void watchUsb() {
@@ -611,6 +616,8 @@ final class CameraRecorder {
                 ranges.add(new long[]{g.start(), g.end()});
                 list.put(o);
             }
+            // Which trips have video now (never "expired" from here: see syncTripVideo).
+            TripRecorder.get(app).syncVideo(ranges, false);
             JSONArray trips = new JSONArray();
             for (TripMedia.Trip t : withVideo) {
                 trips.put(new JSONObject()
@@ -682,16 +689,22 @@ final class CameraRecorder {
             sidecar(f).delete();
             ok &= f.delete();
         }
-        syncTripVideo();
+        syncTripVideo(true);
         return ok;
     }
 
-    /** trips.db keeps which trips had video, so a pruned trip still says so (TripStore.syncVideo). */
-    private void syncTripVideo() {
+    /**
+     * trips.db keeps which trips had video, so a pruned trip still says so (TripStore.syncVideo).
+     * {@code removed}: clips were just pruned or deleted, so a trip with none left lost its video.
+     * Even then only with every disk in: once a USB stick has been used, a trip whose video is on
+     * the stick must not read as expired while the stick is out.
+     */
+    private void syncTripVideo(boolean removed) {
         try {
             List<long[]> ranges = new ArrayList<>();
             for (RecordingGroups.Group g : groups()) ranges.add(new long[]{g.start(), g.end()});
-            TripRecorder.get(app).syncVideo(ranges);
+            boolean allDisks = usb != null || !prefs.getBoolean(PREF_USB_SEEN, false);
+            TripRecorder.get(app).syncVideo(ranges, removed && allDisks);
         } catch (RuntimeException e) {
             Log.w(TAG, "trip video sync failed", e);
         }
@@ -844,7 +857,7 @@ final class CameraRecorder {
                 ClipTelemetry.get(app).close(null);
             }
             prune();
-            syncTripVideo();
+            syncTripVideo(true);
         }
 
         /** Rec thread, once: the end of the stream, or the timeout after asking for it. */
