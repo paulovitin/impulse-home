@@ -44411,7 +44411,8 @@ class Component extends DCLogic {
   /** Native: position on the recording's timeline. */
   _recPos(ms, playing, speed) {
     const p = this._recP;
-    if (!p) return;
+    if (!p || p.scrub) return; // the finger on the map leads while scrubbing
+
     p.at = +ms || 0;
     p.playing = !!playing;
     p.speed = +speed || 1;
@@ -44534,6 +44535,7 @@ class Component extends DCLogic {
         '.hv-rec-ic b{margin-left:auto;font-weight:400;font-size:18px;color:#b8c2cc;white-space:nowrap}',
         '.hv-rec-map{position:relative;flex:1;min-width:0;border-radius:12px;overflow:hidden;background:#151d26}',
         '.hv-rec-map>.hv-rec-gl{position:absolute;inset:0}',
+        '.hv-rec-map>.hv-rec-gl.scrub::after{content:"";position:absolute;inset:0;z-index:5;pointer-events:none;border-radius:12px;box-shadow:inset 0 0 0 3px #3fe0a8}',
         '.hv-rec-note{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#8b97a3;font-size:16px}',
         '.hv-rec-btns{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px;z-index:2}',
         '.hv-rec-btns button{width:48px;height:48px;border-radius:12px;border:0;background:rgba(15,20,26,.85);color:#e8edf2;font-size:24px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}',
@@ -44733,6 +44735,7 @@ class Component extends DCLogic {
         this._recMapBase(p);
       });
       map.on('click', (ev) => this._recMapClick(p, ev));
+      this._recMapScrubBind(p);
     }).catch(() => { if (this._recP === p) p.refs.mapNote.textContent = 'Mapa indisponível'; });
   }
 
@@ -44804,10 +44807,13 @@ class Component extends DCLogic {
     p.lastMapAt = ms;
     const lat = +this._recAt(p, 'lat', ms);
     const lon = +this._recAt(p, 'lon', ms);
-    const here = isFinite(lat) && isFinite(lon) && !(lat === 0 && lon === 0) ? [lon, lat] : null;
+    let here = isFinite(lat) && isFinite(lon) && !(lat === 0 && lon === 0) ? [lon, lat] : null;
+    // A tap or a drag on the map: the arrow sits on the line where the finger is, not on the
+    // last sample before that moment.
+    if (p.snap && p.snap.t === ms) here = [p.snap.lon, p.snap.lat];
     if (here) {
       p.marker.setLngLat(here);
-      const hdg = +this._recAt(p, 'hdg', ms);
+      const hdg = p.snap && p.snap.t === ms ? p.snap.hdg : +this._recAt(p, 'hdg', ms);
       if (isFinite(hdg)) p.marker.setRotation(hdg);
       if (p.follow) p.map.easeTo({ center: here, duration: p.playing ? 240 : 0, essential: true });
     }
@@ -44825,20 +44831,148 @@ class Component extends DCLogic {
     if (src) src.setData({ type: 'FeatureCollection', features: feat('done', done).concat(feat('ahead', ahead)) });
   }
 
-  /** A tap near the route plays from there. */
+  /**
+   * The point of the route nearest to a screen point, on the line between samples: its time
+   * interpolated, its heading the segment's. {t, lon, lat, hdg, d} (d in px), null: no route.
+   * A road driven twice (out and back) is two lines on top of each other: of the candidates about
+   * as near, the one nearest in time to {@code nearT} wins, so a drag stays on its own leg.
+   */
+  _recRouteSnap(p, x, y, nearT) {
+    const r = p.route;
+    if (!p.map || !r || r.length < 2) return null;
+    const pts = r.map((q) => p.map.project([q.lon, q.lat]));
+    const cand = [];
+    let min = Infinity;
+    for (let i = 0; i + 1 < r.length; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const len = dx * dx + dy * dy;
+      const u = len > 0 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / len)) : 0;
+      const px = a.x + u * dx, py = a.y + u * dy;
+      const d = Math.sqrt((px - x) * (px - x) + (py - y) * (py - y));
+      cand.push({ i, u, d, t: r[i].t + u * (r[i + 1].t - r[i].t) });
+      if (d < min) min = d;
+    }
+    const TIE_PX = 14;
+    let best = null;
+    cand.forEach((c) => {
+      if (c.d > min + TIE_PX) return;
+      const k = isFinite(nearT) ? Math.abs(c.t - nearT) : c.d;
+      if (!best || k < best.k) best = Object.assign(c, { k });
+    });
+    best.d2 = best.d * best.d;
+    const q0 = r[best.i], q1 = r[best.i + 1];
+    const lat = q0.lat + best.u * (q1.lat - q0.lat);
+    const lon = q0.lon + best.u * (q1.lon - q0.lon);
+    const rad = Math.PI / 180;
+    const hdg = (Math.atan2((q1.lon - q0.lon) * Math.cos(q0.lat * rad), q1.lat - q0.lat) / rad + 360) % 360;
+    return { t: Math.round(q0.t + best.u * (q1.t - q0.t)), lat, lon, hdg, d: Math.sqrt(best.d2) };
+  }
+
+  /** The arrow to a snapped point at once, the panel with it; the player follows (seek). */
+  _recScrubTo(p, snap, seek) {
+    p.snap = snap;
+    p.at = snap.t;
+    p.lastMapAt = -1;
+    p.lastMapSec = -1;
+    this._recPanelPaint(p);
+    if (!seek) return;
+    const b = window.AppLauncherBridge;
+    if (b && typeof b.seekRecording === 'function') { try { b.seekRecording(snap.t); } catch (e) {} }
+  }
+
+  /** A tap near the route: the arrow jumps there and the recording plays from that moment. */
   _recMapClick(p, ev) {
     if (!p.mapReady || !p.route.length) return;
-    let best = null, bestD = 30 * 30;
-    p.route.forEach((q) => {
-      const pt = p.map.project([q.lon, q.lat]);
-      const d = (pt.x - ev.point.x) ** 2 + (pt.y - ev.point.y) ** 2;
-      if (d < bestD) { bestD = d; best = q; }
-    });
-    if (!best) return;
-    const b = window.AppLauncherBridge;
-    if (b && typeof b.seekRecording === 'function') { try { b.seekRecording(best.t); } catch (e) {} }
-    p.follow = true;
-    p.refs.follow.classList.add('on');
+    if (Date.now() - (p.scrubEndAt || 0) < 500) return; // the end of a drag, not a tap
+    const snap = this._recRouteSnap(p, ev.point.x, ev.point.y, p.at);
+    if (!snap || snap.d > 40) return;
+    this._recScrubTo(p, snap, true);
+  }
+
+  /**
+   * Press and hold on the route, then drag: the arrow follows the route under the finger, and the
+   * video and the panel with it; the player pauses meanwhile and plays on when let go. A finger
+   * that moves before the hold is up pans the map as before.
+   */
+  _recMapScrubBind(p) {
+    const el = p.refs.gl;
+    if (!el) return;
+    const HOLD_MS = 280, SLOP = 12, SEEK_MS = 140;
+    let timer = null, x0 = 0, y0 = 0, lastSeek = 0, pending = null, seekTimer = null;
+    const pos = (ev) => {
+      const t = ev.touches && ev.touches[0] || ev.changedTouches && ev.changedTouches[0];
+      const box = el.getBoundingClientRect();
+      return t ? { x: t.clientX - box.left, y: t.clientY - box.top } : null;
+    };
+    const bridge = (on) => {
+      const b = window.AppLauncherBridge;
+      if (b && typeof b.scrubRecording === 'function') { try { b.scrubRecording(on); } catch (e) {} }
+    };
+    const flush = () => {
+      seekTimer = null;
+      if (!pending) return;
+      lastSeek = Date.now();
+      const b = window.AppLauncherBridge;
+      if (b && typeof b.seekRecording === 'function') { try { b.seekRecording(pending.t); } catch (e) {} }
+      pending = null;
+    };
+    // Seeks spaced out: the decoder cannot keep up with one per touch move.
+    const seekSoon = (snap) => {
+      pending = snap;
+      if (seekTimer) return;
+      seekTimer = setTimeout(flush, Math.max(0, SEEK_MS - (Date.now() - lastSeek)));
+    };
+    const stop = () => {
+      clearTimeout(timer);
+      timer = null;
+      if (!p.scrub) return;
+      clearTimeout(seekTimer);
+      flush();
+      p.scrub = false;
+      p.scrubEndAt = Date.now();
+      p.follow = p.scrubFollow;
+      if (p.follow) p.refs.follow.classList.add('on');
+      if (p.map) p.map.dragPan.enable();
+      el.classList.remove('scrub');
+      bridge(false);
+    };
+    el.addEventListener('touchstart', (ev) => {
+      if (this._recP !== p || !p.mapReady || ev.touches.length !== 1) { stop(); return; }
+      const at = pos(ev);
+      x0 = at.x;
+      y0 = at.y;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        if (this._recP !== p) return;
+        const snap = this._recRouteSnap(p, x0, y0, p.at);
+        if (!snap || snap.d > 48) return;
+        p.scrub = true;
+        p.scrubFollow = p.follow;
+        p.follow = false; // the map stays still under the finger
+        p.map.dragPan.disable();
+        el.classList.add('scrub');
+        bridge(true);
+        this._recScrubTo(p, snap, false);
+        seekSoon(snap);
+      }, HOLD_MS);
+    }, { capture: true, passive: true });
+    el.addEventListener('touchmove', (ev) => {
+      const at = pos(ev);
+      if (!p.scrub) {
+        if (timer && at && Math.hypot(at.x - x0, at.y - y0) > SLOP) { clearTimeout(timer); timer = null; }
+        return;
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+      const snap = at && this._recRouteSnap(p, at.x, at.y, p.at);
+      if (!snap) return;
+      this._recScrubTo(p, snap, false);
+      seekSoon(snap);
+    }, { capture: true, passive: false });
+    el.addEventListener('touchend', (ev) => { if (p.scrub) ev.stopPropagation(); stop(); }, { capture: true });
+    el.addEventListener('touchcancel', stop, { capture: true });
   }
 
 

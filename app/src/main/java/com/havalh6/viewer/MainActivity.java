@@ -973,6 +973,14 @@ public final class MainActivity extends Activity {
             return recordingTelemetryJson;
         }
 
+        /** The panel's map is dragged along the route (true) or let go (false): pause meanwhile. */
+        @JavascriptInterface
+        public void scrubRecording(boolean on) {
+            mainHandler.post(() -> {
+                if (recordingPlayer != null) recordingPlayer.scrub(on);
+            });
+        }
+
         /** The panel's map: play the recording from this point (ms on its timeline). */
         @JavascriptInterface
         public void seekRecording(double ms) {

@@ -56,6 +56,8 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     /** Files closer than this play straight on; a longer gap plays as "sem vídeo". */
     private static final long GAP_JOIN_MS = 2_000;
     private static final int VIDEO_BAND = 0xFFB48CFF;
+    /** Floating controls fade out after this long without a touch while playing. */
+    private static final long CONTROLS_HIDE_MS = 4_000;
 
     /** What the activity does with the panel and the position: the page draws the panel. */
     interface Host {
@@ -89,7 +91,9 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private final View topStrip;
     /** Under the panel's hole, down to the controls: black, as the rest of the player. */
     private final View panelFoot;
+    /** The floating controls over the video's bottom: the timeline line, then the buttons. */
     private final LinearLayout row;
+    private final FullIcon full;
     private final TextView play;
     private final TextView speed;
     private final TextView data;
@@ -112,6 +116,23 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private boolean closed;
     private boolean hasTelemetry;
     private boolean panelWanted;
+    /** Fullscreen: no panel, and the video covers the page's top strip too. */
+    private boolean fullscreen;
+    private boolean controlsShown = true;
+    /** The page's map is scrubbing: paused meanwhile, playing again after if it was. */
+    private boolean scrubbing;
+    private boolean scrubResume;
+    /** A seek that came while a file was still opening: where to go once it is (-1: nowhere). */
+    private long scrubTarget = -1;
+    /** When the current file started opening (uptime ms). */
+    private long openedAt;
+    /** A file still opening after this long is given up: the decoder may be stuck. */
+    private static final long OPEN_STUCK_MS = 3_000;
+    /** Players still being released: the surface is theirs until they are done. */
+    private int releasing;
+    /** open() waits for those releases (or this long, if one never ends). */
+    private boolean openWaiting;
+    private static final long RELEASE_WAIT_MS = 2_500;
     private String lastPanel = "";
     private String lastPos = "";
 
@@ -155,6 +176,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         long last = lengths.length == 0 ? 0 : offsets[lengths.length - 1] + lengths[lengths.length - 1];
         total = Math.max(1, trip ? Math.max(tripEnd - tripStart, last) : sum);
         panelWanted = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("panel", true);
+        fullscreen = !panelWanted;
 
         // NOT clickable: the panel's hole must pass touches to the page. Each part below takes its own.
         setClickable(false);
@@ -213,9 +235,11 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         addView(panelFoot, fp);
 
         row = new LinearLayout(c);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(20), 0, dp(20), 0);
-        row.setBackgroundColor(0xFF10161D);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(20), dp(26), dp(20), dp(10));
+        // Over the video: dark at the bottom, clear at the top, as YouTube's.
+        row.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[]{0xE6000000, 0x99000000, 0x00000000}));
         row.setClickable(true);
         TextView close = button("Fechar", "Fechar a gravação");
         close.setOnClickListener(v -> close());
@@ -231,33 +255,46 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
             speed.setText((int) SPEEDS[speedIdx] + "×");
             applySpeed();
             pushPosition();
+            showControls();
         });
+        // Kept for the old preference only; the fullscreen button now shows and hides the panel.
         data = button("Dados", "Mostrar ou ocultar os dados do carro");
-        data.setOnClickListener(v -> {
-            panelWanted = !panelWanted;
+        data.setVisibility(GONE);
+        full = new FullIcon(c);
+        full.setContentDescription("Tela cheia");
+        full.setOnClickListener(v -> {
+            fullscreen = !fullscreen;
+            panelWanted = !fullscreen;
             getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putBoolean("panel", panelWanted).apply();
             relayout();
+            showControls();
         });
-        data.setVisibility(GONE);
         clock = new TextView(c);
         clock.setTextColor(Color.WHITE);
         clock.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        clock.setGravity(Gravity.CENTER);
+        clock.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        clock.setShadowLayer(dp(3), 0, 0, Color.BLACK);
         bar = new Scrubber(c);
         bar.setContentDescription("Posição na gravação");
-        // Every button on the left, within the driver's reach; the timeline takes the rest.
-        row.addView(close, cell(dp(110)));
-        row.addView(play, cell(dp(72)));
-        row.addView(speed, cell(dp(72)));
-        row.addView(data, cell(dp(100)));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, dp(64), 1f);
-        bp.setMargins(dp(10), 0, dp(10), 0);
-        row.addView(bar, bp);
-        row.addView(clock, cell(dp(270)));
+        // First line: the timeline, the whole width of the video. Second: every button on the
+        // left, within the driver's reach, and the clock on the right.
+        row.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+        LinearLayout buttons = new LinearLayout(c);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        buttons.addView(close, cell(dp(110)));
+        buttons.addView(play, cell(dp(72)));
+        buttons.addView(speed, cell(dp(72)));
+        buttons.addView(full, cell(dp(72)));
+        buttons.addView(data, cell(dp(100)));
+        buttons.addView(clock, new LinearLayout.LayoutParams(0, dp(60), 1f));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(6);
+        row.addView(buttons, blp);
         FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(84));
-        rp.gravity = Gravity.BOTTOM;
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        rp.gravity = Gravity.BOTTOM | Gravity.START;
         rp.bottomMargin = bottomInset;
         addView(row, rp);
         // Below the controls, as the player always covered it: black, and it takes the touch.
@@ -271,6 +308,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
             addView(bottomStrip, sp);
         }
         main.post(tick);
+        main.postDelayed(hideControls, CONTROLS_HIDE_MS);
     }
 
     /** The recording's telemetry, once read (off the main thread). Null profile: there is none. */
@@ -278,12 +316,11 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         if (closed) return;
         hasTelemetry = profile != null;
         bar.setTelemetry(profile, events);
-        data.setVisibility(hasTelemetry ? VISIBLE : GONE);
         relayout();
     }
 
     private boolean panelShown() {
-        return hasTelemetry && panelWanted;
+        return hasTelemetry && !fullscreen;
     }
 
     @Override
@@ -301,15 +338,23 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         if (w <= 0 || h <= 0) return;
         boolean shown = panelShown();
         int panelW = shown ? Math.round(w * PANEL_SHARE) : 0;
-        int videoH = Math.max(0, h - topInset - dp(84) - bottomInset);
+        // The controls float over the video now, so the video (and the panel) reach the bottom.
+        int top = fullscreen ? 0 : topInset;
+        int videoH = Math.max(0, h - top - bottomInset);
         FrameLayout.LayoutParams vp = (FrameLayout.LayoutParams) videoBox.getLayoutParams();
-        if (vp.width != w - panelW || vp.height != videoH || vp.topMargin != topInset) {
+        if (vp.width != w - panelW || vp.height != videoH || vp.topMargin != top) {
             vp.width = w - panelW;
             vp.height = videoH;
-            vp.topMargin = topInset;
+            vp.topMargin = top;
             videoBox.setLayoutParams(vp);
         }
-        styleToggle(data, shown);
+        FrameLayout.LayoutParams rp = (FrameLayout.LayoutParams) row.getLayoutParams();
+        if (rp.width != w - panelW) {
+            rp.width = w - panelW;
+            row.setLayoutParams(rp);
+        }
+        topStrip.setVisibility(fullscreen ? GONE : VISIBLE);
+        full.setOn(fullscreen);
         int panelH = videoH;
         int limit = shown ? host.panelBottomLimit() : 0;
         if (limit > topInset + dp(200)) panelH = Math.min(videoH, limit - topInset);
@@ -351,18 +396,18 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         b.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0x22FFFFFF);
+        bg.setColor(0x44FFFFFF);
         bg.setCornerRadius(dp(14));
         b.setBackground(bg);
         return b;
     }
 
-    private void styleToggle(TextView b, boolean on) {
+    private void styleToggle(View b, boolean on) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(on ? 0xFFE8EDF2 : 0x22FFFFFF);
+        bg.setColor(on ? 0xFFE8EDF2 : 0x44FFFFFF);
         bg.setCornerRadius(dp(14));
         b.setBackground(bg);
-        b.setTextColor(on ? 0xFF0A0D11 : Color.WHITE);
+        if (b instanceof TextView) ((TextView) b).setTextColor(on ? 0xFF0A0D11 : Color.WHITE);
     }
 
     // ── Taps on the video ────────────────────────────────────────────────────
@@ -409,9 +454,12 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         if (pendingTap != null) main.removeCallbacks(pendingTap);
         lastTapAt = now;
         lastTapSide = side;
+        final boolean wasHidden = !controlsShown;
         pendingTap = () -> {
             pendingTap = null;
-            toggle();
+            // Hidden controls: the first tap only brings them back, as on YouTube.
+            if (wasHidden) showControls();
+            else toggle();
         };
         main.postDelayed(pendingTap, DOUBLE_TAP_MS);
     }
@@ -461,12 +509,28 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         index = i;
         pendingSeekMs = atMs;
         if (surface == null) return; // onSurfaceTextureAvailable opens it
+        if (releasing > 0) {
+            // The surface takes one player at a time: a new one set on it while the old one is
+            // still letting go fails to open (measured: IllegalStateException, file after file).
+            if (!openWaiting) {
+                openWaiting = true;
+                main.postDelayed(releaseGiveUp, RELEASE_WAIT_MS);
+            }
+            return;
+        }
         final MediaPlayer p = new MediaPlayer();
         player = p;
+        openedAt = SystemClock.uptimeMillis();
         p.setOnPreparedListener(mp -> {
             if (player != mp) return;
             prepared = true;
             fit(mp.getVideoWidth(), mp.getVideoHeight());
+            if (scrubTarget >= 0) {
+                // The finger moved on while this file opened: go where it is now.
+                final long t = scrubTarget;
+                scrubTarget = -1;
+                main.post(() -> seekTo(t));
+            }
             // A paused player shows nothing until it is asked for a frame.
             if (pendingSeekMs > 0 || !wantPlay) {
                 mp.seekTo((int) Math.max(0, Math.min(pendingSeekMs, mp.getDuration() - 200)));
@@ -555,8 +619,36 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         MediaPlayer p = player;
         player = null;
         prepared = false;
-        if (p != null) p.release();
+        if (p == null) return;
+        // Off the main thread: on a decoder in trouble release() can block for good, and on the
+        // main thread that is an ANR. Its callbacks are already ignored (player != p).
+        releasing++;
+        new Thread(() -> {
+            try {
+                p.release();
+            } catch (RuntimeException e) {
+                Log.w(TAG, "release failed", e);
+            }
+            main.post(() -> {
+                releasing = Math.max(0, releasing - 1);
+                if (releasing == 0) openAfterRelease();
+            });
+        }, "rec-release").start();
     }
+
+    private void openAfterRelease() {
+        if (!openWaiting) return;
+        openWaiting = false;
+        main.removeCallbacks(releaseGiveUp);
+        if (!closed && !gap && !ended) open(index, pendingSeekMs);
+    }
+
+    /** A release that never ends: stop waiting for it and try anyway. */
+    private final Runnable releaseGiveUp = () -> {
+        Log.w(TAG, "release still running after " + RELEASE_WAIT_MS + " ms, opening anyway");
+        releasing = 0;
+        openAfterRelease();
+    };
 
     /** Only on a playing player: setting the speed on a paused one starts it. */
     private void applySpeed() {
@@ -593,6 +685,54 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private void showPlay() {
         play.setText(wantPlay ? "❚❚" : "▶");
         play.setContentDescription(wantPlay ? "Pausar" : "Reproduzir");
+        showControls();
+    }
+
+    /** Brings the controls back and starts their fade-out timer (which waits while paused). */
+    private void showControls() {
+        main.removeCallbacks(hideControls);
+        if (!controlsShown) {
+            controlsShown = true;
+            row.animate().cancel();
+            row.setVisibility(VISIBLE);
+            row.animate().alpha(1f).setDuration(150).start();
+        }
+        main.postDelayed(hideControls, CONTROLS_HIDE_MS);
+    }
+
+    private final Runnable hideControls = this::hideControls;
+
+    private void hideControls() {
+        if (closed || !controlsShown) return;
+        if (!wantPlay || ended || bar.dragging || scrubbing) {
+            main.postDelayed(hideControls, CONTROLS_HIDE_MS);
+            return;
+        }
+        controlsShown = false;
+        row.animate().alpha(0f).setDuration(300).withEndAction(() -> {
+            if (!controlsShown) row.setVisibility(INVISIBLE);
+        }).start();
+    }
+
+    /**
+     * The page's map is being dragged along the route: pause while it is, the seeks come one by
+     * one from the page, then play again if it was playing.
+     */
+    void scrub(boolean on) {
+        if (closed || on == scrubbing) return;
+        scrubbing = on;
+        if (!on && scrubTarget >= 0) {
+            long t = scrubTarget;
+            scrubTarget = -1;
+            scrubbing = false;
+            seekTo(t);
+        }
+        if (on) {
+            scrubResume = wantPlay && !ended;
+            if (scrubResume) toggle();
+        } else if (scrubResume && !wantPlay) {
+            toggle();
+        }
     }
 
     /** Milliseconds into the whole recording. */
@@ -617,6 +757,16 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     void seekTo(long ms) {
         if (closed) return;
         long at = Math.max(0, Math.min(total - 1, ms));
+        if (player != null && !prepared && !gap
+                && SystemClock.uptimeMillis() - openedAt < OPEN_STUCK_MS) {
+            // Dropping a file while it opens can leave the car's decoder stuck (measured: a drag
+            // on the map opened files many times a second, one failed, and the next release hung
+            // the app). Wait for it, then go to the newest place asked for.
+            scrubTarget = at;
+            bar.setPosition(at);
+            showClock(at);
+            return;
+        }
         int i = trip ? fileContaining(at) : fileAt(at);
         if (i < 0) {
             enterGap(at);
@@ -733,6 +883,46 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
 
     // ── Scrubber: the speed profile is the timeline ──────────────────────────
 
+    /** Four corners: out for fullscreen, in to leave it. Drawn, not a glyph the car may lack. */
+    private final class FullIcon extends View {
+        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean on;
+
+        FullIcon(Context c) {
+            super(c);
+            ink.setStyle(Paint.Style.STROKE);
+            ink.setStrokeWidth(dp(3));
+            ink.setStrokeCap(Paint.Cap.ROUND);
+            setClickable(true);
+            setOn(false);
+        }
+
+        void setOn(boolean v) {
+            on = v;
+            styleToggle(this, v);
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            ink.setColor(on ? 0xFF0A0D11 : Color.WHITE);
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = dp(11), k = dp(6);
+            for (int sx = -1; sx <= 1; sx += 2) {
+                for (int sy = -1; sy <= 1; sy += 2) {
+                    float x = cx + sx * r, y = cy + sy * r;
+                    // The corner's arms point along the edges (out) or toward the middle (in).
+                    float d = on ? 1 : -1;
+                    if (on) {
+                        x = cx + sx * (r - k);
+                        y = cy + sy * (r - k);
+                    }
+                    c.drawLine(x, y, x + d * sx * k, y, ink);
+                    c.drawLine(x, y, x, y + d * sy * k, ink);
+                }
+            }
+        }
+    }
+
     private final class Scrubber extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -837,6 +1027,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
                 case MotionEvent.ACTION_DOWN:
                     getParent().requestDisallowInterceptTouchEvent(true);
                     dragging = true;
+                    showControls();
                     // fall through
                 case MotionEvent.ACTION_MOVE:
                     pos = Math.min(at, total - 1);
