@@ -44395,6 +44395,19 @@ class Component extends DCLogic {
     s.top = o.t + 'px';
     s.width = o.w + 'px';
     s.height = o.h + 'px';
+    // The chart strip along the bottom, the whole width (step 7); none in older natives.
+    if (o.sw > 0 && o.sh > 0) {
+      if (!p.strip) this._recStripBuild(p);
+      const ss = p.strip.style;
+      ss.display = '';
+      ss.left = o.sl + 'px';
+      ss.top = o.st + 'px';
+      ss.width = o.sw + 'px';
+      ss.height = o.sh + 'px';
+      p.stripBase = null;
+    } else if (p.strip) {
+      p.strip.style.display = 'none';
+    }
     if (p.map) p.map.resize();
     if (p.data) this._recPanelPaint(p);
   }
@@ -44406,6 +44419,7 @@ class Component extends DCLogic {
     clearTimeout(p.loadTimer);
     try { if (p.map) p.map.remove(); } catch (e) {}
     if (p.el && p.el.parentNode) p.el.parentNode.removeChild(p.el);
+    if (p.strip && p.strip.parentNode) p.strip.parentNode.removeChild(p.strip);
   }
 
   /** Native: position on the recording's timeline. */
@@ -44432,6 +44446,8 @@ class Component extends DCLogic {
       const d = JSON.parse(raw);
       p.data = d.series || {};
       p.total = +d.total || 1;
+      p.video = d.video || [];
+      p.events = d.events || [];
     } catch (e) {
       p.data = {};
     }
@@ -44459,6 +44475,7 @@ class Component extends DCLogic {
     }
     p.route = this._recRoute(p.data);
     p.routeT = p.route.map((q) => q.t);
+    this._recChartData(p);
     this._recPanelPaint(p);
     if (p.route.length > 1) this._recMapStart(p);
     else p.refs.mapNote.textContent = 'Sem GPS nesta gravação';
@@ -44623,6 +44640,238 @@ class Component extends DCLogic {
     r.hazard.classList.toggle('on', on('hazard'));
     r.doors.classList.toggle('on', /[1-9]/.test(String(at('doors') || '')));
     this._recMapPaint(p);
+    this._recStripPaint(p);
+  }
+
+  // ── The chart strip (step 7): chips, one wide chart, the shared cursor ─────────────────────
+
+  /** The chips chosen, in the order chosen (the first colours the map); remembered. */
+  _recChipsChosen() {
+    let ids = null;
+    try { ids = JSON.parse(localStorage.getItem('h6_trip_chips') || 'null'); } catch (e) {}
+    if (!Array.isArray(ids)) ids = ['spd', 'kw'];
+    return ids.filter((id) => window.TripKit && TripKit.chartLine(id)).slice(0, TripKit.MAX_CHART_LINES);
+  }
+
+  _recChipsSave(ids) {
+    try { localStorage.setItem('h6_trip_chips', JSON.stringify(ids)); } catch (e) {}
+  }
+
+  /** Each chip's line for this trip, null where it has no data (its chip is dashed). */
+  _recChartData(p) {
+    const K = window.TripKit;
+    p.lines = {};
+    if (!K) return;
+    K.CHART_LINES.forEach((def) => {
+      const s = K.chartSeries(def, p.data[def.key]);
+      p.lines[def.id] = s ? { def, s, scale: K.chartScale(def, s) } : null;
+    });
+    const spd = p.data.spd;
+    p.odoT = spd ? spd.t : [];
+    p.odo = spd ? K.odometer(spd) : [];
+    p.stripBase = null;
+    this._recStripChips(p);
+    this._recMapColour(p);
+  }
+
+  _recStripBuild(p) {
+    if (!document.getElementById('hv-rec-strip-style')) {
+      const st = document.createElement('style');
+      st.id = 'hv-rec-strip-style';
+      st.textContent = [
+        '.hv-rec-strip{position:fixed;z-index:2147483000;background:#0f141a;color:#e8edf2;box-sizing:border-box;',
+        'padding:8px 16px 10px;display:flex;flex-direction:column;gap:6px;font-family:var(--hv-font,inherit);-webkit-user-select:none;user-select:none}',
+        '.hv-rec-chips{display:flex;align-items:center;gap:8px;height:40px;flex:0 0 40px}',
+        '.hv-rec-chip{height:38px;padding:0 14px;border-radius:19px;border:2px solid #2a333d;background:transparent;color:#b8c2cc;',
+        'font-size:16px;display:flex;align-items:center;gap:8px;position:relative}',
+        '.hv-rec-chip i{width:12px;height:12px;border-radius:6px;background:var(--c)}',
+        '.hv-rec-chip.on{background:#1c242d;border-color:var(--c);color:#e8edf2}',
+        '.hv-rec-chip.na{border-style:dashed;opacity:.45}',
+        '.hv-rec-chip b{position:absolute;left:12px;right:12px;bottom:3px;height:3px;border-radius:2px;display:none}',
+        '.hv-rec-chip.map b{display:block}',
+        '.hv-rec-km{margin-left:auto;font-size:18px;color:#b8c2cc;font-variant-numeric:tabular-nums;white-space:nowrap}',
+        '.hv-rec-chart{position:relative;flex:1;min-height:60px;border-radius:10px;background:#141b23;overflow:hidden;touch-action:none}',
+        '.hv-rec-chart canvas{position:absolute;inset:0;width:100%;height:100%}',
+        '.hv-rec-scale{position:absolute;top:4px;font-size:13px;color:#8b97a3;pointer-events:none;font-variant-numeric:tabular-nums}',
+      ].join('');
+      document.head.appendChild(st);
+    }
+    const el = p.strip = document.createElement('div');
+    el.className = 'hv-rec-strip';
+    el.innerHTML = '<div class="hv-rec-chips" data-s="chips"></div><div class="hv-rec-chart" data-s="chart"><canvas data-s="cv"></canvas>'
+      + '<span class="hv-rec-scale" data-s="scale" style="left:8px"></span></div>';
+    p.srefs = {};
+    el.querySelectorAll('[data-s]').forEach((n) => { p.srefs[n.getAttribute('data-s')] = n; });
+    const km = document.createElement('span');
+    km.className = 'hv-rec-km';
+    p.srefs.km = km;
+    this._recStripTouch(p);
+    document.body.appendChild(el);
+    this._recStripChips(p);
+  }
+
+  /** The chips: on, off, or dashed where the trip has no data; the map's one has its ramp under it. */
+  _recStripChips(p) {
+    const box = p.srefs && p.srefs.chips;
+    if (!box || !window.TripKit) return;
+    const chosen = this._recChipsChosen().filter((id) => !p.lines || p.lines[id]);
+    box.innerHTML = '';
+    TripKit.CHART_LINES.forEach((def) => {
+      const b = document.createElement('button');
+      const na = p.lines && !p.lines[def.id];
+      const on = chosen.indexOf(def.id) >= 0;
+      b.className = 'hv-rec-chip' + (on ? ' on' : '') + (na ? ' na' : '') + (on && chosen[0] === def.id ? ' map' : '');
+      b.style.setProperty('--c', def.color);
+      b.innerHTML = '<i></i>' + def.label + '<b style="background:linear-gradient(90deg,' + def.ramp.join(',') + ')"></b>';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (na) b.disabled = true;
+      b.onclick = () => this._recChipToggle(p, def.id);
+      box.appendChild(b);
+    });
+    box.appendChild(p.srefs.km);
+  }
+
+  _recChipToggle(p, id) {
+    let ids = this._recChipsChosen().filter((x) => !p.lines || p.lines[x]);
+    if (ids.indexOf(id) >= 0) ids = ids.filter((x) => x !== id);
+    else {
+      ids.push(id);
+      // Three at most: the oldest choice gives way.
+      while (ids.length > TripKit.MAX_CHART_LINES) ids.shift();
+    }
+    this._recChipsSave(ids);
+    p.stripBase = null;
+    this._recStripChips(p);
+    this._recMapColour(p);
+    this._recStripPaint(p);
+  }
+
+  /** The lines drawn once per size and choice; the cursor on top every position. */
+  _recStripPaint(p) {
+    const r = p.srefs;
+    if (!r || !p.lines || !p.strip || p.strip.style.display === 'none') return;
+    const cv = r.cv;
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(cv.clientWidth * dpr);
+    const H = Math.round(cv.clientHeight * dpr);
+    if (W < 4 || H < 4) return;
+    if (cv.width !== W) cv.width = W;
+    if (cv.height !== H) cv.height = H;
+    const ids = this._recChipsChosen().filter((id) => p.lines[id]);
+    const key = W + 'x' + H + ':' + ids.join(',');
+    if (!p.stripBase || p.stripBaseKey !== key) {
+      const base = document.createElement('canvas');
+      base.width = W;
+      base.height = H;
+      TripKit.drawChart(base.getContext('2d'), {
+        W, H, dpr, total: p.total, video: p.video, events: p.events, top: 22 * dpr,
+        lines: ids.map((id) => p.lines[id]),
+      });
+      p.stripBase = base;
+      p.stripBaseKey = key;
+      // The first line's scale, in its colour: what the height means.
+      const first = ids.length ? p.lines[ids[0]] : null;
+      const fmt = (v) => String(Math.round(v)).replace('-', '−');
+      r.scale.textContent = first ? fmt(first.scale.lo) + '–' + fmt(first.scale.hi) + ' ' + first.def.unit : '';
+      r.scale.style.color = first ? first.def.color : '';
+    }
+    const c = cv.getContext('2d');
+    c.clearRect(0, 0, W, H);
+    c.drawImage(p.stripBase, 0, 0);
+    const x = Math.round(p.at / Math.max(1, p.total) * W);
+    c.fillStyle = 'rgba(15,20,26,.35)';
+    c.fillRect(x, 0, W - x, H);
+    c.fillStyle = '#e8edf2';
+    c.fillRect(x - dpr, 0, 2 * dpr, H);
+    // "3,2 de 12,0 km": how far into the trip, by the speed the car reported.
+    const k = this._recIdx(p.odoT, p.at);
+    const done = k >= 0 ? p.odo[k] : 0;
+    const all = p.odo.length ? p.odo[p.odo.length - 1] : 0;
+    const f1 = (v) => v.toFixed(1).replace('.', ',');
+    const text = all >= 0.1 ? f1(done) + ' de ' + f1(all) + ' km' : '';
+    if (r.km.textContent !== text) r.km.textContent = text;
+  }
+
+  /** Tap or drag on the chart: the cursor goes there, the video follows (paused while dragging). */
+  _recStripTouch(p) {
+    const el = p.srefs.chart;
+    const SEEK_MS = 140;
+    let lastSeek = 0, pending = null, timer = null, active = false;
+    const bridge = () => window.AppLauncherBridge;
+    const seekNow = () => {
+      timer = null;
+      if (pending == null) return;
+      lastSeek = Date.now();
+      const b = bridge();
+      if (b && typeof b.seekRecording === 'function') { try { b.seekRecording(pending); } catch (e) {} }
+      pending = null;
+    };
+    const at = (clientX) => {
+      const box = el.getBoundingClientRect();
+      return Math.max(0, Math.min(1, (clientX - box.left) / Math.max(1, box.width))) * p.total;
+    };
+    const move = (clientX) => {
+      const t = Math.round(at(clientX));
+      p.at = t;
+      p.snap = null;
+      p.lastMapAt = -1;
+      this._recPanelPaint(p);
+      pending = t;
+      if (!timer) timer = setTimeout(seekNow, Math.max(0, SEEK_MS - (Date.now() - lastSeek)));
+    };
+    const start = (clientX) => {
+      active = true;
+      p.scrub = true;
+      const b = bridge();
+      if (b && typeof b.scrubRecording === 'function') { try { b.scrubRecording(true); } catch (e) {} }
+      move(clientX);
+    };
+    const end = () => {
+      if (!active) return;
+      active = false;
+      clearTimeout(timer);
+      seekNow();
+      p.scrub = false;
+      const b = bridge();
+      if (b && typeof b.scrubRecording === 'function') { try { b.scrubRecording(false); } catch (e) {} }
+    };
+    el.addEventListener('touchstart', (ev) => { if (ev.touches.length === 1) { ev.preventDefault(); start(ev.touches[0].clientX); } }, { passive: false });
+    el.addEventListener('touchmove', (ev) => { if (active && ev.touches.length) { ev.preventDefault(); move(ev.touches[0].clientX); } }, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    el.addEventListener('mousedown', (ev) => { if (!this._widgetTouchActive) start(ev.clientX); });
+    window.addEventListener('mousemove', (ev) => { if (active) move(ev.clientX); });
+    window.addEventListener('mouseup', end);
+  }
+
+  /**
+   * The route in the colours of the first chip chosen (decision 12); none chosen: the plain
+   * driven / ahead lines.
+   */
+  _recMapColour(p) {
+    const map = p.map;
+    if (!map || !p.mapReady || !p.lines || !window.TripKit) return;
+    const id = this._recChipsChosen().filter((x) => p.lines[x])[0];
+    const L = id ? p.lines[id] : null;
+    const pieces = L ? TripKit.routeColors(p.route, L.def, L.s, L.scale) : [];
+    const src = map.getSource('rec-col');
+    if (src) {
+      src.setData({ type: 'FeatureCollection', features: pieces.map((q) => ({ type: 'Feature', properties: { c: q.color },
+        geometry: { type: 'LineString', coordinates: q.coords } })) });
+    }
+    const coloured = pieces.length > 0;
+    const vis = (layer, on) => { if (map.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', on ? 'visible' : 'none'); };
+    vis('rec-col-case', coloured);
+    vis('rec-col', coloured);
+    vis('rec-done', !coloured);
+    vis('rec-done-case', !coloured);
+    vis('rec-ahead-case', !coloured);
+    // Coloured: what is still ahead is dimmed over the colours, not drawn in grey.
+    if (map.getLayer('rec-ahead')) {
+      map.setPaintProperty('rec-ahead', 'line-color', coloured ? '#0f141a' : '#c8d1da');
+      map.setPaintProperty('rec-ahead', 'line-opacity', coloured ? 0.55 : 0.75);
+      map.setPaintProperty('rec-ahead', 'line-width', coloured ? 7 : 4);
+    }
   }
 
   /**
@@ -44746,7 +44995,7 @@ class Component extends DCLogic {
       const keep = (l) => /^rec-/.test(l.id) && l.id !== 'rec-bg';
       p.map.setStyle(style, {
         transformStyle: (prev, next) => Object.assign({}, next, {
-          sources: Object.assign({}, next.sources, { 'rec-route': prev.sources['rec-route'] }),
+          sources: Object.assign({}, next.sources, { 'rec-route': prev.sources['rec-route'], 'rec-col': prev.sources['rec-col'] }),
           layers: next.layers.concat(prev.layers.filter(keep)),
         }),
       });
@@ -44769,6 +45018,11 @@ class Component extends DCLogic {
     const map = p.map;
     if (!map || this._recP !== p || map.getSource('rec-route')) return;
     map.addSource('rec-route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addSource('rec-col', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: 'rec-col-case', type: 'line', source: 'rec-col', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#0a0d11', 'line-width': 10, 'line-opacity': 0.85 } });
+    map.addLayer({ id: 'rec-col', type: 'line', source: 'rec-col', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': ['get', 'c'], 'line-width': 6 } });
     const line = (id, part, color, width, opacity) => map.addLayer({
       id, type: 'line', source: 'rec-route', filter: ['==', ['get', 'part'], part],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -44785,6 +45039,7 @@ class Component extends DCLogic {
     p.marker = new gl.Marker({ element: el, rotationAlignment: 'map' }).setLngLat([p.route[0].lon, p.route[0].lat]).addTo(map);
     p.mapReady = true;
     p.refs.mapNote.textContent = '';
+    this._recMapColour(p);
     p.lastMapAt = -1;
     p.lastMapSec = -1;
     this._recMapPaint(p);

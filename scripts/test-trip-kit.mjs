@@ -151,6 +151,45 @@ check('route bands match ENERGIA\'s _energyRouteSegments for every metric and un
 });
 
 // Mutants: each must be caught by the checks above.
+check('trip chart: chip values, scales, distance, map colours', () => {
+  const L = (id) => K.chartLine(id);
+  // Consumo: L/100 km while running only; idle L/h and sentinels are not drawn.
+  assert.equal(K.chartValue(L('cons'), '{1.0,6.5}'), 6.5);
+  assert.ok(Number.isNaN(K.chartValue(L('cons'), '{4,0.8}')));
+  assert.ok(Number.isNaN(K.chartValue(L('cons'), '{1,-1}')));
+  assert.ok(Number.isNaN(K.chartValue(L('fuel'), -1)), 'the tank sentinel');
+  assert.ok(Number.isNaN(K.chartValue(L('soc'), 140)));
+  assert.equal(K.chartValue(L('kw'), -22), -22, 'regeneration is a value');
+  // A line with no value at all is not available (its chip is dashed).
+  assert.equal(K.chartSeries(L('fuel'), { t: [1, 2], v: [-1, -1] }), null);
+  assert.equal(K.chartSeries(L('rpm'), { t: [1], v: [0] }).v[0], 0, 'an EV trip at 0 rpm is data');
+  // Scales: through 0 for power, zoomed in for a battery that barely moved.
+  assert.deepEqual(K.chartScale(L('kw'), { v: [-23, 3.5, 41] }), { lo: -30, hi: 50 });
+  assert.deepEqual(K.chartScale(L('soc'), { v: [97, 93, NaN] }), { lo: 90, hi: 100 });
+  assert.deepEqual(K.chartScale(L('spd'), { v: [0, 77] }), { lo: 0, hi: 80 });
+  // Distance: 60 km/h for a minute is 1 km; a 10-minute hole is not driven.
+  const km = K.odometer({ t: [0, 60000, 660000, 720000], v: [60, 60, 60, 0] });
+  assert.ok(Math.abs(km[1] - 1) < 1e-9);
+  assert.ok(Math.abs(km[2] - 1) < 1e-9);
+  assert.ok(Math.abs(km[3] - 2) < 1e-9);
+  // Map colours: slow and fast differ; regeneration takes the first colour of the power ramp.
+  const sc = { lo: 0, hi: 120 };
+  assert.notEqual(K.rampColor(L('spd'), 10, sc), K.rampColor(L('spd'), 110, sc));
+  assert.equal(K.rampColor(L('kw'), -5, { lo: -30, hi: 50 }), L('kw').ramp[0]);
+  assert.notEqual(K.rampColor(L('kw'), 2, { lo: -30, hi: 50 }), L('kw').ramp[0], 'a little draw is not regen');
+  const route = [{ t: 0, lon: 1, lat: 1 }, { t: 1000, lon: 2, lat: 1 }, { t: 2000, lon: 3, lat: 1 }, { t: 3000, lon: 4, lat: 1 }];
+  const pieces = K.routeColors(route, L('spd'), { t: [0, 2000], v: [10, 110] }, sc);
+  assert.equal(pieces.length, 2, 'same colour joins, a change starts a piece');
+  assert.deepEqual(pieces[0].coords, [[1, 1], [2, 1], [3, 1]]);
+  assert.equal(pieces[1].coords[0][0], 3, 'pieces meet');
+  // Drawing: runs on a recording context and draws every line asked for.
+  const calls = [];
+  const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (...a) => calls.push([k, a])), set: (o, k, v) => { o[k] = v; return true; } });
+  K.drawChart(ctx, { W: 1000, H: 160, dpr: 1, total: 4000, video: [[0, 2000]], events: [[1500, 1]],
+    lines: [{ def: L('spd'), s: { t: [0, 2000], v: [10, NaN] }, scale: sc }, { def: L('kw'), s: { t: [0], v: [-3] }, scale: { lo: -30, hi: 50 } }] });
+  assert.equal(calls.filter((q) => q[0] === 'stroke').length, 2);
+});
+
 const MUTANTS = [
   ['fuelL >= 0.05 && Number(t.km) > 0 ? Number(t.km) / fuelL', 'fuelL >= 0.05 && Number(t.km) > 0 ? Number(t.km) / (fuelL + 1)'],
   ["if (s.t[i] > c.end)", "if (s.t[i] >= c.start)"],

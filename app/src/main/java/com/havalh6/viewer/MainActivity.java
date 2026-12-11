@@ -5742,7 +5742,7 @@ public final class MainActivity extends Activity {
     private void updateLauncherStripVisibility() {
         if (stripContainer == null) return;
         stripContainer.setVisibility(launcherRevealed && !SHELL_APPS.equals(shellMode)
-                ? View.VISIBLE : View.GONE);
+                && !recordingStripUp ? View.VISIBLE : View.GONE);
         applyImpulseReserveBandGeometry();
     }
 
@@ -15279,8 +15279,12 @@ public final class MainActivity extends Activity {
         recordingPlayer = self[0] = new RecordingPlayer(this, files, starts, lengths, tripStart, tripEnd,
                 pageTopInsetPx(), compensatedBottomMarginPx(launcherBottomGapPx()), new RecordingPlayer.Host() {
             @Override
-            public void onPanel(boolean shown, int left, int top, int width, int height) {
-                pushRecordingPanel(shown, left, top, width, height);
+            public void onPanel(boolean shown, int left, int top, int width, int height,
+                                int stripLeft, int stripTop, int stripWidth, int stripHeight) {
+                // The quick-card rail is a native view above the page: it would show through the
+                // strip's hole, so it steps aside while the strip is up.
+                hideCardRailForPlayer(shown && stripWidth > 0);
+                pushRecordingPanel(shown, left, top, width, height, stripLeft, stripTop, stripWidth, stripHeight);
             }
 
             @Override
@@ -15298,6 +15302,7 @@ public final class MainActivity extends Activity {
             RecordingPlayer p = recordingPlayer;
             recordingPlayer = null;
             recordingTelemetryJson = "";
+            hideCardRailForPlayer(false);
             if (p != null) rootLayout.removeView(p);
             // The camera / map widgets come back as the page last placed them.
             applyStreamViews(lastStreamViewsJson);
@@ -15311,7 +15316,8 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * The trip's samples for the gaps between recordings, {epoch ms, kmh, kw, lat, lon}: the
+     * The trip's samples for the gaps between recordings, {epoch ms, kmh, kw, lat, lon, fuel mode,
+     * fuel rate}: the
      * per-second points while the trip still has them, else its compact route (kept forever).
      */
     private java.util.List<double[]> tripRows(long tripStart) {
@@ -15323,13 +15329,13 @@ public final class MainActivity extends Activity {
             boolean usePoints = pts != null && pts.length() >= 2;
             org.json.JSONArray rows = usePoints ? pts : route;
             if (rows == null) return out;
-            // points: [t, lat, lon, alt, kmh, kw, ...]; route: [lat, lon, kmh, kw, mode, rate, alt, t, road]
-            int[] col = usePoints ? new int[]{0, 4, 5, 1, 2} : new int[]{7, 2, 3, 0, 1};
+            // points: [t, lat, lon, alt, kmh, kw, mode, rate, ice, km]; route: [lat, lon, kmh, kw, mode, rate, alt, t, road]
+            int[] col = usePoints ? new int[]{0, 4, 5, 1, 2, 6, 7} : new int[]{7, 2, 3, 0, 1, 4, 5};
             for (int i = 0; i < rows.length(); i++) {
                 org.json.JSONArray r = rows.optJSONArray(i);
                 if (r == null || r.isNull(col[0])) continue;
-                double[] row = new double[5];
-                for (int k = 0; k < 5; k++) row[k] = r.isNull(col[k]) ? Double.NaN : r.optDouble(col[k], Double.NaN);
+                double[] row = new double[col.length];
+                for (int k = 0; k < col.length; k++) row[k] = r.isNull(col[k]) ? Double.NaN : r.optDouble(col[k], Double.NaN);
                 out.add(row);
             }
         } catch (Exception e) {
@@ -15374,6 +15380,7 @@ public final class MainActivity extends Activity {
                 off += lengths[i];
             }
             if (trip) t.addTripPoints(tripStart, tripRows(tripStart), video);
+            t.setVideo(video);
             final boolean any = !t.isEmpty();
             final float[] profile = any ? t.speedProfile(600) : null;
             final java.util.List<long[]> events = any ? t.events() : null;
@@ -15404,8 +15411,26 @@ public final class MainActivity extends Activity {
         return r[1] - root[1];
     }
 
-    /** Where the page draws the telemetry panel: the player's hole, in the page's CSS px. */
-    private void pushRecordingPanel(boolean shown, int left, int top, int width, int height) {
+    /**
+     * The recording player's chart strip is up: the launcher strip (drawer and quick cards) sits
+     * where it is and, being a native view above the page, would show through it and take its
+     * taps. It stays hidden meanwhile; updateLauncherStripVisibility owns bringing it back.
+     */
+    private boolean recordingStripUp;
+
+    private void hideCardRailForPlayer(boolean hide) {
+        if (recordingStripUp == hide) return;
+        recordingStripUp = hide;
+        if (hide) {
+            if (stripContainer != null) stripContainer.setVisibility(View.GONE);
+        } else if (!SHELL_APPS.equals(shellMode)) {
+            updateLauncherStripVisibility();
+        }
+    }
+
+    /** Where the page draws the telemetry panel and the chart strip: the player's holes, in CSS px. */
+    private void pushRecordingPanel(boolean shown, int left, int top, int width, int height,
+                                    int stripLeft, int stripTop, int stripWidth, int stripHeight) {
         if (webView == null) return;
         float scale = webView.getScale();
         if (scale <= 0f) scale = 1f;
@@ -15416,7 +15441,11 @@ public final class MainActivity extends Activity {
                     .put("l", (left - webView.getLeft()) / scale)
                     .put("t", (top - webView.getTop()) / scale)
                     .put("w", width / scale)
-                    .put("h", height / scale);
+                    .put("h", height / scale)
+                    .put("sl", (stripLeft - webView.getLeft()) / scale)
+                    .put("st", (stripTop - webView.getTop()) / scale)
+                    .put("sw", stripWidth / scale)
+                    .put("sh", stripHeight / scale);
             js = "window.__app&&__app._recPanel&&__app._recPanel(" + o + ")";
         } catch (org.json.JSONException e) {
             return;

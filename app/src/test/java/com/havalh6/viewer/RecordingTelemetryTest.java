@@ -79,7 +79,7 @@ public class RecordingTelemetryTest {
     public void jsonKeepsNumbersAsNumbersAndQuotesTheRest() throws Exception {
         RecordingTelemetry t = new RecordingTelemetry(60_000);
         t.addClip(new StringReader(clip(START, "0 spd 12.5", "0 doors {0,0,\"1\"}", "10 spd 1e3")), 0, START, 60_000);
-        assertEquals("{\"total\":60000,\"series\":{\"spd\":{\"t\":[0,10],\"v\":[12.5,1e3]},"
+        assertEquals("{\"total\":60000,\"video\":[],\"events\":[],\"series\":{\"spd\":{\"t\":[0,10],\"v\":[12.5,1e3]},"
                 + "\"doors\":{\"t\":[0],\"v\":[\"{0,0,\\\"1\\\"}\"]}}}", t.toJson());
     }
 
@@ -139,5 +139,21 @@ public class RecordingTelemetryTest {
         assertEquals("-22.700000", t.series("lat").at(205_000));
         float[] profile = t.speedProfile(4);
         assertTrue(profile[0] >= 20 && profile[3] >= 30);
+    }
+
+    @Test
+    public void theJsonCarriesVideoSpansMarksAndTheGapsFuelRate() throws Exception {
+        long trip = START - 60_000;
+        RecordingTelemetry t = new RecordingTelemetry(180_000);
+        t.addClip(new StringReader(clip(START, "0 spd 60", "1000 spd 30")), 60_000, START, 60_000);
+        List<long[]> video = java.util.Collections.singletonList(new long[]{60_000, 120_000});
+        t.addTripPoints(trip, java.util.Collections.singletonList(
+                new double[]{trip + 5_000, 40, 3, -22.9, -43.1, 1, 6.25}), video);
+        t.setVideo(video);
+        assertEquals("{1,6.3}", t.series("fuelI").at(6_000));
+        String json = t.toJson();
+        assertTrue(json, json.contains("\"video\":[[60000,120000]]"));
+        assertTrue(json, json.contains("\"events\":[[61000,1]]"));
+        assertTrue(json, json.contains("\"fuelI\":{\"t\":[5000],\"v\":[\"{1,6.3}\"]}"));
     }
 }

@@ -324,7 +324,207 @@
     return { segments: segments, legend: legend.map(function (l) { return { cls: l[0], label: l[1] }; }) };
   }
 
+  // ── The trip chart (decisions 4 and 12 of trips-and-recordings.md) ──────────────────────────
+  // One wide chart with toggle chips, each line on its own scale; the first chip chosen also
+  // colours the route on the map. Pure: data in, numbers and a canvas drawing out.
+
+  /** The chips, in the order shown. {@code key}: the player's series; {@code read}: its values. */
+  var CHART_LINES = [
+    { id: 'spd', label: 'Velocidade', unit: 'km/h', color: '#e8edf2', key: 'spd', floor: 0, step: 20,
+      ramp: ['#378ADD', '#5DCAA5', '#FAC775', '#EF9F27', '#E24B4A'] },
+    { id: 'kw', label: 'Potência', unit: 'kW', color: '#5DCAA5', key: 'kw', step: 10, zero: true,
+      ramp: ['#5DCAA5', '#9FE1CB', '#FAC775', '#EF9F27', '#E24B4A'] },
+    { id: 'rpm', label: 'RPM', unit: 'rpm', color: '#F0997B', key: 'rpm', floor: 0, step: 1000,
+      ramp: ['#378ADD', '#5DCAA5', '#FAC775', '#EF9F27', '#E24B4A'] },
+    { id: 'cons', label: 'Consumo', unit: 'L/100 km', color: '#EF9F27', key: 'fuelI', floor: 0, step: 5, read: 'fuelRunning',
+      ramp: ['#5DCAA5', '#9FE1CB', '#FAC775', '#EF9F27', '#E24B4A'] },
+    { id: 'fuel', label: 'Tanque', unit: '%', color: '#ED93B1', key: 'fuel', floor: 0, step: 10, pct: true,
+      ramp: ['#E24B4A', '#EF9F27', '#FAC775', '#9FE1CB', '#5DCAA5'] },
+    { id: 'soc', label: 'Bateria', unit: '%', color: '#378ADD', key: 'soc', floor: 0, step: 10, pct: true,
+      ramp: ['#E24B4A', '#EF9F27', '#FAC775', '#9FE1CB', '#5DCAA5'] },
+  ];
+  var MAX_CHART_LINES = 3;
+
+  function chartLine(id) {
+    for (var i = 0; i < CHART_LINES.length; i++) if (CHART_LINES[i].id === id) return CHART_LINES[i];
+    return null;
+  }
+
+  /**
+   * One value as the chart reads it; NaN: not a value (the car's -1 sentinels, a percentage out of
+   * range, an idle fuel rate where L/100 km is drawn).
+   */
+  function chartValue(def, raw) {
+    if (def.read === 'fuelRunning') {
+      // {metric,value}: metric 1 is L/100 km while running, 4 an idle rate in L/h (TripSignals).
+      var m = /^\s*\{\s*([-\d.]+)\s*,\s*([-\d.eE+]+)\s*\}\s*$/.exec(String(raw));
+      if (m) return +m[1] === 1 && +m[2] >= 0 && +m[2] < 100 ? +m[2] : NaN;
+      var bare = num(raw);
+      return bare >= 0 && bare < 100 ? bare : NaN;
+    }
+    var v = num(raw);
+    if (!isFinite(v)) return NaN;
+    if (def.pct && (v < 0 || v > 100)) return NaN;
+    if (def.floor != null && v < def.floor) return NaN;
+    return v;
+  }
+
+  /** {t, v} of numbers (NaN breaks the line), or null when the trip has no value at all. */
+  function chartSeries(def, s) {
+    if (!def || !s || !s.t || !s.t.length) return null;
+    var out = { t: [], v: [] };
+    var any = false;
+    for (var i = 0; i < s.t.length; i++) {
+      var v = chartValue(def, s.v[i]);
+      if (isFinite(v)) any = true;
+      out.t.push(+s.t[i]);
+      out.v.push(v);
+    }
+    return any ? out : null;
+  }
+
+  /** Round bounds for one line: its own scale, through 0 where it goes negative (Potência). */
+  function chartScale(def, s) {
+    var lo = Infinity, hi = -Infinity;
+    for (var i = 0; i < s.v.length; i++) {
+      var v = s.v[i];
+      if (!isFinite(v)) continue;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    if (!isFinite(lo)) return { lo: 0, hi: 1 };
+    if (def.zero || (def.floor === 0 && !def.pct)) lo = Math.min(lo, 0);
+    if (def.pct) {
+      // A battery from 97 to 93 % is a flat line on 0–100: zoom in, but keep a few % of room.
+      lo = Math.max(0, lo - 2);
+      hi = Math.min(100, hi + 2);
+    }
+    var step = def.step || 1;
+    lo = Math.floor(lo / step) * step;
+    hi = Math.ceil(hi / step) * step;
+    if (hi <= lo) hi = lo + step;
+    return { lo: lo, hi: hi };
+  }
+
+  /** Kilometres driven up to each sample: speed (km/h) held between samples, integrated. */
+  function odometer(s) {
+    var km = [];
+    var sum = 0;
+    for (var i = 0; i < s.t.length; i++) {
+      if (i > 0) {
+        var v = +s.v[i - 1];
+        var dt = s.t[i] - s.t[i - 1];
+        // A gap longer than a minute is not driving at the last speed seen.
+        if (isFinite(v) && v > 0 && dt > 0 && dt <= 60000) sum += v * dt / 3600000;
+      }
+      km.push(sum);
+    }
+    return km;
+  }
+
+  /** The colour for a value on a line's ramp, {@code k} in 0..1 of its scale; '' when unknown. */
+  function rampColor(def, v, scale) {
+    if (!isFinite(v)) return '';
+    var k = (v - scale.lo) / ((scale.hi - scale.lo) || 1);
+    if (def.zero && v < 0) return def.ramp[0];
+    if (def.zero) k = scale.hi > 0 ? v / scale.hi : 0;
+    var r = def.ramp;
+    var idx = def.zero ? 1 + Math.min(r.length - 2, Math.floor(Math.max(0, k) * (r.length - 1)))
+      : Math.min(r.length - 1, Math.floor(Math.max(0, k) * r.length));
+    return r[idx];
+  }
+
+  /**
+   * Route pieces of one colour each, for the map: points [{t, lon, lat}] and a line's series.
+   * Consecutive points of the same colour make one piece; the colour is the line's at the time of
+   * the piece's start.
+   */
+  function routeColors(route, def, s, scale) {
+    var out = [];
+    var cur = null;
+    for (var i = 0; i + 1 < route.length; i++) {
+      var a = route[i], b = route[i + 1];
+      var c = rampColor(def, valueAt(s, a.t), scale) || '#8b97a3';
+      if (cur && cur.color === c) {
+        cur.coords.push([b.lon, b.lat]);
+      } else {
+        cur = { color: c, coords: [[a.lon, a.lat], [b.lon, b.lat]] };
+        out.push(cur);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Draws the chart on a 2D context. o: {W, H, dpr, total, lines: [{def, s, scale}], video:
+   * [[from, to]], events: [[t, kind]], top, bottom}. Each line takes its own scale; values held
+   * between samples (a step, as the car reports changes), NaN breaks the line.
+   */
+  function drawChart(c, o) {
+    var W = o.W, H = o.H, d = o.dpr || 1;
+    var top = o.top != null ? o.top : 8 * d;
+    var bot = H - (o.bottom != null ? o.bottom : 10 * d);
+    var total = Math.max(1, o.total);
+    var x = function (t) { return t / total * W; };
+    c.clearRect(0, 0, W, H);
+    // Where the trip has video: a band along the bottom, as on the player's scrubber.
+    c.fillStyle = 'rgba(180,140,255,.85)';
+    (o.video || []).forEach(function (v) {
+      c.fillRect(x(v[0]), H - 4 * d, Math.max(2 * d, x(v[1]) - x(v[0])), 4 * d);
+    });
+    // Faint grid: quarters of the height.
+    c.fillStyle = 'rgba(255,255,255,.06)';
+    for (var g = 0; g <= 4; g++) c.fillRect(0, Math.round(top + (bot - top) * g / 4), W, d);
+    (o.lines || []).forEach(function (L, n) {
+      var s = L.s, sc = L.scale;
+      var y = function (v) { return bot - (v - sc.lo) / ((sc.hi - sc.lo) || 1) * (bot - top); };
+      c.beginPath();
+      var pen = false;
+      var lastX = -1, lastY = 0;
+      for (var i = 0; i < s.t.length; i++) {
+        var v = s.v[i];
+        var px = x(s.t[i]);
+        if (!isFinite(v)) { pen = false; continue; }
+        var py = y(v);
+        if (!pen) { c.moveTo(px, py); pen = true; } else { c.lineTo(px, lastY); c.lineTo(px, py); }
+        lastX = px;
+        lastY = py;
+      }
+      if (pen && lastX < W) {
+        var end = i > 0 && s.t.length ? x(Math.min(total, s.t[s.t.length - 1] + 1000)) : lastX;
+        c.lineTo(end, lastY);
+      }
+      c.strokeStyle = L.def.color;
+      c.lineWidth = (n === 0 ? 2.4 : 1.8) * d;
+      c.lineJoin = 'round';
+      c.globalAlpha = n === 0 ? 1 : 0.85;
+      c.stroke();
+      c.globalAlpha = 1;
+      if (L.def.zero && sc.lo < 0) {
+        c.fillStyle = 'rgba(255,255,255,.18)';
+        c.fillRect(0, Math.round(y(0)), W, d);
+      }
+    });
+    // Hard stops (red dots) and turn signals (amber ticks) along the top.
+    (o.events || []).forEach(function (e) {
+      var ex = x(e[0]);
+      c.fillStyle = e[1] === 1 ? '#E24B4A' : 'rgba(239,159,39,.8)';
+      if (e[1] === 1) { c.beginPath(); c.arc(ex, 4 * d, 3 * d, 0, 6.3); c.fill(); }
+      else c.fillRect(ex - d, 0, 2 * d, 6 * d);
+    });
+  }
+
   return {
+    CHART_LINES: CHART_LINES,
+    MAX_CHART_LINES: MAX_CHART_LINES,
+    chartLine: chartLine,
+    chartValue: chartValue,
+    chartSeries: chartSeries,
+    chartScale: chartScale,
+    odometer: odometer,
+    rampColor: rampColor,
+    routeColors: routeColors,
+    drawChart: drawChart,
     CHANNELS: CHANNELS,
     cost: cost,
     kmPerL: kmPerL,

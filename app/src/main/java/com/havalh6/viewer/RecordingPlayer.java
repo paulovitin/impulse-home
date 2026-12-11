@@ -48,6 +48,8 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private static final float[] SPEEDS = {1f, 2f, 4f}; // 8x was too much for the decoder and the eye
     /** Share of the width the telemetry panel takes. */
     private static final float PANEL_SHARE = 0.42f;
+    /** Height of the page's chart strip along the bottom, with the panel (dp). */
+    private static final int STRIP_DP = 176;
     private static final long SEEK_STEP_MS = 10_000;
     private static final long DOUBLE_TAP_MS = 300;
     /** After a double-tap, each tap on the same side within this adds another step. */
@@ -61,8 +63,12 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
 
     /** What the activity does with the panel and the position: the page draws the panel. */
     interface Host {
-        /** Rect in this view's px, which is the root's. {@code shown} false: no panel now. */
-        void onPanel(boolean shown, int left, int top, int width, int height);
+        /**
+         * Rects in this view's px, which is the root's: the panel, then the chart strip along the
+         * bottom (width 0: none). {@code shown} false: no panel and no strip now.
+         */
+        void onPanel(boolean shown, int left, int top, int width, int height,
+                     int stripLeft, int stripTop, int stripWidth, int stripHeight);
 
         void onPosition(long ms, boolean playing, float speed);
 
@@ -338,9 +344,11 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         if (w <= 0 || h <= 0) return;
         boolean shown = panelShown();
         int panelW = shown ? Math.round(w * PANEL_SHARE) : 0;
-        // The controls float over the video now, so the video (and the panel) reach the bottom.
+        // The controls float over the video now, so the video (and the panel) reach the bottom;
+        // with the panel, the page's chart strip takes the bottom, the whole width.
         int top = fullscreen ? 0 : topInset;
-        int videoH = Math.max(0, h - top - bottomInset);
+        int stripH = shown ? dp(STRIP_DP) : 0;
+        int videoH = Math.max(0, h - top - bottomInset - stripH);
         FrameLayout.LayoutParams vp = (FrameLayout.LayoutParams) videoBox.getLayoutParams();
         if (vp.width != w - panelW || vp.height != videoH || vp.topMargin != top) {
             vp.width = w - panelW;
@@ -349,14 +357,17 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
             videoBox.setLayoutParams(vp);
         }
         FrameLayout.LayoutParams rp = (FrameLayout.LayoutParams) row.getLayoutParams();
-        if (rp.width != w - panelW) {
+        if (rp.width != w - panelW || rp.bottomMargin != bottomInset + stripH) {
             rp.width = w - panelW;
+            rp.bottomMargin = bottomInset + stripH;
             row.setLayoutParams(rp);
         }
+        // The strip is the timeline then; the native one stays for fullscreen and no-data.
+        bar.setVisibility(shown ? GONE : VISIBLE);
         topStrip.setVisibility(fullscreen ? GONE : VISIBLE);
         full.setOn(fullscreen);
         int panelH = videoH;
-        int limit = shown ? host.panelBottomLimit() : 0;
+        int limit = shown && stripH == 0 ? host.panelBottomLimit() : 0;
         if (limit > topInset + dp(200)) panelH = Math.min(videoH, limit - topInset);
         FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) panelFoot.getLayoutParams();
         int footH = videoH - panelH;
@@ -369,10 +380,10 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
             fp.topMargin = topInset + panelH;
             panelFoot.setLayoutParams(fp);
         }
-        String key = shown + ":" + (w - panelW) + "," + topInset + "," + panelW + "," + panelH;
+        String key = shown + ":" + (w - panelW) + "," + topInset + "," + panelW + "," + panelH + "," + stripH;
         if (!key.equals(lastPanel)) {
             lastPanel = key;
-            host.onPanel(shown, w - panelW, topInset, panelW, panelH);
+            host.onPanel(shown, w - panelW, topInset, panelW, panelH, 0, top + videoH, w, stripH);
             lastPos = "";
             pushPosition();
         }
@@ -849,7 +860,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         closed = true;
         main.removeCallbacksAndMessages(null);
         releasePlayer();
-        host.onPanel(false, 0, 0, 0, 0);
+        host.onPanel(false, 0, 0, 0, 0, 0, 0, 0, 0);
         onClose.run();
     }
 

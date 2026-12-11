@@ -125,12 +125,15 @@ final class RecordingTelemetry {
     }
 
     /** Trip samples (TripStore rows) the panel can use between recordings: column -> series id. */
-    private static final String[] POINT_IDS = {"spd", "kw", "lat", "lon"};
+    private static final String[] POINT_IDS = {"spd", "kw", "lat", "lon", "fuelI"};
+    /** Where the timeline has video, {from, to}; sent to the page for the chart's bands. */
+    private List<long[]> video = new ArrayList<>();
 
     /**
      * Trip playback: the trip's own samples where no clip has video, so the panel, the map and the
      * scrubber go on between recordings (docs/features/trips-and-recordings.md, step 5). Each row is
-     * {epoch ms, kmh, kw, lat, lon} (NaN: unknown); {@code video} is {from, to} on the timeline;
+     * {epoch ms, kmh, kw, lat, lon, fuel mode, fuel rate} (NaN: unknown; the last two optional, as
+     * the car's {@code {metric,value}}); {@code video} is {from, to} on the timeline;
      * {@code tripStart} is the timeline's 0. Inside a video the clip's own records stay.
      */
     void addTripPoints(long tripStart, List<double[]> rows, List<long[]> video) {
@@ -141,14 +144,13 @@ final class RecordingTelemetry {
             int i = 0;
             for (double[] row : rows) {
                 long at = (long) row[0] - tripStart;
-                double v = row[col + 1];
-                if (at < 0 || at > total || Double.isNaN(v) || inside(at, video)) continue;
+                String value = pointValue(id, row, col);
+                if (at < 0 || at > total || value == null || inside(at, video)) continue;
                 while (old != null && i < old.n && old.t[i] <= at) {
                     out.add(old.t[i], old.v[i]);
                     i++;
                 }
-                out.add(at, col >= 2 ? String.format(java.util.Locale.US, "%.6f", v)
-                        : String.valueOf(Math.round(v * 10) / 10.0));
+                out.add(at, value);
             }
             while (old != null && i < old.n) {
                 out.add(old.t[i], old.v[i]);
@@ -156,6 +158,22 @@ final class RecordingTelemetry {
             }
             if (out.n > 0) series.put(id, out);
         }
+    }
+
+    /** One trip sample as the clips write it; null: unknown. */
+    private static String pointValue(String id, double[] row, int col) {
+        if ("fuelI".equals(id)) {
+            if (row.length < 7 || Double.isNaN(row[5]) || Double.isNaN(row[6])) return null;
+            return "{" + (int) Math.round(row[5]) + "," + (Math.round(row[6] * 10) / 10.0) + "}";
+        }
+        double v = row.length > col + 1 ? row[col + 1] : Double.NaN;
+        if (Double.isNaN(v)) return null;
+        return col >= 2 ? String.format(java.util.Locale.US, "%.6f", v) : String.valueOf(Math.round(v * 10) / 10.0);
+    }
+
+    /** Where the timeline has video ({from, to}), for the page's chart. */
+    void setVideo(List<long[]> spans) {
+        video = new ArrayList<>(spans);
     }
 
     private static boolean inside(long at, List<long[]> spans) {
@@ -248,7 +266,18 @@ final class RecordingTelemetry {
      */
     String toJson() {
         StringBuilder b = new StringBuilder(64 * 1024);
-        b.append("{\"total\":").append(total).append(",\"series\":{");
+        b.append("{\"total\":").append(total).append(",\"video\":[");
+        for (int i = 0; i < video.size(); i++) {
+            if (i > 0) b.append(',');
+            b.append('[').append(video.get(i)[0]).append(',').append(video.get(i)[1]).append(']');
+        }
+        b.append("],\"events\":[");
+        List<long[]> ev = events();
+        for (int i = 0; i < ev.size(); i++) {
+            if (i > 0) b.append(',');
+            b.append('[').append(ev.get(i)[0]).append(',').append(ev.get(i)[1]).append(']');
+        }
+        b.append("],\"series\":{");
         boolean first = true;
         for (Map.Entry<String, Series> e : series.entrySet()) {
             Series s = e.getValue();
