@@ -77,6 +77,12 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
          * (the quick-card rail) would show through the hole below it. 0: no limit.
          */
         int panelBottomLimit();
+
+        /** Reads the saved trips off the main thread, then hands them to the drawer on it. */
+        void loadTrips(TripDrawer drawer);
+
+        /** Another trip was picked; this player has closed and let its decoder go. */
+        void openTrip(long tripStart);
     }
 
     private final List<File> files;
@@ -86,6 +92,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private final long total;
     /** Trip playback: offsets are real times from the trip's start, with gaps between files. */
     private final boolean trip;
+    private final long tripStart;
     private final Runnable onClose;
     private final Host host;
     private final int topInset;
@@ -106,6 +113,10 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private final TextView clock;
     private final Scrubber bar;
     private final LinearLayout gapBox;
+    /** The Viagens drawer over the video's left; null: closed. */
+    private TripDrawer drawer;
+    /** Closing to open this trip (> 0) once the decoder is free. */
+    private long handOverTo;
 
     private Surface surface;
     private MediaPlayer player;
@@ -160,7 +171,8 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
 
     /**
      * {@code tripStart} > 0: a trip from {@code tripStart} to {@code tripEnd} (epoch ms). The files
-     * are placed at their own times, in order; it opens at the first one.
+     * are placed at their own times, in order; it opens at the first one. With no files it is the
+     * trip's panel and chart alone, from the trip's start.
      */
     RecordingPlayer(Context c, List<File> files, long[] starts, long[] lengths, long tripStart, long tripEnd,
                     int topInset, int bottomInset, Host host, Runnable onClose) {
@@ -173,6 +185,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         this.topInset = topInset;
         this.bottomInset = bottomInset;
         trip = tripStart > 0 && tripEnd > tripStart;
+        this.tripStart = tripStart;
         offsets = new long[lengths.length];
         long sum = 0;
         for (int i = 0; i < lengths.length; i++) {
@@ -182,7 +195,8 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         long last = lengths.length == 0 ? 0 : offsets[lengths.length - 1] + lengths[lengths.length - 1];
         total = Math.max(1, trip ? Math.max(tripEnd - tripStart, last) : sum);
         panelWanted = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("panel", true);
-        fullscreen = !panelWanted;
+        // Without video there is nothing to show full screen.
+        fullscreen = !panelWanted && !files.isEmpty();
 
         // NOT clickable: the panel's hole must pass touches to the page. Each part below takes its own.
         setClickable(false);
@@ -226,7 +240,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         next.setOnClickListener(v -> nextVideo());
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(60));
         np.topMargin = dp(18);
-        gapBox.addView(next, np);
+        if (!files.isEmpty()) gapBox.addView(next, np);
         gapBox.setVisibility(GONE);
         videoBox.addView(gapBox, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -289,9 +303,14 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         LinearLayout buttons = new LinearLayout(c);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
         buttons.addView(close, cell(dp(110)));
+        if (trip) {
+            TextView trips = button("Viagens", "Escolher outra viagem");
+            trips.setOnClickListener(v -> openDrawer());
+            buttons.addView(trips, cell(dp(110)));
+        }
         buttons.addView(play, cell(dp(72)));
         buttons.addView(speed, cell(dp(72)));
-        buttons.addView(full, cell(dp(72)));
+        if (!files.isEmpty()) buttons.addView(full, cell(dp(72)));
         buttons.addView(data, cell(dp(100)));
         buttons.addView(clock, new LinearLayout.LayoutParams(0, dp(60), 1f));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
@@ -313,8 +332,66 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
             sp.gravity = Gravity.BOTTOM;
             addView(bottomStrip, sp);
         }
+        if (trip && files.isEmpty()) enterGap(0);
         main.post(tick);
         main.postDelayed(hideControls, CONTROLS_HIDE_MS);
+    }
+
+    // ── The Viagens drawer ───────────────────────────────────────────────────
+
+    private void openDrawer() {
+        if (closed || drawer != null) return;
+        drawer = new TripDrawer(getContext(), PREFS, tripStart, new TripDrawer.Listener() {
+            @Override
+            public void onTrip(long start) {
+                handOver(start);
+            }
+
+            @Override
+            public void onDismiss() {
+                closeDrawer();
+            }
+        });
+        addView(drawer, new FrameLayout.LayoutParams(0, 0));
+        relayout();
+        drawer.setTranslationX(-drawer.getLayoutParams().width);
+        drawer.animate().translationX(0).setDuration(180).start();
+        host.loadTrips(drawer);
+    }
+
+    private void closeDrawer() {
+        final TripDrawer d = drawer;
+        if (d == null) return;
+        drawer = null;
+        d.animate().translationX(-d.getWidth()).setDuration(150).withEndAction(() -> removeView(d)).start();
+    }
+
+    /**
+     * Closes for another trip, but only once this one's decoder is free (or the wait is up): the
+     * car's decoder jams when the next file opens while the last is still letting go.
+     */
+    private void handOver(long start) {
+        if (closed) return;
+        closed = true;
+        handOverTo = start;
+        main.removeCallbacksAndMessages(null);
+        releasePlayer();
+        if (releasing == 0) finishHandOver();
+        else main.postDelayed(this::finishHandOver, RELEASE_WAIT_MS);
+    }
+
+    private void finishHandOver() {
+        long start = handOverTo;
+        if (start <= 0) return;
+        leave();
+        host.openTrip(start);
+    }
+
+    private void leave() {
+        handOverTo = 0;
+        main.removeCallbacksAndMessages(null);
+        host.onPanel(false, 0, 0, 0, 0, 0, 0, 0, 0);
+        onClose.run();
     }
 
     /** The recording's telemetry, once read (off the main thread). Null profile: there is none. */
@@ -355,6 +432,13 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
             vp.height = videoH;
             vp.topMargin = top;
             videoBox.setLayoutParams(vp);
+        }
+        if (drawer != null) {
+            FrameLayout.LayoutParams dl = (FrameLayout.LayoutParams) drawer.getLayoutParams();
+            dl.width = Math.min(dp(460), w - panelW);
+            dl.height = videoH;
+            dl.topMargin = top;
+            drawer.setLayoutParams(dl);
         }
         FrameLayout.LayoutParams rp = (FrameLayout.LayoutParams) row.getLayoutParams();
         if (rp.width != w - panelW || rp.bottomMargin != bottomInset + stripH) {
@@ -434,7 +518,8 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
                 int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop() * 2;
                 if (Math.abs(e.getX() - downX) < slop && Math.abs(e.getY() - downY) < slop
                         && SystemClock.uptimeMillis() - downAt < 500) {
-                    tap(e.getX());
+                    if (drawer != null) closeDrawer();
+                    else tap(e.getX());
                 }
                 return true;
             default:
@@ -642,7 +727,9 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
             }
             main.post(() -> {
                 releasing = Math.max(0, releasing - 1);
-                if (releasing == 0) openAfterRelease();
+                if (releasing > 0) return;
+                if (handOverTo > 0) finishHandOver();
+                else openAfterRelease();
             });
         }, "rec-release").start();
     }
@@ -799,7 +886,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
 
     private void showClock(long at) {
         int i = fileAt(Math.min(at, total - 1));
-        long epoch = files.isEmpty() ? at : starts[i] + at - offsets[i];
+        long epoch = trip ? tripStart + at : files.isEmpty() ? at : starts[i] + at - offsets[i];
         String when = new SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(new Date(epoch));
         clock.setText(when + "  ·  " + hms(at) + " / " + hms(total));
     }
@@ -856,12 +943,14 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     }
 
     void close() {
-        if (closed) return;
+        if (closed) {
+            // Closed while waiting to open another trip: forget that one.
+            if (handOverTo > 0) leave();
+            return;
+        }
         closed = true;
-        main.removeCallbacksAndMessages(null);
         releasePlayer();
-        host.onPanel(false, 0, 0, 0, 0, 0, 0, 0, 0);
-        onClose.run();
+        leave();
     }
 
     /** Another app came in front: hold where it is. */

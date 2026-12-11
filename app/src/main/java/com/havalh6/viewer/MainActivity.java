@@ -15259,8 +15259,49 @@ public final class MainActivity extends Activity {
         if (rootLayout == null || recordingPlayer != null) return;
         long[] span = new long[2];
         java.util.List<RecordingGroups.Clip> clips = CameraRecorder.get(this).tripClips(tripStart, span);
-        if (clips.isEmpty()) return;
+        if (clips.isEmpty()) {
+            // No video: the trip's panel and chart alone.
+            for (TripMedia.Trip t : TripRecorder.get(this).tripSpans(tripStart)) {
+                if (t.start != tripStart) continue;
+                span[0] = t.start;
+                span[1] = t.end;
+            }
+            if (span[1] <= span[0]) return;
+        }
         openPlayer(clips, span[0], span[1]);
+    }
+
+    /** Every saved trip for the player's Viagens drawer, newest first, with its video mark. */
+    private void loadTripDrawer(TripDrawer drawer) {
+        new Thread(() -> {
+            final java.util.List<TripList.Item> out = new java.util.ArrayList<>();
+            try {
+                TripRecorder rec = TripRecorder.get(this);
+                java.util.Map<Long, Integer> video = new java.util.HashMap<>();
+                org.json.JSONArray v = new org.json.JSONArray(rec.videoJson(0));
+                for (int i = 0; i < v.length(); i++) {
+                    org.json.JSONObject o = v.getJSONObject(i);
+                    video.put(o.getLong("trip"), o.has("deleted") ? TripList.EXPIRED : TripList.VIDEO);
+                }
+                final int page = 200; // the most tripsJson gives at once
+                for (int at = 0; ; at += page) {
+                    org.json.JSONArray t = new org.json.JSONArray(rec.tripsJson(at, page));
+                    for (int i = 0; i < t.length(); i++) {
+                        org.json.JSONObject o = t.getJSONObject(i);
+                        long start = o.getLong("startMs");
+                        Integer mark = video.get(start);
+                        out.add(new TripList.Item(start, o.getLong("endMs"), o.optDouble("km", 0),
+                                o.isNull("startPlace") ? "" : o.optString("startPlace"),
+                                o.isNull("endPlace") ? "" : o.optString("endPlace"),
+                                mark == null ? TripList.NO_VIDEO : mark));
+                    }
+                    if (t.length() < page) break;
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "trip list unavailable", e);
+            }
+            mainHandler.post(() -> drawer.setTrips(out));
+        }, "trip-drawer").start();
     }
 
     /** {@code tripStart} > 0: the clips on the trip's clock, gaps filled from its samples. */
@@ -15290,6 +15331,16 @@ public final class MainActivity extends Activity {
             @Override
             public int panelBottomLimit() {
                 return recordingPanelBottomLimit();
+            }
+
+            @Override
+            public void loadTrips(TripDrawer drawer) {
+                loadTripDrawer(drawer);
+            }
+
+            @Override
+            public void openTrip(long start) {
+                openTripPlayer(start);
             }
 
             @Override
@@ -15358,7 +15409,10 @@ public final class MainActivity extends Activity {
         final boolean trip = tripStart > 0 && tripEnd > tripStart;
         long total = 0;
         for (long l : lengths) total += l;
-        if (trip) total = Math.max(tripEnd - tripStart, starts[starts.length - 1] - tripStart + lengths[lengths.length - 1]);
+        if (trip) total = tripEnd - tripStart;
+        if (trip && starts.length > 0) {
+            total = Math.max(total, starts[starts.length - 1] - tripStart + lengths[lengths.length - 1]);
+        }
         final long sum = total;
         new Thread(() -> {
             long t0 = android.os.SystemClock.uptimeMillis();

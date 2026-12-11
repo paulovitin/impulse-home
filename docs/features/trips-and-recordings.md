@@ -128,6 +128,9 @@ which opens the trip player.
   shared cursor, purple bands where video exists, brake / turn / stop marks, and the clock with
   "3,2 de 7 km". Tapping or dragging the chart seeks the video.
 - **Viagens drawer** over the video: trip list with a week / month filter.
+  Semana is the last 7 days and Mês the last 30 (rolling, so neither starts empty), plus Tudo; the
+  choice is remembered and widens by itself to show the trip playing. A camera marks trips with
+  video, a struck one those whose video expired.
 - A trip with no video opens the same screen with the panel and chart only.
 
 ### Trip player, fullscreen
