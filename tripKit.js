@@ -383,6 +383,57 @@
     return any ? out : null;
   }
 
+  /** Electric use is averaged over this long: power over speed at one instant jumps about. */
+  var NOW_WINDOW_MS = 10000;
+
+  /**
+   * Time-weighted mean of a held series over [from, to]; NaN when nothing was known. A step as
+   * the car reports changes: each value counts until the next one.
+   */
+  function meanOver(s, from, to) {
+    if (!s || !s.t || !s.t.length || !(to > from)) return NaN;
+    var sum = 0, dur = 0;
+    for (var i = Math.max(0, indexAt(s.t, from)); i < s.t.length && s.t[i] < to; i++) {
+      var a = Math.max(from, s.t[i]);
+      var b = i + 1 < s.t.length ? Math.min(to, s.t[i + 1]) : to;
+      var v = num(s.v[i]);
+      if (b <= a || !isFinite(v)) continue;
+      sum += v * (b - a);
+      dur += b - a;
+    }
+    return dur > 0 ? sum / dur : NaN;
+  }
+
+  /**
+   * "Consumo agora" at ms, from the player's series: {kind: 'fuel', value: L/100 km},
+   * {kind: 'idle', value: L/h}, {kind: 'ev', value: kWh/100 km, negative while regenerating}, or
+   * null when there is nothing to say (standing still with the engine off). The car's own
+   * electric figure (evI) is always -1, so that one is battery power over speed.
+   */
+  function consumptionNow(d, ms) {
+    var f = d.fuelI;
+    var i = f && f.t && f.t.length ? indexAt(f.t, ms) : -1;
+    if (i >= 0) {
+      var m = /^\s*\{\s*([-\d.]+)\s*,\s*([-\d.eE+]+)\s*\}\s*$/.exec(String(f.v[i]));
+      var mode = m ? Math.round(+m[1]) : 1;
+      var rate = m ? +m[2] : num(f.v[i]);
+      // The limits of TripSignals.parseFuelInst: above them it is a sentinel, not a rate.
+      if (mode === 1 && rate > 0 && rate <= 60) return { kind: 'fuel', value: rate };
+      if (mode === 4 && rate > 0 && rate <= 10) return { kind: 'idle', value: rate };
+    }
+    var from = Math.max(0, ms - NOW_WINDOW_MS);
+    var kmh = meanOver(d.spd, from, ms);
+    var kw = meanOver(d.kw, from, ms);
+    if (!(kmh >= 5) || !isFinite(kw)) return null;
+    return { kind: 'ev', value: kw / kmh * 100 };
+  }
+
+  /** A remaining range in km as the car reports it; NaN for its sentinels. */
+  function rangeKm(raw) {
+    var v = raw === '' ? NaN : num(raw);
+    return v >= 0 && v < 1023 ? v : NaN;
+  }
+
   /** Round bounds for one line: its own scale, through 0 where it goes negative (Potência). */
   function chartScale(def, s) {
     var lo = Infinity, hi = -Infinity;
@@ -522,6 +573,8 @@
     chartSeries: chartSeries,
     chartScale: chartScale,
     odometer: odometer,
+    consumptionNow: consumptionNow,
+    rangeKm: rangeKm,
     rampColor: rampColor,
     routeColors: routeColors,
     drawChart: drawChart,

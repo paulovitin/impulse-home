@@ -44545,6 +44545,9 @@ class Component extends DCLogic {
         '.hv-rec-g div{flex:1;height:12px;border-radius:6px;background:#1e262e;overflow:hidden}',
         '.hv-rec-g i{display:block;height:100%;border-radius:6px;width:0}',
         '.hv-rec-g span{width:52px;text-align:right}',
+        '.hv-rec-g em{font-style:normal;width:66px;text-align:right;color:#b8c2cc;white-space:nowrap}',
+        '.hv-rec-now b{margin-left:auto;font-weight:500;white-space:nowrap}',
+        '.hv-rec-now label{color:#b8c2cc}',
         '.hv-rec-ic{display:flex;align-items:center;gap:6px}',
         '.hv-rec-ic span{flex:1;max-width:44px;height:34px;border-radius:8px;background:#161e27;display:flex;align-items:center;justify-content:center;opacity:.3}',
         '.hv-rec-ic span.on{opacity:1}',
@@ -44566,12 +44569,14 @@ class Component extends DCLogic {
       + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></span>';
     const gauge = (ref, path, label) => '<div class="hv-rec-g" aria-label="' + label + '"><svg viewBox="0 0 24 24" fill="none" stroke="#b8c2cc" '
       + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg><div><i data-r="' + ref + 'Bar"></i></div>'
-      + '<span data-r="' + ref + '">–</span></div>';
+      + '<span data-r="' + ref + '">–</span><em data-r="' + ref + 'Km" aria-label="Autonomia"></em></div>';
     el.innerHTML = '<div class="hv-rec-l">'
       + '<div class="hv-rec-top"><div class="hv-rec-spd"><span data-r="spd">–</span><small>km/h</small></div>'
       + '<div class="hv-rec-gear" data-r="gear" aria-label="Marcha"></div></div>'
       + '<div class="hv-rec-ch"><span>Velocidade</span><canvas data-r="spdCh"></canvas></div>'
       + '<div class="hv-rec-ch"><span data-r="mode"></span><canvas data-r="kwCh"></canvas></div>'
+      + '<div class="hv-rec-g hv-rec-now" aria-label="Consumo agora"><svg viewBox="0 0 24 24" fill="none" stroke="#b8c2cc" stroke-width="2" '
+      + 'stroke-linecap="round" stroke-linejoin="round"><path data-r="nowIcon" d=""/></svg><label>Consumo</label><b data-r="now">–</b></div>'
       + gauge('soc', '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2M7 10v4M11 10v4"/>', 'Bateria')
       + gauge('fuel', '<path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M4 10h10M14 8h2l3 3v6a1.5 1.5 0 0 1-3 0v-3h-2"/>', 'Combustível')
       + '<div class="hv-rec-ic">'
@@ -44630,6 +44635,7 @@ class Component extends DCLogic {
     };
     gaugeSet('soc', num('soc'), '#5DCAA5');
     gaugeSet('fuel', num('fuel'), '#EF9F27');
+    this._recNowPaint(p, at, set);
     const tout = num('tOut');
     set(r.temp, isFinite(tout) ? String(Math.round(tout * 10) / 10).replace('.', ',') + ' °C' : '');
     const on = (id) => { const v = at(id); return v != null && v !== '' && +v !== 0 && v !== '0'; };
@@ -44641,6 +44647,32 @@ class Component extends DCLogic {
     r.doors.classList.toggle('on', /[1-9]/.test(String(at('doors') || '')));
     this._recMapPaint(p);
     this._recStripPaint(p);
+  }
+
+  /** Consumption now and the range left beside each bar (step 8), in the units ENERGIA uses. */
+  _recNowPaint(p, at, set) {
+    const K = window.TripKit;
+    if (!K) return;
+    const r = p.refs;
+    const units = this._energyUnits();
+    const now = K.consumptionNow(p.data, p.at);
+    let text = '–';
+    if (now && now.kind === 'fuel') text = this._energyFuelText(100 / now.value, units) + ' ' + this._energyFuelUnitLabel(units, true);
+    else if (now && now.kind === 'idle') text = now.value.toFixed(1) + ' L/h';
+    else if (now) text = this._energyEvText(now.value, units) + ' ' + this._energyEvUnitLabel(units, true);
+    set(r.now, text.replace('.', ','));
+    // A drop while the engine burns fuel, a bolt otherwise.
+    const burning = now && now.kind !== 'ev';
+    const icon = burning ? 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z' : 'M13 3 5 14h6l-1 7 8-11h-6z';
+    if (r.nowIcon.getAttribute('d') !== icon) r.nowIcon.setAttribute('d', icon);
+    r.nowIcon.setAttribute('stroke', burning ? '#EF9F27' : now ? '#5DCAA5' : '#8b97a3');
+    const mi = this._rangeDistanceUnit() === 'mi';
+    const left = (id) => {
+      const km = K.rangeKm(at(id));
+      return isFinite(km) ? Math.round(mi ? km * 0.621371 : km) + (mi ? ' mi' : ' km') : '';
+    };
+    set(r.socKm, left('evR'));
+    set(r.fuelKm, left('fuelR'));
   }
 
   // ── The chart strip (step 7): chips, one wide chart, the shared cursor ─────────────────────

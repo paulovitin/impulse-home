@@ -190,6 +190,26 @@ check('trip chart: chip values, scales, distance, map colours', () => {
   assert.equal(calls.filter((q) => q[0] === 'stroke').length, 2);
 });
 
+check('panel: consumption now and range left', () => {
+  const at = (d, ms) => K.consumptionNow(d, ms);
+  const drive = { spd: { t: [0], v: [50] }, kw: { t: [0], v: [10] } };
+  const fuel = (v) => Object.assign({ fuelI: { t: [0], v: [v] } }, drive);
+  assert.deepEqual(at(fuel('{1.0,6.5}'), 20000), { kind: 'fuel', value: 6.5 });
+  assert.deepEqual(at(fuel('{4.0,1.9}'), 20000), { kind: 'idle', value: 1.9 });
+  // Engine off ({1.0,0.0}) and the idle sentinel seen on the car ({4.0,29.9}) fall to electric.
+  assert.deepEqual(at(fuel('{1.0,0.0}'), 20000), { kind: 'ev', value: 20 });
+  assert.equal(at(fuel('{4.0,29.9}'), 20000).kind, 'ev');
+  assert.equal(at({ spd: { t: [0], v: ['50'] }, kw: { t: [0], v: [-5] } }, 20000).value, -10, 'regeneration');
+  // Averaged by time, not by sample: 8 s at 10 kW and 2 s at 60 kW is 20 kW.
+  assert.ok(Math.abs(at({ spd: drive.spd, kw: { t: [0, 18000, 19000], v: [10, 60, 60] } }, 20000).value - 40) < 1e-9);
+  // Nothing to say: standing, or no data.
+  assert.equal(at({ spd: { t: [0], v: [0] }, kw: { t: [0], v: [1] } }, 20000), null);
+  assert.equal(at({}, 20000), null);
+  assert.equal(K.rangeKm('110'), 110);
+  assert.equal(K.rangeKm(0), 0, 'an empty battery is a range');
+  for (const bad of [-1, 1023, 2047, 65535, null, '', undefined]) assert.ok(Number.isNaN(K.rangeKm(bad)), String(bad));
+});
+
 const MUTANTS = [
   ['fuelL >= 0.05 && Number(t.km) > 0 ? Number(t.km) / fuelL', 'fuelL >= 0.05 && Number(t.km) > 0 ? Number(t.km) / (fuelL + 1)'],
   ["if (s.t[i] > c.end)", "if (s.t[i] >= c.start)"],
