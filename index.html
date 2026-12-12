@@ -8114,8 +8114,10 @@ window.HavalSplash = (function () {
     .hv-energy-3x2 .hv-energy-g-trip .hv-energy-tkv li > small .hv-en-ico { width:22px; height:22px; }
     .hv-energy-2x2 .hv-energy-g-trip .hv-energy-tkv li > b,
     .hv-energy-3x2 .hv-energy-g-trip .hv-energy-tkv li > b { display:flex; flex-direction:column; align-items:flex-start; margin:0; text-align:left; line-height:1.05; }
+    .hv-energy-2x2 .hv-energy-g-trip .hv-energy-tkv li > b > i,
+    .hv-energy-3x2 .hv-energy-g-trip .hv-energy-tkv li > b > i { font-style:normal; }
     .hv-energy-2x2 .hv-energy-g-trip .hv-energy-tkv li > b > u,
-    .hv-energy-3x2 .hv-energy-g-trip .hv-energy-tkv li > b > u { display:block; margin:2px 0 0; font-size:15px !important; font-weight:600; line-height:1.15; color:var(--hv-text-secondary); }
+    .hv-energy-3x2 .hv-energy-g-trip .hv-energy-tkv li > b > u { display:block; margin:2px 0 0; font-size:15px !important; font-weight:600; font-style:normal; line-height:1.15; text-decoration:none; color:var(--hv-text-secondary); }
     .hv-energy-glance .hv-energy-tkv-sub { margin-top:4px; padding-top:6px; }
     .hv-energy-glance .hv-energy-tkv-sub li > b { font-size:var(--hv-fp-body); }
     .hv-energy-glance .hv-energy-tkv li > small { font-size:var(--hv-fp-label); }
@@ -8604,8 +8606,10 @@ window.HavalSplash = (function () {
     .hv-card-focus .hv-energy-focus:not(.hv-energy-wide) .hv-energy-z-levels .hv-energy-lrow > span { font-size:var(--hv-fp-label); }
     /* VIAGEM ATUAL: distance and the two consumptions lead; amounts follow small. */
     .hv-energy-tkv-main li > b { font-size:20px; }
-    .hv-energy-tkv-main li > b > i { font-style:normal; }
-    .hv-energy-tkv-main li > b > u { margin-left:3px; text-decoration:none; font-size:var(--hv-fp-label); font-weight:600; color: var(--hv-text-secondary); }
+    .hv-energy-tkv-main li > b > i,
+    .hv-energy-tkv-sub li > b > i { font-style:normal; }
+    .hv-energy-tkv-main li > b > u,
+    .hv-energy-tkv-sub li > b > u { margin-left:3px; text-decoration:none; font-size:var(--hv-fp-label); font-weight:600; color: var(--hv-text-secondary); }
     /* Instant readings: unit under the value; engine off is a quiet label, regen is green. */
     .hv-energy-instant .hv-energy-big { flex-direction:column; align-items:flex-start; gap:2px; }
     .hv-energy-instant .hv-energy-big.off > b { display:flex; align-items:center; justify-content:center; min-height:56px; font-size:var(--hv-fp-body); font-weight:600; line-height:1.25; text-align:center; white-space:pre-line; color: var(--hv-text-tertiary); }
@@ -13416,6 +13420,12 @@ class Component extends DCLogic {
     // Impulse's own settings ride the same bus but are not the car talking:
     // they must not keep doors/tyres/modes looking live while the CAN is quiet.
     if (key === CAR_HVAC.maxAcUnlock || key === CAR_HVAC.ventWithAc) { this._applyClimateSignal(key, value); return; }
+    // A fan button on one of Impulse's bars was tapped while we are in front.
+    if (key === 'impulse.climate.panel_request') {
+      if (this.state.focusedCardType === 'climate') this._closeFocusedCard();
+      else this._openFocusedCard('climate');
+      return;
+    }
     this._carBusAt = this._carSignalAt[key];
     if (key === CAR_CLIMATE_HANDOFF) { this._climateHandoffActive = (String(value) === '1'); return; }
     if (key === CAR_HVAC_PANEL_NOTIFY) { this._onCarClimatePanelRequest(value); return; }

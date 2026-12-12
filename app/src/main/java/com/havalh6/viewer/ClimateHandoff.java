@@ -47,7 +47,14 @@ final class ClimateHandoff {
     private static final int MSG_TAKE_CLIMATE_CONTROL = 1;
     private static final int MSG_RELEASE_CLIMATE_CONTROL = 2;
     private static final int MSG_CLIMATE_CONTROL_STATE = 3;
+    /** Impulse -> us: one of its fan buttons was tapped. */
+    private static final int MSG_SHOW_PANEL = 4;
     private static final String KEY_TOKEN = "token";
+    /** Tells Impulse this build answers {@link #MSG_SHOW_PANEL}. */
+    private static final String KEY_SHOW_PANEL = "showPanel";
+
+    /** Set by the activity; runs on the main thread when Impulse asks for the A/C panel. */
+    private Runnable panelRequest;
     private static final String EXTRA_CALLER = "caller";
 
     interface Listener {
@@ -63,6 +70,10 @@ final class ClimateHandoff {
     private final Binder token = new Binder();
 
     private final Messenger replyTo = new Messenger(new Handler(Looper.getMainLooper(), message -> {
+        if (message.what == MSG_SHOW_PANEL) {
+            if (isActive() && panelRequest != null) panelRequest.run();
+            return true;
+        }
         if (message.what != MSG_CLIMATE_CONTROL_STATE) return false;
         setActive(message.arg1 == 1);
         return true;
@@ -92,6 +103,10 @@ final class ClimateHandoff {
         this.context = context.getApplicationContext();
         this.callerToken = callerToken;
         this.listener = listener;
+    }
+
+    void setPanelRequestListener(Runnable value) {
+        panelRequest = value;
     }
 
     /** True while Impulse is really holding the OEM A/C app back for us. */
@@ -283,6 +298,7 @@ final class ClimateHandoff {
         Bundle data = new Bundle();
         data.putParcelable(EXTRA_CALLER, callerToken);
         data.putBinder(KEY_TOKEN, token);
+        data.putBoolean(KEY_SHOW_PANEL, true);
         message.setData(data);
         message.replyTo = replyTo;
         try {

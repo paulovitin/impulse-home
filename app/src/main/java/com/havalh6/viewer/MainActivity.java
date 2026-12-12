@@ -8095,6 +8095,21 @@ public final class MainActivity extends Activity {
 
             @Override public void openNativeApp() { openOemClimateApp(0); }
         });
+        // A fan button on one of Impulse's bars: the page's popup when we are in front, the
+        // overlay otherwise.
+        climateHandoff.setPanelRequestListener(() -> {
+            if (viewerResumed) {
+                if (webView != null) {
+                    webView.evaluateJavascript("if(window.onCarDataUpdate){window.onCarDataUpdate("
+                            + "'impulse.climate.panel_request','"
+                            // A new value each tap: the page's store may drop a repeat.
+                            + android.os.SystemClock.uptimeMillis() + "');}", null);
+                }
+            } else if (climateOverlay != null
+                    && android.provider.Settings.canDrawOverlays(this)) {
+                climateOverlay.toggle();
+            }
+        });
         climateHandoff.start();
 
         webView.setWebViewClient(new WebViewClient() {

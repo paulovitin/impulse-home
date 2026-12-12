@@ -27,8 +27,9 @@ import java.util.Map;
  * page reads, so it works while the viewer is in the background.
  *
  * It opens on {@code car.hvac.panel_display_notify}, stays up for {@link #HOLD_MS} after the last
- * press, and offers the essentials: both temperatures, power, A/C, AUTO, SYNC, the fan level and a
- * gear that hands the car's own A/C app back.
+ * press, and offers the essentials: both temperatures, the airflow mode, power, A/C, AUTO, SYNC,
+ * recirculation, the fan level and a gear that hands the car's own A/C app back. The fan buttons
+ * of Impulse's bars open and close it too ({@link #toggle}).
  */
 final class ClimateOverlay {
 
@@ -42,6 +43,9 @@ final class ClimateOverlay {
     private static final String FAN = "car.hvac.fan_speed";
     private static final String DRIVER = "car.hvac.driver_temperature";
     private static final String PASS = "car.hvac.pass_temperature";
+    private static final String BLOWER = "car.hvac.blower_mode";
+    /** 0 = recirculating, 1 = outside air. */
+    private static final String CYCLE = "car.hvac.cycle_mode";
 
     private static final long HOLD_MS = 10000L;
     /** A value we wrote shows at once and yields to the car's echo after this long. */
@@ -96,6 +100,12 @@ final class ClimateOverlay {
         }
     }
 
+    /** A tap on a fan button: closes the panel if it is up. */
+    void toggle() {
+        if (showing) hide();
+        else show();
+    }
+
     void show() {
         if (showing) {
             extend();
@@ -106,6 +116,7 @@ final class ClimateOverlay {
             WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
             if (wm == null) return;
             if (panel == null) panel = new Panel(context);
+            panel.rest();
             int type = android.os.Build.VERSION.SDK_INT >= 26
                     ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                     : WindowManager.LayoutParams.TYPE_PHONE;
@@ -204,16 +215,48 @@ final class ClimateOverlay {
         }
     }
 
+    /**
+     * With SYNC on both zones are the driver's setpoint, and the car does not report the
+     * passenger one as it moves.
+     */
+    private float setpoint(boolean pass) {
+        return number(pass && !flag(SYNC) ? PASS : DRIVER, 22f);
+    }
+
+    /**
+     * Writes one zone only: the car takes any passenger write as a separate setting and drops
+     * SYNC, so with SYNC on a driver step must not touch the passenger.
+     */
     private void onTemp(boolean pass, float delta) {
-        String key = pass ? PASS : DRIVER;
         float next = Math.max(T_MIN, Math.min(T_MAX,
-                Math.round((number(key, 22f) + delta) * 2f) / 2f));
+                Math.round((setpoint(pass) + delta) * 2f) / 2f));
         if (!flag(POWER)) {
             writeFlag(POWER, true);
             if (number(FAN, 0) <= 0) write(FAN, "1");
         }
-        write(key, temp(next));
-        if (!pass && flag(SYNC)) write(PASS, temp(next));
+        if (pass && flag(SYNC)) {
+            // What the car is about to do, so the wheel does not wait for its echo.
+            local.put(SYNC, "0");
+            localAt.put(SYNC, System.currentTimeMillis());
+        }
+        write(pass ? PASS : DRIVER, temp(next));
+    }
+
+    private void powerOn() {
+        if (flag(POWER)) return;
+        writeFlag(POWER, true);
+        if (number(FAN, 0) <= 0) write(FAN, "1");
+    }
+
+    private void onBlower(int mode) {
+        powerOn();
+        write(BLOWER, String.valueOf(mode));
+    }
+
+    private void onRecirc() {
+        boolean on = flag(POWER) && "0".equals(String.valueOf(read(CYCLE)).trim());
+        powerOn();
+        write(CYCLE, on ? "1" : "0");
     }
 
     private void onFan(int level) {
@@ -224,20 +267,29 @@ final class ClimateOverlay {
     // ---- drawing ------------------------------------------------------------------------------
 
     /** Design units; everything below is scaled by the display density. */
-    private static final float W = 760f;
-    private static final float H = 168f;
+    private static final float INNER_W = 844f;
+    /** Plain card on each side of the controls; a tap there still steps that temperature. */
+    private static final float MARGIN = 40f;
+    private static final float W = INNER_W + 2 * MARGIN;
+    private static final float H = 234f;
+    /** Bottom of the airflow row; everything under it is laid out from here. */
+    private static final float ROW2 = 66f;
+    /** Bottom of the button row. */
+    private static final float ROW3 = ROW2 + 86f;
     /** Temperature wheels run the full height at both edges; the controls sit between them. */
     private static final float ZONE_W = 170f;
     private static final float LEFT_X = 85f;
-    private static final float RIGHT_X = 675f;
-    private static final float[] BTN_X = {212f, 296f, 380f, 464f, 548f};
-    private static final float SEG_X0 = 238f;
+    private static final float RIGHT_X = INNER_W - 85f;
+    private static final float[] AIR_X = {296f, 380f, 464f, 548f};
+    /** The page's airflow icons, in blower_mode order. */
+    private static final String[] AIR_ICON = {"face", "facefeet", "feet", "feetglass"};
+    private static final float[] BTN_X = {212f, 296f, 380f, 464f, 548f, 632f};
+    private static final float SEG_X0 = 278f;
     private static final float SEG_W = 36f;
     private static final float SEG_GAP = 6f;
-    private static final float FAN_Y = 130f;
+    private static final float FAN_Y = ROW2 + 130f;
 
     private static final int BG = 0xF20E161C;
-    private static final int EDGE = 0x99000000;
     private static final int LINE = 0xFF2B3A44;
     private static final int TEXT = 0xFFE8F1F5;
     private static final int DIM = 0xFF9FB3BF;
@@ -245,7 +297,22 @@ final class ClimateOverlay {
     /** Everything but power while the climate is off. */
     private static final int DISABLED = 0xFF4E5A63;
     private static final int GOOD = 0xFF3EE08A;
-    private static final int COOL = 0xFF63D9E7;
+
+    /**
+     * By file, not by family name: the car's fonts.xml gives "sans-serif" no weight below 300 and
+     * maps that one to a Regular face, so "sans-serif-thin" draws Regular there.
+     */
+    private static Typeface thinFace() {
+        java.io.File file = new java.io.File("/system/fonts/Roboto-Thin.ttf");
+        return file.canRead() ? Typeface.createFromFile(file)
+                : Typeface.create("sans-serif-thin", Typeface.NORMAL);
+    }
+
+    /** The page's wheel timing. */
+    private static final long ROLL_MS = 200L;
+    /** How far a neighbour grows toward the value's size as it passes the middle. */
+    private static final float NEAR_GROW = 0.35f;
+    private static final float STEP_Y = 66f;
 
     private final class Panel extends View {
         final float scale;
@@ -253,13 +320,38 @@ final class ClimateOverlay {
         private final RectF r = new RectF();
         private final android.graphics.Rect digit = new android.graphics.Rect();
         /** Tall and thin: Roboto Thin for the values, condensed light for the small text. */
-        private final Typeface thin = Typeface.create("sans-serif-thin", Typeface.NORMAL);
+        private final Typeface thin = thinFace();
         private final Typeface narrow = Typeface.create("sans-serif-condensed-light", Typeface.NORMAL);
         private final android.graphics.drawable.Drawable icPower;
         private final android.graphics.drawable.Drawable icAc;
         private final android.graphics.drawable.Drawable icFan;
         private final android.graphics.drawable.Drawable icLink;
         private final android.graphics.drawable.Drawable icGear;
+        private final android.graphics.drawable.Drawable icRecirc;
+        /** From the page's bundle; null where the bundle was not packaged. */
+        private final android.graphics.Bitmap[] icAir = new android.graphics.Bitmap[AIR_ICON.length];
+        private final Paint airPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
+        /** Per side (0 driver, 1 passenger): the value last drawn and the roll under way. */
+        private final float[] drawn = {Float.NaN, Float.NaN};
+        private final float[] rollFrom = new float[2];
+        private final long[] rollAt = new long[2];
+        /** Side under a vertical drag, or -1. */
+        private int scrub = -1;
+        private float scrubOffset;
+        private int downSide = -1;
+        private float downY;
+        private float downTemp;
+
+        /** A panel coming back on screen shows its values at rest. */
+        void rest() {
+            for (int side = 0; side < 2; side++) {
+                drawn[side] = Float.NaN;
+                rollAt[side] = 0L;
+            }
+            scrub = -1;
+            downSide = -1;
+        }
 
         Panel(Context c) {
             super(c);
@@ -271,6 +363,15 @@ final class ClimateOverlay {
             icFan = c.getDrawable(R.drawable.ic_clim_fan).mutate();
             icLink = c.getDrawable(R.drawable.ic_clim_link).mutate();
             icGear = c.getDrawable(R.drawable.ic_clim_gear).mutate();
+            icRecirc = c.getDrawable(R.drawable.ic_clim_recirc).mutate();
+            for (int i = 0; i < AIR_ICON.length; i++) {
+                try (java.io.InputStream in = c.getAssets().open(
+                        "www/assets/ui/icons/clima/blower-" + AIR_ICON[i] + ".png")) {
+                    icAir[i] = android.graphics.BitmapFactory.decodeStream(in);
+                } catch (java.io.IOException e) {
+                    Log.w(TAG, "No airflow icon " + AIR_ICON[i]);
+                }
+            }
         }
 
         @Override
@@ -305,38 +406,51 @@ final class ClimateOverlay {
             p.setColor(BG);
             r.set(0, 0, u(W), u(H));
             c.drawRoundRect(r, u(18), u(18), p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(u(3f));
-            p.setColor(EDGE);
-            r.inset(u(1.5f), u(1.5f));
-            c.drawRoundRect(r, u(18), u(18), p);
+
+            // Everything below is laid out inside INNER_W.
+            c.translate(u(MARGIN), 0);
 
             boolean power = flag(POWER);
-            zone(c, LEFT_X, number(DRIVER, 22f));
-            zone(c, RIGHT_X, number(PASS, 22f));
+            zone(c, 0, LEFT_X, setpoint(false));
+            zone(c, 1, RIGHT_X, setpoint(true));
             line(c, ZONE_W, 18, ZONE_W, H - 18);
-            line(c, W - ZONE_W, 18, W - ZONE_W, H - 18);
+            line(c, INNER_W - ZONE_W, 18, INNER_W - ZONE_W, H - 18);
 
             // Power, A/C, AUTO, SYNC and the car's own app: the page's glyphs, a bar under the
             // ones that are on.
             boolean ac = power && flag(AC);
             boolean auto = power && flag(AUTO);
             boolean sync = power && flag(SYNC);
-            int idle = power ? DIM : DISABLED;
-            icon(c, icPower, u(BTN_X[0]), u(38), 34, power ? GOOD : DIM);
-            bar(c, BTN_X[0], power ? GOOD : 0);
-            icon(c, icAc, u(BTN_X[1]), u(38), 34, ac ? COOL : idle);
-            bar(c, BTN_X[1], ac ? COOL : 0);
-            icon(c, icFan, u(BTN_X[2]), u(29), 26, auto ? COOL : idle);
-            label(c, "AUTO", BTN_X[2], 58, auto ? COOL : idle);
-            bar(c, BTN_X[2], auto ? COOL : 0);
-            icon(c, icLink, u(BTN_X[3]), u(29), 26, sync ? COOL : idle);
-            label(c, "SYNC", BTN_X[3], 58, sync ? COOL : idle);
-            bar(c, BTN_X[3], sync ? COOL : 0);
-            icon(c, icGear, u(BTN_X[4]), u(29), 28, idle);
-            label(c, "OEM", BTN_X[4], 58, idle);
+            int idle = power ? TEXT : DISABLED;
+            boolean recirc = power && "0".equals(String.valueOf(read(CYCLE)).trim());
 
-            line(c, ZONE_W + 20, 86, W - ZONE_W - 20, 86);
+            // Airflow mode, icons only.
+            int mode = Math.round(number(BLOWER, -1));
+            for (int i = 0; i < AIR_X.length; i++) {
+                boolean on = power && mode == i;
+                air(c, i, on ? GOOD : idle);
+                if (on) bar(c, AIR_X[i], 56, GOOD);
+            }
+            line(c, ZONE_W + 20, ROW2, INNER_W - ZONE_W - 20, ROW2);
+
+            icon(c, icPower, u(BTN_X[0]), u(ROW2 + 38), 34, power ? GOOD : TEXT);
+            float under = ROW2 + 70;
+            if (power) bar(c, BTN_X[0], under, GOOD);
+            icon(c, icAc, u(BTN_X[1]), u(ROW2 + 38), 34, ac ? GOOD : idle);
+            if (ac) bar(c, BTN_X[1], under, GOOD);
+            icon(c, icFan, u(BTN_X[2]), u(ROW2 + 29), 26, auto ? GOOD : idle);
+            label(c, "AUTO", BTN_X[2], ROW2 + 58, auto ? GOOD : idle);
+            if (auto) bar(c, BTN_X[2], under, GOOD);
+            icon(c, icLink, u(BTN_X[3]), u(ROW2 + 29), 26, sync ? GOOD : idle);
+            label(c, "SYNC", BTN_X[3], ROW2 + 58, sync ? GOOD : idle);
+            if (sync) bar(c, BTN_X[3], under, GOOD);
+            icon(c, icRecirc, u(BTN_X[4]), u(ROW2 + 29), 28, recirc ? GOOD : idle);
+            label(c, "RECIRC", BTN_X[4], ROW2 + 58, recirc ? GOOD : idle);
+            if (recirc) bar(c, BTN_X[4], under, GOOD);
+            icon(c, icGear, u(BTN_X[5]), u(ROW2 + 29), 28, idle);
+            label(c, "OEM", BTN_X[5], ROW2 + 58, idle);
+
+            line(c, ZONE_W + 20, ROW3, INNER_W - ZONE_W - 20, ROW3);
 
             // Fan level: the page's small and large fan, 19 and 30 px there.
             icon(c, icFan, u(ZONE_W + 36), u(FAN_Y), 26, idle);
@@ -348,14 +462,24 @@ final class ClimateOverlay {
                 r.set(u(x), u(FAN_Y - 7), u(x + SEG_W), u(FAN_Y + 7));
                 c.drawRoundRect(r, u(4), u(4), p);
             }
-            icon(c, icFan, u(W - ZONE_W - 36), u(FAN_Y), 40, idle);
+            icon(c, icFan, u(INNER_W - ZONE_W - 36), u(FAN_Y), 40, idle);
         }
 
-        private void bar(Canvas c, float cx, int color) {
-            if (color == 0) return;
+        private void air(Canvas c, int i, int color) {
+            if (icAir[i] == null) {
+                label(c, String.valueOf(i + 1), AIR_X[i], 40, color);
+                return;
+            }
+            airPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(color,
+                    android.graphics.PorterDuff.Mode.SRC_IN));
+            r.set(u(AIR_X[i] - 20), u(14), u(AIR_X[i] + 20), u(54));
+            c.drawBitmap(icAir[i], null, r, airPaint);
+        }
+
+        private void bar(Canvas c, float cx, float y, int color) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(color);
-            r.set(u(cx - 9), u(70), u(cx + 9), u(73));
+            r.set(u(cx - 9), u(y), u(cx + 9), u(y + 3));
             c.drawRoundRect(r, u(2), u(2), p);
         }
 
@@ -379,45 +503,132 @@ final class ClimateOverlay {
             c.drawText(text, u(cx), u(middle) + digit.height() / 2f, p);
         }
 
-        /** The page's wheel at an edge, full height: neighbours above and below the value. */
-        private void zone(Canvas c, float cx, float t) {
-            float middle = H / 2f;
-            float step = 55f;
-            float tx = cx - 8f;
+        /**
+         * Where the wheel sits this frame, in steps: 0 at rest, positive when shifted down. A
+         * new value from a tap or the car rolls in from the side its neighbour was on.
+         */
+        private float offset(int side, float t) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (!Float.isNaN(drawn[side]) && drawn[side] != t && scrub != side) {
+                rollFrom[side] = t > drawn[side] ? -1f : 1f;
+                rollAt[side] = now;
+            }
+            drawn[side] = t;
+            if (scrub == side) return scrubOffset;
+            if (rollAt[side] == 0L) return 0f;
+            float k = (now - rollAt[side]) / (float) ROLL_MS;
+            if (k >= 1f) {
+                rollAt[side] = 0L;
+                return 0f;
+            }
+            postInvalidateOnAnimation();
+            float left = 1f - k;
+            return rollFrom[side] * left * left * left;
+        }
+
+        /** One number of the wheel, [slot] steps from the middle after the shift. */
+        private void wheelValue(Canvas c, float t, boolean selected, float slot, float cx) {
+            if (t < T_MIN || t > T_MAX) return;
+            float focus = Math.max(0f, 1f - Math.abs(slot));
+            float size = selected ? 28f + focus * 48f : 28f + focus * 48f * NEAR_GROW;
+            float alpha = selected ? 0.3f + focus * 0.7f : 1f;
+            // Fades out past the neighbour position, where the card ends.
+            alpha *= Math.max(0f, 1f - Math.max(0f, Math.abs(slot) - 1f) * 2f);
             p.setStyle(Paint.Style.FILL);
             p.setTextAlign(Paint.Align.CENTER);
-            p.setTypeface(narrow);
-            p.setColor(DIM);
-            centred(c, String.format(java.util.Locale.US, "%.1f°", Math.min(T_MAX, t + 0.5f)), tx, middle - step, 28);
-            centred(c, String.format(java.util.Locale.US, "%.1f°", Math.max(T_MIN, t - 0.5f)), tx, middle + step, 28);
-            p.setColor(TEXT);
-            p.setTypeface(thin);
-            p.setTextScaleX(0.82f);
-            centred(c, shown(t), tx, middle, 76);
+            p.setTypeface(selected ? thin : narrow);
+            p.setTextScaleX(selected ? 0.82f : 1f);
+            p.setColor(selected ? TEXT : DIM);
+            p.setAlpha(Math.round(alpha * 255));
+            centred(c, shown(t), cx, H / 2f + slot * STEP_Y, size);
             p.setTextScaleX(1f);
+            p.setAlpha(255);
+        }
+
+        /** The page's wheel at an edge, full height: neighbours above and below the value. */
+        private void zone(Canvas c, int side, float cx, float t) {
+            float f = offset(side, t);
+            float tx = cx - 8f;
+            wheelValue(c, t + 0.5f, false, f - 1f, tx);
+            wheelValue(c, t - 0.5f, false, f + 1f, tx);
+            wheelValue(c, t, true, f, tx);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(u(2f));
             p.setStrokeCap(Paint.Cap.ROUND);
-            p.setColor(DIM);
-            float up = middle - step;
-            float down = middle + step;
+            p.setColor(TEXT);
+            float up = H / 2f - STEP_Y;
+            float down = H / 2f + STEP_Y;
             c.drawLine(u(cx + 40), u(up + 3), u(cx + 47), u(up - 3), p);
             c.drawLine(u(cx + 47), u(up - 3), u(cx + 54), u(up + 3), p);
             c.drawLine(u(cx + 40), u(down - 3), u(cx + 47), u(down + 3), p);
             c.drawLine(u(cx + 47), u(down + 3), u(cx + 54), u(down - 3), p);
         }
 
+        /** The wheel follows the finger: down brings the warmer value in, as on the page. */
+        private void drag(float y) {
+            float moved = (y - downY) / STEP_Y;
+            int steps = Math.round(moved);
+            float target = Math.max(T_MIN, Math.min(T_MAX, downTemp + steps * 0.5f));
+            float now = setpoint(downSide == 1);
+            if (target != now) onTemp(downSide == 1, target - now);
+            // No travel past either end of the range.
+            boolean end = (target >= T_MAX && moved > steps) || (target <= T_MIN && moved < steps)
+                    || target != downTemp + steps * 0.5f;
+            scrubOffset = end ? 0f : moved - steps;
+            extend();
+            invalidate();
+        }
+
+        /** Ends a drag, easing what is left of it back to rest. */
+        private void release() {
+            rollFrom[scrub] = scrubOffset;
+            rollAt[scrub] = android.os.SystemClock.uptimeMillis();
+            scrub = -1;
+            downSide = -1;
+            invalidate();
+        }
+
         @Override
         public boolean onTouchEvent(MotionEvent e) {
-            if (e.getActionMasked() != MotionEvent.ACTION_UP) return true;
-            float x = e.getX() / scale;
+            float x = e.getX() / scale - MARGIN;
             float y = e.getY() / scale;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downSide = x < ZONE_W ? 0 : x > INNER_W - ZONE_W ? 1 : -1;
+                    downY = y;
+                    if (downSide >= 0) downTemp = setpoint(downSide == 1);
+                    extend();
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (downSide >= 0 && (scrub >= 0 || Math.abs(y - downY) > 12f)) {
+                        scrub = downSide;
+                        drag(y);
+                    }
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    if (scrub >= 0) release();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    break;
+                default:
+                    return true;
+            }
             extend();
-            if (x < ZONE_W || x > W - ZONE_W) {
-                onTemp(x > W / 2f, y < H / 2f ? 0.5f : -0.5f);
+            if (scrub >= 0) {
+                release();
                 return true;
             }
-            if (y < 86f) {
+            if (x < ZONE_W || x > INNER_W - ZONE_W) {
+                onTemp(x > INNER_W / 2f, y < H / 2f ? 0.5f : -0.5f);
+                return true;
+            }
+            if (y < ROW2) {
+                for (int i = 0; i < AIR_X.length; i++) {
+                    if (Math.abs(x - AIR_X[i]) < 42f) onBlower(i);
+                }
+                return true;
+            }
+            if (y < ROW3) {
                 int best = -1;
                 for (int i = 0; i < BTN_X.length; i++) {
                     if (Math.abs(x - BTN_X[i]) < 42f) best = i;
@@ -426,7 +637,8 @@ final class ClimateOverlay {
                 else if (best == 1) onAc();
                 else if (best == 2) writeFlag(AUTO, !flag(AUTO));
                 else if (best == 3) writeFlag(SYNC, !flag(SYNC));
-                else if (best == 4) {
+                else if (best == 4) onRecirc();
+                else if (best == 5) {
                     hide();
                     host.openNativeApp();
                 }
