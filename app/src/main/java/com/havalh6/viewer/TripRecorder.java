@@ -531,6 +531,31 @@ final class TripRecorder implements TripEngine.Listener {
         }
     }
 
+    /**
+     * The car's hotspot as a code the phone's camera joins: {ssid, qr, size}, or {} when the driver
+     * has not typed it yet. An app cannot read the hotspot's password on Android 9, and the page
+     * never gets it back: its settings are copied to shared storage, these stay private to the app.
+     */
+    String hotspotCodeJson() {
+        android.content.SharedPreferences p = app.getSharedPreferences("h6_hotspot", Context.MODE_PRIVATE);
+        String ssid = p.getString("ssid", null);
+        String payload = TripExport.wifiPayload(ssid, p.getString("password", null));
+        if (payload == null) return "{}";
+        try {
+            io.nayuki.qrcodegen.QrCode qr = io.nayuki.qrcodegen.QrCode.encodeText(payload, io.nayuki.qrcodegen.QrCode.Ecc.MEDIUM);
+            return new JSONObject().put("ssid", ssid).put("qr", TripExport.qrSvgPath(qr)).put("size", qr.size + 8).toString();
+        } catch (org.json.JSONException | RuntimeException e) {
+            return "{}";
+        }
+    }
+
+    /** Keeps the hotspot's name and password; false, and nothing kept, when no network can have them. */
+    boolean saveHotspot(String ssid, String password) {
+        if (TripExport.wifiPayload(ssid, password) == null) return false;
+        return app.getSharedPreferences("h6_hotspot", Context.MODE_PRIVATE).edit()
+                .putString("ssid", ssid).putString("password", password).commit();
+    }
+
     void stopExportLink() {
         TripExportLink.stop();
     }

@@ -148,6 +148,21 @@ final class TripExport {
         return b.toString();
     }
 
+    /**
+     * What a phone's camera reads as "join this Wi-Fi"; null when the name or the password cannot
+     * be a WPA network's (1-32 bytes, 8-63 characters).
+     */
+    static String wifiPayload(String ssid, String password) {
+        if (ssid == null || password == null) return null;
+        int name = ssid.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        if (name < 1 || name > 32 || password.length() < 8 || password.length() > 63) return null;
+        return "WIFI:T:WPA;S:" + wifiEscape(ssid) + ";P:" + wifiEscape(password) + ";;";
+    }
+
+    private static String wifiEscape(String s) {
+        return s.replaceAll("([\\\\;,:\"])", "\\\\$1");
+    }
+
     /** An export zip's bare name, as fileStem makes it: what TripExportProvider may serve. */
     static boolean isZipName(String name) {
         return name != null && ZIP_NAME.matcher(name).matches();

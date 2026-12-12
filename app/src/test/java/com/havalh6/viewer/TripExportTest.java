@@ -167,4 +167,14 @@ public class TripExportTest {
         // Top-left finder pattern: its corner module sits at the quiet zone's edge.
         assertTrue(path.startsWith("M4,4h1v1h-1z"));
     }
+
+    @Test
+    public void wifiPayloadEscapesAndRefuses() {
+        assertEquals("WIFI:T:WPA;S:Carro;P:senha1234;;", TripExport.wifiPayload("Carro", "senha1234"));
+        assertEquals("WIFI:T:WPA;S:a\\;b\\:c;P:1\\\\2\\,3\\\"4 56;;", TripExport.wifiPayload("a;b:c", "1\\2,3\"4 56"));
+        assertNull(TripExport.wifiPayload("Carro", "1234567"));
+        assertNull(TripExport.wifiPayload("", "senha1234"));
+        assertNull(TripExport.wifiPayload("Carro", null));
+        assertNull(TripExport.wifiPayload("ççççççççççççççççç", "senha1234"));
+    }
 }

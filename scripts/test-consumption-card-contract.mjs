@@ -254,6 +254,11 @@ const CHECKS = {
     (method(html, '_openEnergyExportQr') || '').includes("const video = this._tripGroupOn() && typeof b.startTripLink === 'function';")
     && (javaMethod(recorder, 'private List<TripExportSite.Trip> exportVideos(') || '').includes('if (starts == null || s == null) return out;')
     && (javaMethod(recorder, 'private void runExport(') || '').includes('exportOnly = only;'),
+  'one code at a time, the Wi-Fi password never back in the page': ({ html, recorder }) =>
+    (method(html, '_energyExportQrCodes') || '').includes("if (qr.step === 'wifi') return")
+    && (method(html, '_energyExportQrCodes') || '').includes('.slice(0, 1)')
+    && !/put\([^)]*[pP]assword/.test(javaMethod(recorder, 'String hotspotCodeJson(') || 'put(password')
+    && !/localStorage/.test(method(html, '_saveEnergyWifi') || 'localStorage'),
   // Closing the code stops the server at once. Closing the popup only hides it: a download under
   // way goes on, and the server closes itself 5 idle minutes later.
   'closing the code stops the link': ({ html }) =>
@@ -333,6 +338,8 @@ const MUTANTS = {
     'if (m.map) { try { m.map.remove(); } catch (e) {} }\n', '') }),
   'video goes out only when switched on and chosen': (s) => ({ ...s, html: s.html.replace(
     'const video = this._tripGroupOn() && ', 'const video = ') }),
+  'one code at a time, the Wi-Fi password never back in the page': (s) => ({ ...s, recorder: s.recorder.replace(
+    '.put("ssid", ssid)', '.put("ssid", ssid).put("password", payload)') }),
   'closing the code stops the link': (s) => ({ ...s, html: s.html.replace(
     "    try { if (b && typeof b.stopExportLink === 'function') b.stopExportLink(); } catch (e) {}\n", '') }),
 };

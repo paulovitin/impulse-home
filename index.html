@@ -2216,13 +2216,22 @@ window.HavalSplash = (function () {
           </div>
         </sc-if>
         <sc-if value="{{ focusedConsumptionExportQrOpenNow }}" hint-placeholder-val="{{ false }}">
-          <div class="hv-energy-confirm hv-energy-qrdialog" role="alertdialog" aria-label="Baixar no celular">
-            <div class="hv-energy-confirm-box hv-energy-qrbox">
-              <strong>Baixar no celular</strong>
+          <div class="hv-energy-confirm hv-energy-qrdialog {{ focusedConsumptionExportQrEditClass }}" role="alertdialog" aria-label="Baixar no celular">
+            <sc-if value="{{ focusedConsumptionExportQrEdit }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-confirm-box hv-energy-wifibox">
+              <strong><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 9l2 2c5-5 13-5 18 0l2-2C17 3 7 3 1 9zm8 8 3 3 3-3a4.2 4.2 0 0 0-6 0zm-4-4 2 2a7 7 0 0 1 10 0l2-2a10 10 0 0 0-14 0z"></path></svg>Wi-Fi do carro</strong>
+              <div class="{{ focusedConsumptionExportWifiFormClass }}">
+                <input type="text" class="hv-energy-wifiname" value="{{ focusedConsumptionExportWifiName }}" placeholder="Nome" maxlength="32" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Nome do Wi-Fi do carro" onInput="{{ focusedConsumptionExportWifiNameInput }}">
+                <input type="text" class="hv-energy-wifipass" value="{{ focusedConsumptionExportWifiPass }}" placeholder="Senha" maxlength="63" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Senha do Wi-Fi do carro" onInput="{{ focusedConsumptionExportWifiPassInput }}">
+              </div>
+              <div class="hv-energy-confirm-actions"><button type="button" onClick="{{ focusedConsumptionExportWifiCancel }}">CANCELAR</button><button type="button" onClick="{{ focusedConsumptionExportWifiSave }}">SALVAR</button></div>
+            </div></sc-if>
+            <sc-if value="{{ focusedConsumptionExportQrShow }}" hint-placeholder-val="{{ true }}"><div class="hv-energy-confirm-box hv-energy-qrbox">
+              <sc-if value="{{ focusedConsumptionExportQrPlain }}" hint-placeholder-val="{{ true }}"><strong>Baixar no celular</strong></sc-if>
+              <sc-if value="{{ focusedConsumptionExportQrSteps }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-seg hv-energy-qrsteps" role="group" aria-label="Código"><button type="button" class="{{ focusedConsumptionExportQrWifiClass }}" onClick="{{ focusedConsumptionExportQrWifi }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 9l2 2c5-5 13-5 18 0l2-2C17 3 7 3 1 9zm8 8 3 3 3-3a4.2 4.2 0 0 0-6 0zm-4-4 2 2a7 7 0 0 1 10 0l2-2a10 10 0 0 0-14 0z"></path></svg>Wi-Fi</button><button type="button" class="{{ focusedConsumptionExportQrLinkClass }}" onClick="{{ focusedConsumptionExportQrLink }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"></path></svg>Baixar</button></div></sc-if>
               <div class="hv-energy-qrtext"><p>{{ focusedConsumptionExportQrNote }}</p><sc-if value="{{ focusedConsumptionExportQrHasState }}" hint-placeholder-val="{{ false }}"><div class="{{ focusedConsumptionExportQrStateClass }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="cam" d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path><path class="ok" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"></path></svg>{{ focusedConsumptionExportQrState }}<i><b style="{{ focusedConsumptionExportQrBar }}"></b></i></div></sc-if></div>
               <div class="hv-energy-qrs"><sc-for list="{{ focusedConsumptionExportQrLinks }}" as="ql" hint-placeholder-count="1"><figure><svg viewBox="0 0 100 100" role="img" aria-label="{{ ql.label }}"><rect width="100" height="100" fill="#fff"></rect><g transform="{{ ql.transform }}"><path d="{{ ql.path }}" fill="#000"></path></g></svg><figcaption>{{ ql.label }}<small>{{ ql.url }}</small></figcaption></figure></sc-for></div>
-              <div class="hv-energy-confirm-actions"><button type="button" onClick="{{ focusedConsumptionExportQrClose }}">{{ focusedConsumptionExportQrCloseLabel }}</button></div>
-            </div>
+              <div class="hv-energy-confirm-actions"><button type="button" onClick="{{ focusedConsumptionExportQrClose }}">{{ focusedConsumptionExportQrCloseLabel }}</button><sc-if value="{{ focusedConsumptionExportQrCanEdit }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-wifiedit" onClick="{{ focusedConsumptionExportWifiEdit }}" aria-label="Mudar o Wi-Fi do carro"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17.2V21h3.8L17.8 9.9l-3.7-3.7L3 17.2zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7L20.7 7z"></path></svg></button></sc-if></div>
+            </div></sc-if>
           </div>
         </sc-if>
         <sc-if value="{{ focusedConsumptionShowNow }}" hint-placeholder-val="{{ true }}">
@@ -8241,6 +8250,21 @@ window.HavalSplash = (function () {
     /* Text and FECHAR on the left, the code(s) on the right: one row fits the 3x2 popup's height. */
     .hv-energy-qrbox { width:auto; max-width:96%; max-height:96%; box-sizing:border-box; padding:16px 20px; display:grid; grid-template-columns:minmax(210px,240px) auto; grid-template-rows:auto 1fr auto; column-gap:20px; }
     .hv-energy-confirm-box.hv-energy-qrbox > strong { grid-column:1; grid-row:1; font-size:18px; }
+    /* Wi-Fi then Baixar: one code at a time, never two a camera could mix up. */
+    .hv-energy-qrsteps { grid-column:1; grid-row:1; }
+    #hv-root .hv-energy-qrsteps button { display:inline-flex; align-items:center; justify-content:center; gap:6px; flex:1; padding:0 8px; font-size:17px; white-space:nowrap; }
+    .hv-energy-qrsteps svg { width:20px; height:20px; flex:none; }
+    .hv-energy-confirm-actions > button.hv-energy-wifiedit { display:inline-flex; align-items:center; justify-content:center; min-width:52px; padding:0 14px; }
+    .hv-energy-wifiedit > svg { width:22px; height:22px; }
+    /* The head unit's keyboard covers everything below ~256px: the form is one low row at the top. */
+    .hv-energy-confirm.hv-energy-qrdialog.editing { align-items:flex-start; }
+    .hv-energy-confirm-box.hv-energy-wifibox { width:min(980px,96%); box-sizing:border-box; margin-top:8px; padding:12px 18px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px 16px; align-items:center; }
+    .hv-energy-confirm-box.hv-energy-wifibox > strong { grid-column:1 / -1; display:flex; align-items:center; gap:10px; font-size:18px; }
+    .hv-energy-wifibox > strong > svg { width:22px; height:22px; }
+    .hv-energy-wifiform { display:grid; grid-template-columns:1fr 1fr; gap:12px; min-width:0; }
+    .hv-energy-wifiform > input { min-width:0; width:100%; height:52px; box-sizing:border-box; padding:0 14px; border:1px solid var(--hv-frost-edge,rgba(255,255,255,.25)); border-radius:12px; background:var(--hv-control-fill,rgba(255,255,255,.08)); color:inherit; font:600 20px/1 var(--hv-font); }
+    .hv-energy-wifiform.badname > .hv-energy-wifiname,.hv-energy-wifiform.badpass > .hv-energy-wifipass { border-color:#e5484d; }
+    .hv-energy-wifibox > .hv-energy-confirm-actions { margin:0; }
     .hv-energy-qrtext { grid-column:1; grid-row:2; min-width:0; margin-bottom:10px; }
     .hv-energy-confirm-box .hv-energy-qrtext > p { margin:6px 0 0; font-size:13px; }
     .hv-energy-qrbox > .hv-energy-confirm-actions { grid-column:1; grid-row:3; justify-content:flex-start; }
@@ -48057,7 +48081,50 @@ class Component extends DCLogic {
       if (typeof b.exportLinkStatus === 'function') this._energyExportQrTimer = setTimeout(() => this._pollEnergyExportQr(), 1000);
       else this._energyExportQrTimer = setTimeout(() => { if (!this._unmounted) this._uiOnlySetState({ energyExportQr: null }); }, Number(qr.ttlMs) || 300000);
     }
+    // Known Wi-Fi first: a phone that is not on it would scan the link for nothing.
+    qr.wifi = video && qr.state === 'on' ? this._energyHotspotCode() : null;
+    qr.step = qr.wifi && qr.wifi.qr ? 'wifi' : 'link';
     this._uiOnlySetState({ energyExportQr: qr });
+  }
+
+  /** The car's Wi-Fi as a code: {ssid, qr, size}, {} when not typed yet, null when this build has none. */
+  _energyHotspotCode() {
+    const b = this._energyExportBridge();
+    if (!b || typeof b.getHotspotCode !== 'function') return null;
+    try { return JSON.parse(b.getHotspotCode()) || {}; } catch (e) { return {}; }
+  }
+
+  /** 'wifi' | 'link': one code at a time. Wi-Fi with nothing typed yet, or the pencil, opens the form. */
+  _setEnergyQrStep(step, edit, ev) {
+    this._cardControlEvent(ev);
+    const qr = this.state.energyExportQr;
+    if (!qr || !qr.wifi) return;
+    const form = step === 'wifi' && (edit || !qr.wifi.qr);
+    this._energyWifiDraft = form ? { ssid: qr.wifi.ssid || '', pass: '' } : null;
+    this._uiOnlySetState({ energyExportQr: Object.assign({}, qr, { step: step, edit: form, bad: '' }) });
+  }
+
+  _cancelEnergyWifi(ev) {
+    const qr = this.state.energyExportQr;
+    this._setEnergyQrStep(qr && qr.wifi && qr.wifi.qr ? 'wifi' : 'link', false, ev);
+  }
+
+  /** The password goes to the app's private storage and is not kept in the page. */
+  _saveEnergyWifi(ev) {
+    this._cardControlEvent(ev);
+    const qr = this.state.energyExportQr;
+    const d = this._energyWifiDraft;
+    if (!qr || !d) return;
+    const ssid = d.ssid.trim();
+    let bad = !ssid ? 'badname' : d.pass.length < 8 ? 'badpass' : '';
+    if (!bad) {
+      let ok = false;
+      try { ok = this._energyExportBridge().saveHotspot(ssid, d.pass) === true; } catch (e) { ok = false; }
+      if (!ok) bad = 'badname badpass';
+    }
+    if (bad) { this._uiOnlySetState({ energyExportQr: Object.assign({}, qr, { bad: bad }) }); return; }
+    this._energyWifiDraft = null;
+    this._uiOnlySetState({ energyExportQr: Object.assign({}, qr, { wifi: this._energyHotspotCode(), step: 'wifi', edit: false, bad: '' }) });
   }
 
   /** Once a second while the code shows: how the download goes, and away with the code when the server is gone. */
@@ -48094,6 +48161,13 @@ class Component extends DCLogic {
     this._uiOnlySetState({ energyExportQr: null });
   }
 
+  /** Pure: the one code on screen, the Wi-Fi's or the link's. */
+  _energyExportQrCodes(qr) {
+    if (!qr) return [];
+    if (qr.step === 'wifi') return qr.wifi && qr.wifi.qr ? [{ label: qr.wifi.ssid, url: '', qr: qr.wifi.qr, size: qr.wifi.size }] : [];
+    return (qr.links || []).slice(0, 1);
+  }
+
   /** Pure: the line above the code. */
   _energyExportQrNote(qr) {
     if (!qr) return '';
@@ -48102,7 +48176,7 @@ class Component extends DCLogic {
         ? 'Ligue o Wi-Fi do carro e tente de novo.'
         : 'Não foi possível abrir o link. Exporte de novo e tente outra vez.';
     }
-    return 'Celular no Wi-Fi do carro, aponte a câmera. Vale por 5 min.';
+    return qr.step === 'wifi' ? 'Aponte a câmera e conecte. Depois, Baixar.' : 'Celular no Wi-Fi do carro, aponte a câmera. Vale por 5 min.';
   }
 
   /** ENVIAR POR BLUETOOTH: the system's device picker takes over; the files stay on the head unit either way. */
@@ -48878,7 +48952,25 @@ class Component extends DCLogic {
       consumptionExportQrHasState: !!this._energyExportQrState(s.energyExportQr),
       consumptionExportQrBar: 'width:' + (s.energyExportQr && s.energyExportQr.busy ? Number(s.energyExportQr.percent) || 0 : 0) + '%',
       consumptionExportQrCloseLabel: s.energyExportQr && s.energyExportQr.busy ? 'PARAR' : 'FECHAR',
-      consumptionExportQrLinks: ((s.energyExportQr && s.energyExportQr.links) || []).map((l) => ({
+      consumptionExportQrEdit: !!(s.energyExportQr && s.energyExportQr.edit),
+      consumptionExportQrShow: !(s.energyExportQr && s.energyExportQr.edit),
+      consumptionExportQrEditClass: s.energyExportQr && s.energyExportQr.edit ? 'editing' : '',
+      consumptionExportQrSteps: !!(s.energyExportQr && s.energyExportQr.wifi),
+      consumptionExportQrPlain: !(s.energyExportQr && s.energyExportQr.wifi),
+      consumptionExportQrWifiClass: on(!!s.energyExportQr && s.energyExportQr.step === 'wifi'),
+      consumptionExportQrLinkClass: on(!!s.energyExportQr && s.energyExportQr.step !== 'wifi'),
+      consumptionExportQrWifi: (ev) => this._setEnergyQrStep('wifi', false, ev),
+      consumptionExportQrLink: (ev) => this._setEnergyQrStep('link', false, ev),
+      consumptionExportQrCanEdit: !!(s.energyExportQr && s.energyExportQr.step === 'wifi'),
+      consumptionExportWifiEdit: (ev) => this._setEnergyQrStep('wifi', true, ev),
+      consumptionExportWifiName: (this._energyWifiDraft && this._energyWifiDraft.ssid) || '',
+      consumptionExportWifiPass: (this._energyWifiDraft && this._energyWifiDraft.pass) || '',
+      consumptionExportWifiNameInput: (e) => { if (this._energyWifiDraft && e && e.target) this._energyWifiDraft.ssid = e.target.value; },
+      consumptionExportWifiPassInput: (e) => { if (this._energyWifiDraft && e && e.target) this._energyWifiDraft.pass = e.target.value; },
+      consumptionExportWifiFormClass: 'hv-energy-wifiform ' + ((s.energyExportQr && s.energyExportQr.bad) || ''),
+      consumptionExportWifiCancel: (ev) => this._cancelEnergyWifi(ev),
+      consumptionExportWifiSave: (ev) => this._saveEnergyWifi(ev),
+      consumptionExportQrLinks: this._energyExportQrCodes(s.energyExportQr).map((l) => ({
         label: l.label, url: l.url, path: l.qr, transform: 'scale(' + (100 / (Number(l.size) || 100)).toFixed(4) + ')',
       })),
       consumptionExportDialogOpen: !!s.energyExportDialog && !s.energyExportQr,

@@ -165,6 +165,17 @@ final class TripBridge {
         return recorder.exportLinkStatusJson();
     }
 
+    /** The car's Wi-Fi as a code to join it: {ssid, qr, size}, {} when not typed yet. Never the password. */
+    @JavascriptInterface
+    public String getHotspotCode() {
+        return recorder.hotspotCodeJson();
+    }
+
+    @JavascriptInterface
+    public boolean saveHotspot(String ssid, String password) {
+        return recorder.saveHotspot(ssid, password);
+    }
+
     /** Closing the code stops the server at once. */
     @JavascriptInterface
     public void stopExportLink() {
