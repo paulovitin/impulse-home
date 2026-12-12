@@ -105,6 +105,15 @@ run MapLibre on the car, but ENERGIA moves only after a performance check there:
 while panning, memory with ENERGIA and the idle map both open, and start-up time. The old ENERGIA
 map stays available behind the setting until the new one is measured.
 
+**As built (step 10).** The map core is `_tripMapNew`, `_tripMapStreets`, `_tripMapLayers` and
+`_tripMapColours`; the player and ENERGIA both start from it. ENERGIA's side is
+`_energyGlCreate` / `_energyGlSync` (one map per popup or board widget: the full map takes over
+the same map, a new metric only recolours it, closing frees it) and `_energyChartCreate` /
+`_energyChartSync` over `TripKit.energyChart` and `TripKit.drawChart`. The setting is
+gear › MAPA E GRÁFICO: CLÁSSICO | NOVO (`h6_energy_shared`, off by default). The graph runs over
+time; touching it shows each line's value with the time and the km, and leaves a red dot on the
+map at that place. Offline the route draws on a plain map, so the saved snapshot is not used.
+
 ## Screens: car (1920×720)
 
 ### Gravações

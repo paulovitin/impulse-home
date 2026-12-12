@@ -959,7 +959,7 @@ window.HavalSplash = (function () {
                 <sc-if value="{{ wg.consumptionMapMaxOpen }}" hint-placeholder-val="{{ false }}">
                   <div class="hv-energy-mapmax">
                     <div class="hv-energy-livemap" data-trip="{{ wg.consumptionMapKey }}" data-mode="max"></div><button type="button" class="hv-energy-mapmax-close" onClick="{{ wg.consumptionMapMaxClose }}" aria-label="Compactar o mapa">×</button>
-                    <sc-if value="{{ wg.consumptionGraphOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-graph {{ wg.consumptionGraphCls }}"><p class="hv-energy-graph-title"><strong>{{ wg.consumptionGraphTitle }}</strong><small>{{ wg.consumptionGraphUnit }}</small></p><div class="hv-energy-graph-plot"><svg viewBox="0 0 1000 400" preserveAspectRatio="none" role="img" aria-label="Gráfico da viagem"><sc-for list="{{ wg.consumptionGraphGrid }}" as="gl" hint-placeholder-count="5"><line class="grid" x1="0" x2="1000" y1="{{ gl.y }}" y2="{{ gl.y }}"></line></sc-for><path class="area" d="{{ wg.consumptionGraphArea }}"></path><path class="line" d="{{ wg.consumptionGraphLine }}"></path></svg><sc-for list="{{ wg.consumptionGraphYTicks }}" as="yt" hint-placeholder-count="5"><small class="yt" style="{{ yt.style }}">{{ yt.label }}</small></sc-for><sc-for list="{{ wg.consumptionGraphXTicks }}" as="xt" hint-placeholder-count="6"><small class="xt" style="{{ xt.style }}">{{ xt.label }}</small></sc-for><sc-if value="{{ wg.consumptionGraphEmpty }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">Sem dados para este gráfico.</p></sc-if></div></div></sc-if><div class="hv-energy-mapbar">
+                    <sc-if value="{{ wg.consumptionTripChartOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tripchart" data-trip="{{ wg.consumptionMapKey }}"></div></sc-if><sc-if value="{{ wg.consumptionGraphOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-graph {{ wg.consumptionGraphCls }}"><p class="hv-energy-graph-title"><strong>{{ wg.consumptionGraphTitle }}</strong><small>{{ wg.consumptionGraphUnit }}</small></p><div class="hv-energy-graph-plot"><svg viewBox="0 0 1000 400" preserveAspectRatio="none" role="img" aria-label="Gráfico da viagem"><sc-for list="{{ wg.consumptionGraphGrid }}" as="gl" hint-placeholder-count="5"><line class="grid" x1="0" x2="1000" y1="{{ gl.y }}" y2="{{ gl.y }}"></line></sc-for><path class="area" d="{{ wg.consumptionGraphArea }}"></path><path class="line" d="{{ wg.consumptionGraphLine }}"></path></svg><sc-for list="{{ wg.consumptionGraphYTicks }}" as="yt" hint-placeholder-count="5"><small class="yt" style="{{ yt.style }}">{{ yt.label }}</small></sc-for><sc-for list="{{ wg.consumptionGraphXTicks }}" as="xt" hint-placeholder-count="6"><small class="xt" style="{{ xt.style }}">{{ xt.label }}</small></sc-for><sc-if value="{{ wg.consumptionGraphEmpty }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">Sem dados para este gráfico.</p></sc-if></div></div></sc-if><div class="hv-energy-mapbar">
                       <div class="hv-energy-mapctl">
                         <button type="button" class="hv-energy-viewbtn" onClick="{{ wg.consumptionRouteGraphToggle }}">{{ wg.consumptionGraphLabel }}</button><div class="hv-energy-seg" role="group" aria-label="Métrica"><button type="button" class="{{ wg.consumptionRouteSpeedClass }}" onClick="{{ wg.consumptionRouteSpeed }}">VELOCIDADE</button><button type="button" class="{{ wg.consumptionRouteEvClass }}" onClick="{{ wg.consumptionRouteEv }}">ELÉTRICO</button><button type="button" class="{{ wg.consumptionRouteFuelClass }}" onClick="{{ wg.consumptionRouteFuel }}">COMBUSTÍVEL</button><button type="button" class="{{ wg.consumptionRouteAltClass }}" onClick="{{ wg.consumptionRouteAlt }}">ALTITUDE</button><button type="button" class="{{ wg.consumptionRouteRoadClass }}" onClick="{{ wg.consumptionRouteRoad }}">VIA</button></div>
                         <button type="button" class="hv-energy-haltsbtn {{ wg.consumptionHaltsClass }}" onClick="{{ wg.consumptionHaltsToggle }}">PARADAS</button>
@@ -1034,7 +1034,7 @@ window.HavalSplash = (function () {
                           <div class="hv-energy-mappane">
                             <sc-if value="{{ wg.consumptionDetailHasMapView }}" hint-placeholder-val="{{ false }}">
                               <div class="hv-energy-mapwrap">
-                                <sc-if value="{{ wg.consumptionGraphOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-graph {{ wg.consumptionGraphCls }}"><p class="hv-energy-graph-title"><strong>{{ wg.consumptionGraphTitle }}</strong><small>{{ wg.consumptionGraphUnit }}</small></p><div class="hv-energy-graph-plot"><svg viewBox="0 0 1000 400" preserveAspectRatio="none" role="img" aria-label="Gráfico da viagem"><sc-for list="{{ wg.consumptionGraphGrid }}" as="gl" hint-placeholder-count="5"><line class="grid" x1="0" x2="1000" y1="{{ gl.y }}" y2="{{ gl.y }}"></line></sc-for><path class="area" d="{{ wg.consumptionGraphArea }}"></path><path class="line" d="{{ wg.consumptionGraphLine }}"></path></svg><sc-for list="{{ wg.consumptionGraphYTicks }}" as="yt" hint-placeholder-count="5"><small class="yt" style="{{ yt.style }}">{{ yt.label }}</small></sc-for><sc-for list="{{ wg.consumptionGraphXTicks }}" as="xt" hint-placeholder-count="6"><small class="xt" style="{{ xt.style }}">{{ xt.label }}</small></sc-for><sc-if value="{{ wg.consumptionGraphEmpty }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">Sem dados para este gráfico.</p></sc-if></div></div></sc-if><div class="hv-energy-mapbar">
+                                <sc-if value="{{ wg.consumptionTripChartOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tripchart" data-trip="{{ wg.consumptionMapKey }}"></div></sc-if><sc-if value="{{ wg.consumptionGraphOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-graph {{ wg.consumptionGraphCls }}"><p class="hv-energy-graph-title"><strong>{{ wg.consumptionGraphTitle }}</strong><small>{{ wg.consumptionGraphUnit }}</small></p><div class="hv-energy-graph-plot"><svg viewBox="0 0 1000 400" preserveAspectRatio="none" role="img" aria-label="Gráfico da viagem"><sc-for list="{{ wg.consumptionGraphGrid }}" as="gl" hint-placeholder-count="5"><line class="grid" x1="0" x2="1000" y1="{{ gl.y }}" y2="{{ gl.y }}"></line></sc-for><path class="area" d="{{ wg.consumptionGraphArea }}"></path><path class="line" d="{{ wg.consumptionGraphLine }}"></path></svg><sc-for list="{{ wg.consumptionGraphYTicks }}" as="yt" hint-placeholder-count="5"><small class="yt" style="{{ yt.style }}">{{ yt.label }}</small></sc-for><sc-for list="{{ wg.consumptionGraphXTicks }}" as="xt" hint-placeholder-count="6"><small class="xt" style="{{ xt.style }}">{{ xt.label }}</small></sc-for><sc-if value="{{ wg.consumptionGraphEmpty }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">Sem dados para este gráfico.</p></sc-if></div></div></sc-if><div class="hv-energy-mapbar">
                                   <div class="hv-energy-mapctl">
                                     <button type="button" class="hv-energy-viewbtn" onClick="{{ wg.consumptionRouteGraphToggle }}">{{ wg.consumptionGraphLabel }}</button><div class="hv-energy-seg" role="group" aria-label="Métrica"><button type="button" class="{{ wg.consumptionRouteSpeedClass }}" onClick="{{ wg.consumptionRouteSpeed }}">VELOCIDADE</button><button type="button" class="{{ wg.consumptionRouteEvClass }}" onClick="{{ wg.consumptionRouteEv }}">ELÉTRICO</button><button type="button" class="{{ wg.consumptionRouteFuelClass }}" onClick="{{ wg.consumptionRouteFuel }}">COMBUSTÍVEL</button><button type="button" class="{{ wg.consumptionRouteAltClass }}" onClick="{{ wg.consumptionRouteAlt }}">ALTITUDE</button><button type="button" class="{{ wg.consumptionRouteRoadClass }}" onClick="{{ wg.consumptionRouteRoad }}">VIA</button></div>
                                   </div>
@@ -2121,6 +2121,10 @@ window.HavalSplash = (function () {
               <div class="hv-energy-setrow"><small>ENERGIA (R$/kWh)</small><input type="text" inputmode="decimal" class="hv-energy-price" value="{{ focusedConsumptionCfgKwhPrice }}" placeholder="ex. 0,95" onChange="{{ focusedConsumptionCfgKwhPriceChange }}" onBlur="{{ focusedConsumptionCfgKwhPriceBlur }}" /></div>
               <small class="hv-energy-setnote">Usados para calcular o custo estimado de combustível e energia nas viagens e no histórico.</small>
             </section>
+            <section>
+              <p class="hv-energy-zlabel">MAPA E GRÁFICO</p>
+              <div class="hv-energy-seg hv-energy-setfull"><button type="button" class="{{ focusedConsumptionCfgMapOldClass }}" onClick="{{ focusedConsumptionCfgMapOld }}">CLÁSSICO</button><button type="button" class="{{ focusedConsumptionCfgMapNewClass }}" onClick="{{ focusedConsumptionCfgMapNew }}">NOVO</button></div>
+            </section>
             <sc-if value="{{ focusedConsumptionExportAvailable }}" hint-placeholder-val="{{ false }}">
             <section class="hv-energy-set-export">
               <p class="hv-energy-zlabel">EXPORTAR VIAGENS</p>
@@ -2136,7 +2140,7 @@ window.HavalSplash = (function () {
         <sc-if value="{{ focusedConsumptionMapMaxOpen }}" hint-placeholder-val="{{ false }}">
           <div class="hv-energy-mapmax hv-energy-mapmax-pop">
             <div class="hv-energy-livemap" data-trip="{{ focusedConsumptionMapKey }}" data-mode="max"></div><button type="button" class="hv-energy-mapmax-close" onClick="{{ focusedConsumptionMapMaxClose }}" aria-label="Compactar o mapa">×</button>
-            <sc-if value="{{ focusedConsumptionGraphOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-graph {{ focusedConsumptionGraphCls }}"><p class="hv-energy-graph-title"><strong>{{ focusedConsumptionGraphTitle }}</strong><small>{{ focusedConsumptionGraphUnit }}</small></p><div class="hv-energy-graph-plot"><svg viewBox="0 0 1000 400" preserveAspectRatio="none" role="img" aria-label="Gráfico da viagem"><sc-for list="{{ focusedConsumptionGraphGrid }}" as="gl" hint-placeholder-count="5"><line class="grid" x1="0" x2="1000" y1="{{ gl.y }}" y2="{{ gl.y }}"></line></sc-for><path class="area" d="{{ focusedConsumptionGraphArea }}"></path><path class="line" d="{{ focusedConsumptionGraphLine }}"></path></svg><sc-for list="{{ focusedConsumptionGraphYTicks }}" as="yt" hint-placeholder-count="5"><small class="yt" style="{{ yt.style }}">{{ yt.label }}</small></sc-for><sc-for list="{{ focusedConsumptionGraphXTicks }}" as="xt" hint-placeholder-count="6"><small class="xt" style="{{ xt.style }}">{{ xt.label }}</small></sc-for><sc-if value="{{ focusedConsumptionGraphEmpty }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">Sem dados para este gráfico.</p></sc-if></div></div></sc-if><div class="hv-energy-mapbar">
+            <sc-if value="{{ focusedConsumptionTripChartOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tripchart" data-trip="{{ focusedConsumptionMapKey }}"></div></sc-if><sc-if value="{{ focusedConsumptionGraphOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-graph {{ focusedConsumptionGraphCls }}"><p class="hv-energy-graph-title"><strong>{{ focusedConsumptionGraphTitle }}</strong><small>{{ focusedConsumptionGraphUnit }}</small></p><div class="hv-energy-graph-plot"><svg viewBox="0 0 1000 400" preserveAspectRatio="none" role="img" aria-label="Gráfico da viagem"><sc-for list="{{ focusedConsumptionGraphGrid }}" as="gl" hint-placeholder-count="5"><line class="grid" x1="0" x2="1000" y1="{{ gl.y }}" y2="{{ gl.y }}"></line></sc-for><path class="area" d="{{ focusedConsumptionGraphArea }}"></path><path class="line" d="{{ focusedConsumptionGraphLine }}"></path></svg><sc-for list="{{ focusedConsumptionGraphYTicks }}" as="yt" hint-placeholder-count="5"><small class="yt" style="{{ yt.style }}">{{ yt.label }}</small></sc-for><sc-for list="{{ focusedConsumptionGraphXTicks }}" as="xt" hint-placeholder-count="6"><small class="xt" style="{{ xt.style }}">{{ xt.label }}</small></sc-for><sc-if value="{{ focusedConsumptionGraphEmpty }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">Sem dados para este gráfico.</p></sc-if></div></div></sc-if><div class="hv-energy-mapbar">
               <div class="hv-energy-mapctl">
                 <button type="button" class="hv-energy-viewbtn" onClick="{{ focusedConsumptionRouteGraphToggle }}">{{ focusedConsumptionGraphLabel }}</button><div class="hv-energy-seg" role="group" aria-label="Métrica"><button type="button" class="{{ focusedConsumptionRouteSpeedClass }}" onClick="{{ focusedConsumptionRouteSpeed }}" aria-label="Velocidade"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a10 10 0 0 0-8.7 15h17.4A10 10 0 0 0 12 4zm0 2.2a7.8 7.8 0 0 1 7.5 10.3h-15A7.8 7.8 0 0 1 12 6.2zm4.5 2.5-5.4 3.9a1.8 1.8 0 1 0 2.3 2.3z"></path></svg></button><button type="button" class="{{ focusedConsumptionRouteEvClass }}" onClick="{{ focusedConsumptionRouteEv }}" aria-label="Elétrico"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v11h3v9l7-12h-4l4-8z"></path></svg></button><button type="button" class="{{ focusedConsumptionRouteFuelClass }}" onClick="{{ focusedConsumptionRouteFuel }}" aria-label="Combustível"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.77 7.23l.01-.01-3.72-3.72L15 4.56l2.11 2.11c-.94.36-1.61 1.26-1.61 2.33 0 1.38 1.12 2.5 2.5 2.5.36 0 .69-.08 1-.21v7.21c0 .55-.45 1-1 1s-1-.45-1-1V14c0-1.1-.9-2-2-2h-1V5c0-1.1-.9-2-2-2H6c-1.1 0-2 .9-2 2v16h10v-7.5h1.5v5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V9c0-.69-.28-1.32-.73-1.77zM12 10H6V5h6v5z"></path></svg></button><button type="button" class="{{ focusedConsumptionRouteAltClass }}" onClick="{{ focusedConsumptionRouteAlt }}" aria-label="Altitude"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z"></path></svg></button><button type="button" class="{{ focusedConsumptionRouteRoadClass }}" onClick="{{ focusedConsumptionRouteRoad }}" aria-label="Via"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v4h-2zm0 7h2v4h-2zm0 7h2v4h-2zM6 3h2L5 21H3zm10 0h2l3 18h-2z"></path></svg></button></div>
                 <button type="button" class="hv-energy-haltsbtn {{ focusedConsumptionHaltsClass }}" onClick="{{ focusedConsumptionHaltsToggle }}">PARADAS</button>
@@ -2280,7 +2284,7 @@ window.HavalSplash = (function () {
                   <div class="hv-energy-mappane">
                     <sc-if value="{{ focusedConsumptionDetailHasMapView }}" hint-placeholder-val="{{ false }}">
                       <div class="hv-energy-mapwrap">
-                        <sc-if value="{{ focusedConsumptionGraphOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-graph {{ focusedConsumptionGraphCls }}"><p class="hv-energy-graph-title"><strong>{{ focusedConsumptionGraphTitle }}</strong><small>{{ focusedConsumptionGraphUnit }}</small></p><div class="hv-energy-graph-plot"><svg viewBox="0 0 1000 400" preserveAspectRatio="none" role="img" aria-label="Gráfico da viagem"><sc-for list="{{ focusedConsumptionGraphGrid }}" as="gl" hint-placeholder-count="5"><line class="grid" x1="0" x2="1000" y1="{{ gl.y }}" y2="{{ gl.y }}"></line></sc-for><path class="area" d="{{ focusedConsumptionGraphArea }}"></path><path class="line" d="{{ focusedConsumptionGraphLine }}"></path></svg><sc-for list="{{ focusedConsumptionGraphYTicks }}" as="yt" hint-placeholder-count="5"><small class="yt" style="{{ yt.style }}">{{ yt.label }}</small></sc-for><sc-for list="{{ focusedConsumptionGraphXTicks }}" as="xt" hint-placeholder-count="6"><small class="xt" style="{{ xt.style }}">{{ xt.label }}</small></sc-for><sc-if value="{{ focusedConsumptionGraphEmpty }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">Sem dados para este gráfico.</p></sc-if></div></div></sc-if><div class="hv-energy-mapbar">
+                        <sc-if value="{{ focusedConsumptionTripChartOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tripchart" data-trip="{{ focusedConsumptionMapKey }}"></div></sc-if><sc-if value="{{ focusedConsumptionGraphOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-graph {{ focusedConsumptionGraphCls }}"><p class="hv-energy-graph-title"><strong>{{ focusedConsumptionGraphTitle }}</strong><small>{{ focusedConsumptionGraphUnit }}</small></p><div class="hv-energy-graph-plot"><svg viewBox="0 0 1000 400" preserveAspectRatio="none" role="img" aria-label="Gráfico da viagem"><sc-for list="{{ focusedConsumptionGraphGrid }}" as="gl" hint-placeholder-count="5"><line class="grid" x1="0" x2="1000" y1="{{ gl.y }}" y2="{{ gl.y }}"></line></sc-for><path class="area" d="{{ focusedConsumptionGraphArea }}"></path><path class="line" d="{{ focusedConsumptionGraphLine }}"></path></svg><sc-for list="{{ focusedConsumptionGraphYTicks }}" as="yt" hint-placeholder-count="5"><small class="yt" style="{{ yt.style }}">{{ yt.label }}</small></sc-for><sc-for list="{{ focusedConsumptionGraphXTicks }}" as="xt" hint-placeholder-count="6"><small class="xt" style="{{ xt.style }}">{{ xt.label }}</small></sc-for><sc-if value="{{ focusedConsumptionGraphEmpty }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">Sem dados para este gráfico.</p></sc-if></div></div></sc-if><div class="hv-energy-mapbar">
                           <div class="hv-energy-mapctl">
                             <button type="button" class="hv-energy-viewbtn" onClick="{{ focusedConsumptionRouteGraphToggle }}">{{ focusedConsumptionGraphLabel }}</button><div class="hv-energy-seg" role="group" aria-label="Métrica"><button type="button" class="{{ focusedConsumptionRouteSpeedClass }}" onClick="{{ focusedConsumptionRouteSpeed }}" aria-label="Velocidade"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a10 10 0 0 0-8.7 15h17.4A10 10 0 0 0 12 4zm0 2.2a7.8 7.8 0 0 1 7.5 10.3h-15A7.8 7.8 0 0 1 12 6.2zm4.5 2.5-5.4 3.9a1.8 1.8 0 1 0 2.3 2.3z"></path></svg></button><button type="button" class="{{ focusedConsumptionRouteEvClass }}" onClick="{{ focusedConsumptionRouteEv }}" aria-label="Elétrico"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v11h3v9l7-12h-4l4-8z"></path></svg></button><button type="button" class="{{ focusedConsumptionRouteFuelClass }}" onClick="{{ focusedConsumptionRouteFuel }}" aria-label="Combustível"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.77 7.23l.01-.01-3.72-3.72L15 4.56l2.11 2.11c-.94.36-1.61 1.26-1.61 2.33 0 1.38 1.12 2.5 2.5 2.5.36 0 .69-.08 1-.21v7.21c0 .55-.45 1-1 1s-1-.45-1-1V14c0-1.1-.9-2-2-2h-1V5c0-1.1-.9-2-2-2H6c-1.1 0-2 .9-2 2v16h10v-7.5h1.5v5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V9c0-.69-.28-1.32-.73-1.77zM12 10H6V5h6v5z"></path></svg></button><button type="button" class="{{ focusedConsumptionRouteAltClass }}" onClick="{{ focusedConsumptionRouteAlt }}" aria-label="Altitude"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z"></path></svg></button><button type="button" class="{{ focusedConsumptionRouteRoadClass }}" onClick="{{ focusedConsumptionRouteRoad }}" aria-label="Via"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v4h-2zm0 7h2v4h-2zm0 7h2v4h-2zM6 3h2L5 21H3zm10 0h2l3 18h-2z"></path></svg></button></div>
                           </div>
@@ -8350,6 +8354,33 @@ window.HavalSplash = (function () {
     /* MAPA | GRÁFICO (owner, 2026-09-27): the graph covers the map; the metric buttons stay on top of it. */
     .hv-energy-viewbtn { min-height:40px; padding:0 14px; border:0; border-radius:11px; background:#1a1f24; color:#fff; font:600 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; white-space:nowrap; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.28); }
     .hv-energy-legend:empty { display:none; }
+    /* The shared map and chart (gear › MAPA E GRÁFICO: NOVO). */
+    .hv-energy-gl, .hv-energy-gl > .gl { position:absolute; inset:0; }
+    .hv-energy-gl { background:#151d26; }
+    /* The metric buttons and the legend have the bottom. */
+    .hv-energy-gl > .hv-energy-livemap-credit { top:0; bottom:auto; border-bottom-left-radius:6px; opacity:.8; }
+    .hv-energy-gl.dark .hv-energy-flag.end > svg { fill:#fff; }
+    .hv-energy-gl-dot { position:absolute; z-index:3; width:20px; height:20px; margin:-10px 0 0 -10px; box-sizing:border-box; border:3px solid #fff; border-radius:50%; background:#1e88e5; box-shadow:0 1px 4px rgba(0,0,0,.5); pointer-events:none; }
+    .hv-energy-gl-dot.cursor { background:#e5484d; }
+    .hv-energy-tripchart { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; gap:8px; padding:12px 16px 60px 12px; box-sizing:border-box; background:#0f141a; color:#e8edf2; user-select:none; }
+    .hv-energy-mapmax > .hv-energy-tripchart { border-radius:inherit; }
+    .hv-energy-tripchart > .chips { display:flex; align-items:center; gap:8px; flex:0 0 44px; min-width:0; }
+    .hv-energy-mapmax > .hv-energy-tripchart > .chips { margin-left:56px; }
+    .hv-energy-tripchart .chip { display:flex; align-items:center; gap:7px; flex:none; height:44px; min-width:44px; padding:0 12px; box-sizing:border-box; border:2px solid #2a333d; border-radius:22px; background:transparent; color:#b8c2cc; font:600 var(--hv-fp-label)/1 var(--hv-font); white-space:nowrap; font-variant-numeric:tabular-nums; cursor:pointer; }
+    .hv-energy-tripchart .chip > svg { width:20px; height:20px; fill:currentColor; }
+    .hv-energy-tripchart .chip.on { border-color:var(--c); background:#1c242d; color:#e8edf2; }
+    .hv-energy-tripchart .chip.on > svg { fill:var(--c); }
+    .hv-energy-tripchart .chip.na { border-style:dashed; opacity:.45; }
+    .hv-energy-tripchart.narrow > .chips { gap:5px; }
+    .hv-energy-tripchart.narrow .chip { justify-content:center; padding:0 9px; }
+    .hv-energy-tripchart.narrow .chip > span { display:none; }
+    .hv-energy-tripchart .at { margin-left:auto; padding-left:8px; font:600 var(--hv-fp-label)/1.2 var(--hv-font); color:#e8edf2; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .hv-energy-tripchart > .plot { position:relative; flex:1; min-height:0; margin:0 0 20px 46px; border-radius:8px; background:#141b23; touch-action:none; }
+    .hv-energy-tripchart > .plot > canvas { position:absolute; inset:0; width:100%; height:100%; }
+    .hv-energy-tripchart .yt { position:absolute; left:-6px; transform:translate(-100%,-50%); font:600 13px/1 var(--hv-font); white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .hv-energy-tripchart .xt { position:absolute; bottom:-18px; font:600 13px/1 var(--hv-font); color:#8b97a3; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    /* Its chips choose the lines: the map's metric buttons step aside. */
+    .hv-energy-tripchart ~ .hv-energy-mapbar .hv-energy-seg, .hv-energy-tripchart ~ .hv-energy-mapbar .hv-energy-haltsbtn { display:none; }
     .hv-energy-graph { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; padding:14px 18px 62px 14px; background:#2f3337; color:#e8eaec; }
     .hv-energy-graph-title { margin:0 0 8px 44px; display:flex; align-items:baseline; gap:8px; }
     .hv-energy-mapmax > .hv-energy-graph > .hv-energy-graph-title { margin-left:62px; min-height:44px; align-items:center; }
@@ -15026,6 +15057,7 @@ class Component extends DCLogic {
       || t.closest('.hv-energy button')
       // Dragging the map or scrolling a list must not open the widget menu.
       || t.closest('.hv-energy-livemap')
+      || t.closest('.hv-energy-tripchart')
       || t.closest('.hv-energy-list')
       || t.closest('.hv-energy-datapane')
       || t.closest('.hv-energy-histdata')
@@ -15049,6 +15081,7 @@ class Component extends DCLogic {
       || t.closest('.hv-widget-slot-banner')
       || t.closest('.hv-graph-editor')
       || t.closest('.hv-energy-livemap')
+      || t.closest('.hv-energy-tripchart')
       || t.closest('.hv-energy-list')
       || t.closest('.hv-energy-datapane')
       || t.closest('.hv-energy-histdata')
@@ -44886,11 +44919,7 @@ class Component extends DCLogic {
     const id = this._recChipsChosen().filter((x) => p.lines[x])[0];
     const L = id ? p.lines[id] : null;
     const pieces = L ? TripKit.routeColors(p.route, L.def, L.s, L.scale) : [];
-    const src = map.getSource('rec-col');
-    if (src) {
-      src.setData({ type: 'FeatureCollection', features: pieces.map((q) => ({ type: 'Feature', properties: { c: q.color },
-        geometry: { type: 'LineString', coordinates: q.coords } })) });
-    }
+    this._tripMapColours(map, pieces);
     const coloured = pieces.length > 0;
     const vis = (layer, on) => { if (map.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', on ? 'visible' : 'none'); };
     vis('rec-col-case', coloured);
@@ -44982,27 +45011,11 @@ class Component extends DCLogic {
   _recMapStart(p) {
     this._ensureMapLibre().then((gl) => {
       if (this._recP !== p) return;
-      const pts = p.route;
-      let w = 180, s = 90, e = -180, n = -90;
-      pts.forEach((q) => { w = Math.min(w, q.lon); e = Math.max(e, q.lon); s = Math.min(s, q.lat); n = Math.max(n, q.lat); });
-      let map;
-      try {
-        map = new gl.Map({
-          container: p.refs.gl,
-          // A plain style first: the route draws at once, offline too. The streets go under it
-          // when (if) they load: _recMapBase.
-          style: { version: 8, sources: {}, layers: [{ id: 'rec-bg', type: 'background', paint: { 'background-color': '#151d26' } }] },
-          bounds: [[w, s], [e, n]],
-          fitBoundsOptions: { padding: 40, maxZoom: 16 },
-          pitch: 0, maxPitch: 0, bearing: 0, dragRotate: false, touchPitch: false,
-          attributionControl: false, fadeDuration: 0, pixelRatio: 1, antialias: false,
-          refreshExpiredTiles: false, maxTileCacheSize: 48,
-        });
-      } catch (err) {
+      const map = this._tripMapNew(gl, p.refs.gl, p.route.map((q) => [q.lon, q.lat]), 40);
+      if (!map) {
         p.refs.mapNote.textContent = 'Mapa indisponível';
         return;
       }
-      map.touchZoomRotate.disableRotation();
       p.map = map;
       const stop = () => {
         if (!p.follow) return;
@@ -45013,58 +45026,106 @@ class Component extends DCLogic {
       map.on('zoomstart', (ev) => { if (ev.originalEvent) stop(); });
       map.on('load', () => {
         this._recMapLayers(p, gl);
-        this._recMapBase(p);
+        this._tripMapStreets(map, () => this._recP === p && p.map === map);
       });
       map.on('click', (ev) => this._recMapClick(p, ev));
       this._recMapScrubBind(p);
     }).catch(() => { if (this._recP === p) p.refs.mapNote.textContent = 'Mapa indisponível'; });
   }
 
+  // ── The trip map: one MapLibre map for the player and ENERGIA ──
+  // (docs/features/trips-and-recordings.md, "Shared pieces")
+
+  /** A flat, north-up map framed on a route of [lon, lat]; null when WebGL is not to be had. */
+  _tripMapNew(gl, box, coords, padding) {
+    let w = 180, s = 90, e = -180, n = -90;
+    coords.forEach((q) => { w = Math.min(w, q[0]); e = Math.max(e, q[0]); s = Math.min(s, q[1]); n = Math.max(n, q[1]); });
+    let map;
+    try {
+      map = new gl.Map({
+        container: box,
+        // A plain style first: the route draws at once, offline too. The streets go under it
+        // when (if) they load: _tripMapStreets.
+        style: { version: 8, sources: {}, layers: [{ id: 'rec-bg', type: 'background', paint: { 'background-color': '#151d26' } }] },
+        bounds: [[w, s], [e, n]],
+        fitBoundsOptions: { padding, maxZoom: 16 },
+        pitch: 0, maxPitch: 0, bearing: 0, dragRotate: false, touchPitch: false,
+        attributionControl: false, fadeDuration: 0, pixelRatio: 1, antialias: false,
+        refreshExpiredTiles: false, maxTileCacheSize: 48,
+      });
+    } catch (err) {
+      return null;
+    }
+    map.touchZoomRotate.disableRotation();
+    return map;
+  }
+
   /** The streets, under the route. Offline it fails quietly and the plain map stays. */
-  _recMapBase(p) {
+  _tripMapStreets(map, alive, done) {
     fetch(this._idleMapStyle()).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((style) => {
-      if (this._recP !== p || !p.map) return;
-      const keep = (l) => /^rec-/.test(l.id) && l.id !== 'rec-bg';
-      p.map.setStyle(style, {
-        transformStyle: (prev, next) => Object.assign({}, next, {
-          sources: Object.assign({}, next.sources, { 'rec-route': prev.sources['rec-route'], 'rec-col': prev.sources['rec-col'] }),
-          layers: next.layers.concat(prev.layers.filter(keep)),
-        }),
+      if (!alive()) return;
+      const ours = (id) => /^rec-/.test(id) && id !== 'rec-bg';
+      map.setStyle(style, {
+        transformStyle: (prev, next) => {
+          const sources = Object.assign({}, next.sources);
+          Object.keys(prev.sources).filter(ours).forEach((id) => { sources[id] = prev.sources[id]; });
+          return Object.assign({}, next, { sources, layers: next.layers.concat(prev.layers.filter((l) => ours(l.id))) });
+        },
       });
       // Our recolour of stock dark (unreadable on the panel otherwise), once the style is in.
       const recolour = (tries) => {
-        if (this._recP !== p || !p.map) return;
-        if (!p.map.isStyleLoaded()) {
+        if (!alive()) return;
+        if (!map.isStyleLoaded()) {
           if (tries > 0) setTimeout(() => recolour(tries - 1), 150);
           return;
         }
         if (typeof this._addIdleMapBuildings === 'function') {
-          try { this._addIdleMapBuildings(p.map); } catch (e) {}
+          try { this._addIdleMapBuildings(map); } catch (e) {}
         }
+        if (done) done();
       };
       recolour(60);
     }).catch(() => {});
   }
 
-  _recMapLayers(p, gl) {
-    const map = p.map;
-    if (!map || this._recP !== p || map.getSource('rec-route')) return;
-    map.addSource('rec-route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addSource('rec-col', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addLayer({ id: 'rec-col-case', type: 'line', source: 'rec-col', layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#0a0d11', 'line-width': 10, 'line-opacity': 0.85 } });
-    map.addLayer({ id: 'rec-col', type: 'line', source: 'rec-col', layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': ['get', 'c'], 'line-width': 6 } });
+  /**
+   * The route's layers, bottom to top: the whole route plain ('base', ENERGIA), the coloured
+   * pieces (rec-col, colour in 'c'), what is ahead and what is driven (the player).
+   */
+  _tripMapLayers(map) {
+    const none = { type: 'FeatureCollection', features: [] };
+    map.addSource('rec-route', { type: 'geojson', data: none });
+    map.addSource('rec-col', { type: 'geojson', data: none });
+    const layout = { 'line-cap': 'round', 'line-join': 'round' };
     const line = (id, part, color, width, opacity) => map.addLayer({
-      id, type: 'line', source: 'rec-route', filter: ['==', ['get', 'part'], part],
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      id, type: 'line', source: 'rec-route', filter: ['==', ['get', 'part'], part], layout,
       paint: { 'line-color': color, 'line-width': width, 'line-opacity': opacity },
     });
     // A dark casing under each line: it reads over the streets in both themes.
+    line('rec-base-case', 'base', '#0a0d11', 10, 0.85);
+    line('rec-base', 'base', '#c8d1da', 4, 1);
+    map.addLayer({ id: 'rec-col-case', type: 'line', source: 'rec-col', layout,
+      paint: { 'line-color': '#0a0d11', 'line-width': 10, 'line-opacity': 0.85 } });
+    map.addLayer({ id: 'rec-col', type: 'line', source: 'rec-col', layout,
+      paint: { 'line-color': ['get', 'c'], 'line-width': 6 } });
     line('rec-ahead-case', 'ahead', '#0a0d11', 8, 0.7);
     line('rec-ahead', 'ahead', '#c8d1da', 4, 0.75);
     line('rec-done-case', 'done', '#0a0d11', 10, 0.85);
     line('rec-done', 'done', '#3fe0a8', 6, 1);
+  }
+
+  /** The coloured pieces: [{color, coords: [[lon, lat], ...]}]. */
+  _tripMapColours(map, pieces) {
+    const src = map.getSource('rec-col');
+    if (!src) return;
+    src.setData({ type: 'FeatureCollection', features: pieces.map((q) => ({ type: 'Feature', properties: { c: q.color },
+      geometry: { type: 'LineString', coordinates: q.coords } })) });
+  }
+
+  _recMapLayers(p, gl) {
+    const map = p.map;
+    if (!map || this._recP !== p || map.getSource('rec-route')) return;
+    this._tripMapLayers(map);
     const el = document.createElement('div');
     el.innerHTML = '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="rgba(63,224,168,.25)"/>'
       + '<path d="M24 6 38 39 24 32 10 39Z" fill="#fff" stroke="#0a0d11" stroke-width="3" stroke-linejoin="round"/></svg>';
@@ -48713,6 +48774,10 @@ class Component extends DCLogic {
       consumptionSettingsClass: on(!!s.energySettingsOpen),
       consumptionSettingsToggle: (ev) => this._setEnergySettingsOpen(!this.state.energySettingsOpen, ev),
       consumptionCfgFuelKmlClass: on(units.fuel === 'kml'),
+      consumptionCfgMapOldClass: on(!this._energySharedOn()),
+      consumptionCfgMapNewClass: on(this._energySharedOn()),
+      consumptionCfgMapOld: (ev) => this._setEnergyShared(false, ev),
+      consumptionCfgMapNew: (ev) => this._setEnergyShared(true, ev),
       consumptionCfgFuelL100Class: on(units.fuel === 'l100'),
       consumptionCfgEvKwhClass: on(units.ev === 'kwh100'),
       consumptionCfgEvKmClass: on(units.ev === 'kmkwh'),
@@ -48967,12 +49032,13 @@ class Component extends DCLogic {
     const metric = ['ev', 'fuel', 'alt', 'road'].indexOf(this.state.energyRouteMetric) >= 0 ? this.state.energyRouteMetric : 'speed';
     const graphOn = !!this.state.energyTripGraph;
     // The class is only on the kept route, so its graph reads that rather than the samples.
-    const graph = graphOn && detail ? this._energyGraph(metric === 'road' ? this._energySeries(null, detail.route) : detail.series, metric, units) : null;
+    const shared = this._energySharedOn();
+    const graph = graphOn && detail && !shared ? this._energyGraph(metric === 'road' ? this._energySeries(null, detail.route) : detail.series, metric, units) : null;
     const frame = detail ? detail.frame : null;
     const hasView = !!(frame && detail.fixes && detail.fixes.length >= 2);
     const online = typeof navigator === 'undefined' || navigator.onLine !== false;
     // The trip being recorded draws live, offline too: a tile that fails hides and the route stays.
-    const liveMap = !!(t && hasView && (online || row.live));
+    const liveMap = !!(t && hasView && (online || row.live || shared));
     const snapshot = hasView && !liveMap;
     const colored = snapshot ? this._energyRouteSegments(detail.route, metric, units) : { segments: [], legend: [] };
     const legend = hasView ? this._energyRouteSegments(metric === 'road' ? detail.route : [], metric, units).legend : [];
@@ -49005,7 +49071,7 @@ class Component extends DCLogic {
     const mapKey = liveMap ? (row.live ? 'live:' : '') + String(t.startMs) + '|' + metric + '|' + (this._energyShowHalts() ? 'h' : '') : '';
     // The map element is created by React; the tiles are mounted into it right
     // after this render (and again by the 1 Hz tick if this one is missed).
-    if (liveMap) setTimeout(() => this._energyMapSync(), 0);
+    if (liveMap) setTimeout(() => { if (!this._unmounted) this._energyMapSync(); }, 0);
     let note = '';
     if (t && row.live && !hasView) note = 'Gravando. A rota aparece assim que houver posições de GPS.';
     else if (t && !hasView) note = 'Nenhuma posição de GPS foi gravada nesta viagem.';
@@ -49059,7 +49125,7 @@ class Component extends DCLogic {
       consumptionDetailEndX: +last[0].toFixed(1),
       consumptionDetailEndY: +last[1].toFixed(1),
       consumptionDetailPins: pins,
-      consumptionDetailLegend: graph ? [] : legend,
+      consumptionDetailLegend: graph || (shared && graphOn) ? [] : legend,
       consumptionDetailHasStopInfo: !!stopText,
       consumptionDetailStopTitle: stopText ? stopText.title : '',
       consumptionDetailStopDetail: stopText ? stopText.detail : '',
@@ -49069,6 +49135,7 @@ class Component extends DCLogic {
       consumptionRouteAltClass: on(metric === 'alt'),
       consumptionRouteRoadClass: on(metric === 'road'),
       consumptionGraphOn: !!graph,
+      consumptionTripChartOn: shared && graphOn && hasView,
       consumptionGraphLabel: graphOn ? 'MAPA' : 'GRÁFICO',
       consumptionGraphCls: 'm-' + metric,
       consumptionGraphTitle: graph ? graph.title : '',
@@ -49348,6 +49415,7 @@ class Component extends DCLogic {
     detail.stops = stops;
     detail.frame = this._energyOverlayFrame(detail.fixes, '');
     detail.live = true;
+    detail.km = Number(live.km) || 0;
     detail.rev = ++tr.rev;
     tr.detail = detail;
     return detail;
@@ -49461,6 +49529,12 @@ class Component extends DCLogic {
   }
 
   _energyMapSync() {
+    if (this._energySharedOn()) {
+      this._energyGlSync();
+      this._energyChartSync();
+      return;
+    }
+    this._energyGlDrop();
     const els = this._widgetNodes('.hv-energy-livemap');
     for (let i = 0; i < els.length; i++) {
       const el = els[i];
@@ -49480,6 +49554,487 @@ class Component extends DCLogic {
       if (el.__energyMap) el.__energyMap.destroy();
       el.__energyMap = this._energyMapCreate(el, key, detail, parts[1] || 'speed');
     }
+  }
+
+  // ── ENERGIA on the shared trip map and chart ──
+  //
+  // Off by default (gear › MAPA E GRÁFICO): the map below stays until this one is measured on the
+  // car. One MapLibre map per place (the popup, a board widget): opening the full map moves it
+  // there, a new metric only recolours it.
+
+  _energySharedOn() {
+    if (this._energyShared == null) {
+      try { this._energyShared = localStorage.getItem('h6_energy_shared') === '1'; } catch (e) { this._energyShared = false; }
+    }
+    return this._energyShared;
+  }
+
+  _setEnergyShared(on, ev) {
+    this._cardControlEvent(ev);
+    this._energyShared = !!on;
+    try { localStorage.setItem('h6_energy_shared', on ? '1' : '0'); } catch (e) {}
+    this._uiOnlySetState((s) => ({ energyRev: (s.energyRev || 0) + 1 }));
+  }
+
+  /** The detail a map or a chart element shows, from its data-trip ("live:<start>|metric|h"). */
+  _energyDetailOf(key) {
+    const id = String(key || '').split('|')[0];
+    if (id.indexOf('live:') === 0) {
+      const track = this._energyLiveTrack;
+      return track && String(track.startMs) === id.slice(5) ? track.detail : null;
+    }
+    return (this._energyDetailCache && this._energyDetailCache[id]) || null;
+  }
+
+  _energyGlDrop() {
+    const maps = this._energyGlMaps;
+    if (!maps) return;
+    this._energyGlMaps = null;
+    Object.keys(maps).forEach((id) => maps[id].destroy());
+  }
+
+  _energyGlSync() {
+    const maps = this._energyGlMaps || (this._energyGlMaps = {});
+    const want = {};
+    this._widgetNodes('.hv-energy-livemap').forEach((el) => {
+      const card = el.closest('[data-wid]');
+      const id = el.closest('.hv-card-focus') ? 'popup' : 'board:' + (card ? card.getAttribute('data-wid') : '');
+      // The full map lies over the pane's: it takes the map while it is open.
+      if (!want[id] || el.getAttribute('data-mode') === 'max') want[id] = el;
+    });
+    const style = this._idleMapStyle();
+    Object.keys(maps).forEach((id) => {
+      if (want[id] && maps[id].style === style) return;
+      maps[id].destroy();
+      delete maps[id];
+    });
+    Object.keys(want).forEach((id) => {
+      const key = want[id].getAttribute('data-trip') || '';
+      const detail = this._energyDetailOf(key);
+      if (!detail || !detail.fixes || detail.fixes.length < 2) return;
+      (maps[id] || (maps[id] = this._energyGlCreate(style))).show(want[id], key, detail);
+    });
+  }
+
+  _energyGlCreate(style) {
+    const make = (tag, cls) => {
+      const n = document.createElement(tag);
+      n.className = cls;
+      return n;
+    };
+    const icon = (d) => '<svg class="hv-energy-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"></path></svg>';
+    const box = make('div', 'hv-energy-gl' + (/\/dark$/.test(style) ? ' dark' : ''));
+    const gl = make('div', 'gl');
+    const layer = make('div', 'hv-energy-livemap-stops');
+    const bubble = make('div', 'hv-energy-livemap-bubble');
+    const controls = make('div', 'hv-energy-livemap-controls');
+    const credit = make('div', 'hv-energy-livemap-credit');
+    bubble.hidden = true;
+    credit.textContent = 'OpenFreeMap © OpenMapTiles · © OpenStreetMap contributors';
+    [gl, layer, bubble, controls, credit].forEach((n) => box.appendChild(n));
+
+    const m = { style, box, map: null, ready: false, dead: false, started: false, key: '', trip: '', rev: undefined, detail: null, cursor: '', moved: false, max: false, pins: [] };
+    const button = (d, aria, press) => {
+      const b = make('button', '');
+      b.type = 'button';
+      b.innerHTML = icon(d);
+      b.setAttribute('aria-label', aria);
+      b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); press(); });
+      controls.appendChild(b);
+      return b;
+    };
+    const expandBtn = button(H6_ENERGY_ICONS.fullscreen, 'Expandir o mapa', () => this._setEnergyMapMax(true));
+    const fitBtn = button(H6_ENERGY_ICONS.fitScreen, 'Enquadrar a rota', () => fit());
+    const buttons = () => {
+      expandBtn.style.display = m.max ? 'none' : '';
+      fitBtn.style.display = m.moved ? '' : 'none';
+    };
+
+    // Stops, halts, flags and the car stand on the map as page elements, moved with it.
+    const place = () => {
+      if (!m.map) return;
+      m.pins.forEach((p) => {
+        const q = m.map.project([p.lon, p.lat]);
+        p.node.style.left = Math.round(q.x) + 'px';
+        p.node.style.top = Math.round(q.y) + 'px';
+      });
+    };
+    const pins = () => {
+      const d = m.detail;
+      layer.innerHTML = '';
+      bubble.hidden = true;
+      m.pins = [];
+      const add = (node, at) => {
+        layer.appendChild(node);
+        m.pins.push({ node, lat: at.lat, lon: at.lon });
+      };
+      const tells = (node, at, label, text) => {
+        node.type = 'button';
+        node.setAttribute('aria-label', label);
+        node.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const showing = !bubble.hidden && bubble.__at === node;
+          bubble.hidden = showing;
+          bubble.__at = node;
+          bubble.textContent = text;
+        });
+        add(node, at);
+      };
+      if (m.max && m.key.split('|')[2] === 'h') {
+        (d.halts || []).forEach((h) => {
+          const label = h.durS > 0 ? 'Parada · ' + this._energyDuration(h.durS * 1000) : 'Parada';
+          tells(make('button', 'hv-energy-halt'), h, label, label);
+        });
+      }
+      (d.stops || []).filter((sp) => sp.lat != null && sp.lon != null && isFinite(sp.lat) && isFinite(sp.lon)).forEach((sp) => {
+        const charge = sp.kind === 'charge';
+        const b = make('button', 'hv-energy-stop ' + (charge ? 'charge' : 'refuel'));
+        b.innerHTML = icon(charge ? H6_ENERGY_ICONS.evStation : H6_ENERGY_ICONS.gasStation);
+        const text = this._energyStopText(sp);
+        tells(b, sp, text.title, text.title + ' · ' + text.detail);
+      });
+      const first = d.fixes[0];
+      const last = d.fixes[d.fixes.length - 1];
+      const flag = (cls, path, at) => {
+        const f = make('div', 'hv-energy-flag ' + cls);
+        f.innerHTML = icon(path);
+        add(f, { lat: at[0], lon: at[1] });
+      };
+      flag('start', H6_ENERGY_ICONS.flag, first);
+      // The trip being recorded ends at the car.
+      if (d.live) add(make('div', 'hv-energy-gl-dot'), { lat: last[0], lon: last[1] });
+      else flag('end', H6_ENERGY_ICONS.flagEnd, last);
+      // The moment touched on the graph.
+      const cur = this._energyCursor;
+      if (cur && cur.trip === m.trip) {
+        const at = TripKit.routePlace(d.route, cur.ms);
+        if (at) add(make('div', 'hv-energy-gl-dot cursor'), { lat: at[0], lon: at[1] });
+      }
+      m.cursor = cur ? cur.trip + cur.ms : '';
+      place();
+    };
+
+    /** The whole route; live, the car once the route no longer fits a useful zoom. */
+    const fit = () => {
+      if (!m.map) return;
+      const FOLLOW_Z = 12;
+      const fixes = m.detail.fixes;
+      let w = 180, s = 90, e = -180, n = -90;
+      fixes.forEach((q) => { w = Math.min(w, q[1]); e = Math.max(e, q[1]); s = Math.min(s, q[0]); n = Math.max(n, q[0]); });
+      const padding = box.clientHeight > 260 ? { top: 44, left: 64, right: box.clientWidth > 520 ? 150 : 44, bottom: 72 } : 24;
+      let cam = null;
+      try { cam = m.map.cameraForBounds([[w, s], [e, n]], { padding, maxZoom: 15 }); } catch (err) {}
+      if (m.detail.live && (!cam || cam.zoom < FOLLOW_Z)) {
+        const last = fixes[fixes.length - 1];
+        cam = { center: [last[1], last[0]], zoom: FOLLOW_Z };
+      }
+      if (cam) m.map.jumpTo({ center: cam.center, zoom: cam.zoom });
+      m.moved = false;
+      buttons();
+      place();
+    };
+
+    const route = () => {
+      if (!m.ready || m.dead) return;
+      const d = m.detail;
+      const src = m.map.getSource('rec-route');
+      if (src) {
+        src.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { part: 'base' },
+          geometry: { type: 'LineString', coordinates: d.fixes.map((q) => [q[1], q[0]]) } }] });
+      }
+      const cut = TripKit.routeSegments(d.route, m.key.split('|')[1] || 'speed', this._energyUnits());
+      this._tripMapColours(m.map, cut.segments.map((sg) => ({ color: TripKit.BAND_COLORS[sg.cls], coords: sg.pts.map((q) => [q[1], q[0]]) })));
+    };
+
+    const start = () => {
+      this._ensureMapLibre().then((lib) => {
+        if (m.dead) return;
+        const map = this._tripMapNew(lib, gl, m.detail.fixes.map((q) => [q[1], q[0]]), 24);
+        if (!map) return;
+        m.map = map;
+        fit();
+        const user = () => { if (!m.moved) { m.moved = true; buttons(); } };
+        map.on('dragstart', user);
+        map.on('zoomstart', (ev) => { if (ev.originalEvent) user(); });
+        map.on('move', place);
+        // A tap opens the full map.
+        map.on('click', () => { if (!m.max) this._setEnergyMapMax(true); });
+        map.on('load', () => {
+          if (m.dead) return;
+          this._tripMapLayers(map);
+          m.ready = true;
+          route();
+          this._tripMapStreets(map, () => !m.dead, route);
+          // A route set while the map starts up can be dropped (see _recMapLayers).
+          [500, 1500, 4000].forEach((ms) => setTimeout(route, ms));
+        });
+      }).catch(() => {});
+    };
+
+    let lastW = 0;
+    let lastH = 0;
+    const resized = () => {
+      const w = box.clientWidth;
+      const h = box.clientHeight;
+      if (!m.map || !w || !h || (Math.abs(w - lastW) < 2 && Math.abs(h - lastH) < 2)) return;
+      lastW = w;
+      lastH = h;
+      m.map.resize();
+      // An untouched view refits, a moved one keeps its place.
+      if (m.moved) place();
+      else fit();
+    };
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(resized) : null;
+    if (watch) watch.observe(box);
+
+    m.show = (el, key, detail) => {
+      const moving = box.parentNode !== el;
+      if (moving) {
+        // The classic map, when the setting has just changed.
+        if (el.__energyMap) {
+          el.__energyMap.destroy();
+          el.__energyMap = null;
+        }
+        while (el.firstChild) el.removeChild(el.firstChild);
+        el.appendChild(box);
+      }
+      const max = el.getAttribute('data-mode') === 'max';
+      el.classList.toggle('max', max);
+      const cur = this._energyCursor;
+      const cursor = cur ? cur.trip + cur.ms : '';
+      if (!moving && key === m.key && m.rev === detail.rev && m.cursor === cursor) return;
+      const trip = key.split('|')[0];
+      const same = trip === m.trip;
+      const recolour = key !== m.key || m.rev !== detail.rev;
+      m.max = max;
+      m.trip = trip;
+      m.key = key;
+      m.rev = detail.rev;
+      m.detail = detail;
+      fitBtn.setAttribute('aria-label', detail.live ? 'Seguir o carro' : 'Enquadrar a rota');
+      pins();
+      buttons();
+      if (!m.map) {
+        if (!m.started) {
+          m.started = true;
+          start();
+        }
+        return;
+      }
+      if (recolour) route();
+      if (moving) resized();
+      if (!same || (detail.live && !m.moved)) fit();
+    };
+    m.destroy = () => {
+      m.dead = true;
+      if (watch) watch.disconnect();
+      if (m.map) { try { m.map.remove(); } catch (e) {} }
+      m.map = null;
+      box.remove();
+    };
+    return m;
+  }
+
+  /** ENERGIA's lines on the graph, the first one the map's metric; three at most. */
+  _energyChipIds() {
+    let ids = null;
+    try { ids = JSON.parse(localStorage.getItem('h6_energy_chips') || 'null'); } catch (e) {}
+    if (!Array.isArray(ids)) ids = [];
+    const known = ['speed', 'ev', 'fuel', 'alt', 'road'];
+    const metric = known.indexOf(this.state.energyRouteMetric) >= 0 ? this.state.energyRouteMetric : 'speed';
+    return [metric].concat(ids.filter((id) => known.indexOf(id) >= 0 && id !== metric)).slice(0, 3);
+  }
+
+  _energyChipToggle(id) {
+    let ids = this._energyChipIds();
+    if (ids.indexOf(id) >= 0) {
+      if (ids.length === 1) return;
+      ids = ids.filter((x) => x !== id);
+    } else {
+      ids.push(id);
+      while (ids.length > 3) ids.shift();
+    }
+    try { localStorage.setItem('h6_energy_chips', JSON.stringify(ids)); } catch (e) {}
+    if (ids[0] !== this._energyChipIds()[0]) this._uiOnlySetState({ energyRouteMetric: ids[0] });
+    else this._energyChartSync();
+  }
+
+  _energyChartSync() {
+    this._widgetNodes('.hv-energy-tripchart').forEach((el) => {
+      const key = el.getAttribute('data-trip') || '';
+      const detail = this._energyDetailOf(key);
+      if (!detail || !window.TripKit) return;
+      const ui = el.__energyChart || (el.__energyChart = this._energyChartCreate(el));
+      ui.show(key.split('|')[0], detail);
+    });
+  }
+
+  /** The player's chart (TripKit.drawChart) over any trip, with ENERGIA's lines and a cursor. */
+  _energyChartCreate(el) {
+    const ICON = {
+      speed: 'M12 4a10 10 0 0 0-8.7 15h17.4A10 10 0 0 0 12 4zm0 2.2a7.8 7.8 0 0 1 7.5 10.3h-15A7.8 7.8 0 0 1 12 6.2zm4.5 2.5-5.4 3.9a1.8 1.8 0 1 0 2.3 2.3z',
+      ev: 'M7 2v11h3v9l7-12h-4l4-8z',
+      fuel: 'M19.77 7.23l.01-.01-3.72-3.72L15 4.56l2.11 2.11c-.94.36-1.61 1.26-1.61 2.33 0 1.38 1.12 2.5 2.5 2.5.36 0 .69-.08 1-.21v7.21c0 .55-.45 1-1 1s-1-.45-1-1V14c0-1.1-.9-2-2-2h-1V5c0-1.1-.9-2-2-2H6c-1.1 0-2 .9-2 2v16h10v-7.5h1.5v5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V9c0-.69-.28-1.32-.73-1.77zM12 10H6V5h6v5z',
+      alt: 'M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z',
+      road: 'M11 3h2v4h-2zm0 7h2v4h-2zm0 7h2v4h-2zM6 3h2L5 21H3zm10 0h2l3 18h-2z',
+    };
+    const WORD = { speed: 'Velocidade', ev: 'Potência', fuel: 'Consumo', alt: 'Altitude', road: 'Estrada' };
+    el.innerHTML = '<div class="chips"></div><div class="plot"><canvas></canvas><div class="ticks"></div></div>';
+    const chipsEl = el.querySelector('.chips');
+    const plot = el.querySelector('.plot');
+    const cv = el.querySelector('canvas');
+    const ticks = el.querySelector('.ticks');
+    const at = document.createElement('span');
+    at.className = 'at';
+    const ui = { trip: '', sig: '', fuel: '', data: null, detail: null, base: null };
+    const num = (v, dec) => (isFinite(v) ? v.toFixed(dec || 0).replace('-', '−').replace('.', ',') : '—');
+    const clock = (ms) => {
+      const d = new Date(ms);
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    };
+    /** The cursor's moment from the trip's start, null: nothing touched yet. */
+    const cursorMs = () => {
+      const cur = this._energyCursor;
+      return cur && cur.trip === ui.trip && ui.data.timed ? cur.ms - ui.data.start : null;
+    };
+
+    // With a cursor each chosen chip says its value there instead of its name.
+    const texts = () => {
+      const ms = cursorMs();
+      Array.from(chipsEl.querySelectorAll('.chip.on')).forEach((b) => {
+        const L = ui.data.lines[b.__id];
+        const value = ms != null && !!L.s;
+        const t = value ? num(Number(TripKit.valueAt(L.s, ms)), b.__id === 'fuel' || b.__id === 'ev' ? 1 : 0) + ' ' + L.def.unit : WORD[b.__id];
+        const span = b.querySelector('span');
+        if (span.textContent !== t) span.textContent = t;
+        span.style.display = value ? 'inline' : '';
+      });
+      if (ms == null) {
+        at.textContent = '';
+        return;
+      }
+      const km = ui.data.km;
+      const all = km && km.length ? km[km.length - 1] : 0;
+      const k = all > 0 ? TripKit.indexAt(ui.data.lines.speed.s.t, ms) : -1;
+      at.textContent = clock(ui.data.start + ms) + (k >= 0 && ui.detail.km > 0 ? ' · ' + num(km[k] / all * ui.detail.km, 1) + ' km' : '');
+    };
+
+    const paint = () => {
+      const W = cv.width;
+      const H = cv.height;
+      const c = cv.getContext('2d');
+      c.clearRect(0, 0, W, H);
+      c.drawImage(ui.base, 0, 0);
+      const ms = cursorMs();
+      if (ms != null) {
+        c.fillStyle = '#e8edf2';
+        c.fillRect(Math.round(ms / Math.max(1, ui.data.total) * W) - 1, 0, 2, H);
+      }
+      texts();
+    };
+
+    const draw = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const W = Math.round(plot.clientWidth * dpr);
+      const H = Math.round(plot.clientHeight * dpr);
+      if (W < 8 || H < 8) return false;
+      const D = ui.data;
+      el.classList.toggle('narrow', el.clientWidth < 760);
+      const ids = this._energyChipIds().filter((id) => D.lines[id]);
+      const lines = ids.filter((id) => D.lines[id].s).map((id) => D.lines[id]);
+      cv.width = W;
+      cv.height = H;
+      ui.base = document.createElement('canvas');
+      ui.base.width = W;
+      ui.base.height = H;
+      const pad = 8 * dpr;
+      TripKit.drawChart(ui.base.getContext('2d'), { W, H, dpr, total: D.total, lines, top: pad, bottom: pad,
+        shade: ids.indexOf('road') >= 0 ? D.lines.road.bands : null });
+      chipsEl.innerHTML = '';
+      Object.keys(WORD).forEach((id) => {
+        const L = D.lines[id];
+        const on = ids.indexOf(id) >= 0;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.__id = id;
+        b.className = 'chip' + (on ? ' on' : '') + (L ? '' : ' na');
+        b.style.setProperty('--c', L ? L.def.color : '#8b97a3');
+        b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON[id] + '"></path></svg><span>' + WORD[id] + '</span>';
+        b.setAttribute('aria-label', WORD[id]);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.disabled = !L;
+        b.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this._energyChipToggle(id);
+        });
+        chipsEl.appendChild(b);
+      });
+      chipsEl.appendChild(at);
+      // The first line's scale on the left, in its colour; the clock underneath.
+      ticks.innerHTML = '';
+      const tick = (cls, css, text) => {
+        const n = document.createElement('small');
+        n.className = cls;
+        n.style.cssText = css;
+        n.textContent = text;
+        ticks.appendChild(n);
+      };
+      const F = lines[0];
+      if (F) {
+        const span = F.scale.hi - F.scale.lo;
+        for (let i = 0; i <= 4; i++) {
+          tick('yt', 'top:' + ((pad + (H - 2 * pad) * i / 4) / H * 100).toFixed(2) + '%;color:' + F.def.color,
+            num(F.scale.hi - span * i / 4, span < 8 ? 1 : 0));
+        }
+      }
+      if (D.timed) {
+        const n = el.clientWidth < 560 ? 3 : 5;
+        for (let i = 0; i <= n; i++) {
+          tick('xt', 'left:' + (i * 100 / n) + '%;transform:' + (i === 0 ? 'none' : (i === n ? 'translateX(-100%)' : 'translateX(-50%)')),
+            clock(D.start + D.total * i / n));
+        }
+      }
+      paint();
+      return true;
+    };
+
+    ui.show = (trip, detail) => {
+      const fuel = this._energyUnits().fuel;
+      const sig = [trip, detail.rev, plot.clientWidth, plot.clientHeight, this._energyChipIds().join(), fuel].join('|');
+      if (sig === ui.sig) return;
+      if (ui.detail !== detail || ui.fuel !== fuel) ui.data = TripKit.energyChart(detail.series, detail.route, { fuel });
+      ui.fuel = fuel;
+      ui.trip = trip;
+      ui.detail = detail;
+      if (draw()) ui.sig = sig;
+    };
+
+    // Tap or drag: the cursor, kept for the map (a red dot where the car was then).
+    let dragging = false;
+    const move = (clientX) => {
+      if (!ui.data || !ui.data.timed || !ui.base) return;
+      const r = plot.getBoundingClientRect();
+      const k = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+      this._energyCursor = { trip: ui.trip, ms: ui.data.start + Math.round(k * ui.data.total) };
+      paint();
+    };
+    plot.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      try { plot.setPointerCapture(e.pointerId); } catch (err) {}
+      e.stopPropagation();
+      move(e.clientX);
+    });
+    plot.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      e.stopPropagation();
+      move(e.clientX);
+    });
+    const end = () => { dragging = false; };
+    plot.addEventListener('pointerup', end);
+    plot.addEventListener('pointercancel', end);
+    return ui;
   }
 
   _energyMapCreate(el, key, detail, metric) {
@@ -49913,6 +50468,7 @@ class Component extends DCLogic {
     detail.series = this._energySeries(points, route);
     detail.stops = stops;
     detail.settingSegments = settingSegments;
+    detail.km = Number(trip.km) || 0;
     if (demo) {
       route.forEach((p) => { p[8] = p[2] >= 50 ? 1 : 0; });
       city = this._energyDemoBucket(trip.km * 0.65, 11);
@@ -56234,6 +56790,7 @@ class Component extends DCLogic {
     clearTimeout(this._widgetSuppressTimer);
     clearTimeout(this._camSlotHoldTimer);
     clearInterval(this._energyTimer);
+    this._energyGlDrop();
     clearInterval(this._rangeReportTimer);
     clearTimeout(this._consumptionRefreshTimer);
     clearTimeout(this._powerRefreshTimer);

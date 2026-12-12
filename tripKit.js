@@ -454,6 +454,8 @@
     lo = Math.floor(lo / step) * step;
     hi = Math.ceil(hi / step) * step;
     if (hi <= lo) hi = lo + step;
+    // Altitude: a flat road would otherwise fill the plot with GPS noise.
+    while (def.minSpan && hi - lo < def.minSpan) { hi += step; if (hi - lo < def.minSpan) lo -= step; }
     return { lo: lo, hi: hi };
   }
 
@@ -523,6 +525,11 @@
     (o.video || []).forEach(function (v) {
       c.fillRect(x(v[0]), H - 4 * d, Math.max(2 * d, x(v[1]) - x(v[0])), 4 * d);
     });
+    // Stretches of road (ENERGIA's "Via"): a shade behind the lines.
+    if (o.shade && o.shade.length) {
+      c.fillStyle = 'rgba(242,153,74,.22)';
+      o.shade.forEach(function (v) { c.fillRect(x(v[0]), top, Math.max(d, x(v[1]) - x(v[0])), bot - top); });
+    }
     // Faint grid: quarters of the height.
     c.fillStyle = 'rgba(255,255,255,.06)';
     for (var g = 0; g <= 4; g++) c.fillRect(0, Math.round(top + (bot - top) * g / 4), W, d);
@@ -565,7 +572,76 @@
     });
   }
 
+  // ── ENERGIA's trip graph: the same chart, from what is kept of any trip ─────────────────────
+
+  /** The colours of routeSegments' bands, as ENERGIA's legend paints them. */
+  var BAND_COLORS = { b0: '#2fbf71', b1: '#9ccc3d', b2: '#e8b93a', b3: '#f2994a', b4: '#e5484d', none: '#8a939c' };
+
+  /**
+   * ENERGIA's lines, by its metric names (speed, ev, fuel, alt, road). rows: _energySeries'
+   * [t, kmh, kw, fuelMode, fuelRate, alt]; route: the compact route, for the road stretches and
+   * places. Times come back from 0. {@code road} is a shade, not a line: {def, bands}. A route
+   * saved before times were kept is drawn by sample ({timed: false}).
+   */
+  function energyChart(rows, route, units) {
+    var list = (rows || []).filter(function (r) { return !!r; });
+    var out = { start: 0, total: 0, timed: false, lines: {}, km: null };
+    if (list.length < 2) return out;
+    var timed = list.every(function (r) { return r[0] != null && isFinite(Number(r[0])); });
+    var t0 = timed ? Number(list[0][0]) : 0;
+    var t = list.map(function (r, i) { return timed ? Number(r[0]) - t0 : i; });
+    out.start = t0;
+    out.timed = timed;
+    out.total = t[t.length - 1];
+    var kml = !units || units.fuel !== 'l100';
+    var cons = chartLine('cons');
+    var defs = {
+      speed: [chartLine('spd'), function (r) { return num(r[1]); }],
+      ev: [chartLine('kw'), function (r) { return num(r[2]); }],
+      // Engine off reads as no consumption, not as a gap.
+      fuel: [{ id: 'cons', label: cons.label, unit: kml ? 'km/L' : 'L/100 km', color: cons.color, floor: 0, step: 5 }, function (r) {
+        var rate = num(r[4]);
+        if (Number(r[3]) !== 1 || !(rate > 0)) return 0;
+        return kml ? Math.min(40, 100 / rate) : Math.min(60, rate);
+      }],
+      alt: [{ id: 'alt', label: 'Altitude', unit: 'm', color: '#c9a36b', step: 10, minSpan: 20 }, function (r) { return num(r[5]); }],
+    };
+    Object.keys(defs).forEach(function (k) {
+      var def = defs[k][0];
+      var s = { t: t, v: list.map(defs[k][1]) };
+      out.lines[k] = s.v.some(isFinite) ? { def: def, s: s, scale: chartScale(def, s) } : null;
+    });
+    var bands = [];
+    var known = false;
+    if (timed) (route || []).forEach(function (r, i) {
+      if (!r || r[7] == null || r[8] == null) return;
+      known = true;
+      var next = route[i + 1];
+      if (!r[8] || !next || next[7] == null) return;
+      var a = Number(r[7]) - t0;
+      var b = Number(next[7]) - t0;
+      var last = bands[bands.length - 1];
+      if (last && last[1] === a) last[1] = b;
+      else if (b > a) bands.push([a, b]);
+    });
+    out.lines.road = known ? { def: { id: 'road', label: 'Estrada', unit: '', color: '#f2994a' }, bands: bands } : null;
+    if (timed && out.lines.speed) out.km = odometer(out.lines.speed.s);
+    return out;
+  }
+
+  /** Where the car was at a moment of the route ([lat, lon]), null when the route has no times. */
+  function routePlace(route, ms) {
+    var best = null;
+    (route || []).forEach(function (r) {
+      if (r && r[7] != null && r[0] != null && (!best || Number(r[7]) <= ms)) best = r;
+    });
+    return best ? [best[0], best[1]] : null;
+  }
+
   return {
+    BAND_COLORS: BAND_COLORS,
+    energyChart: energyChart,
+    routePlace: routePlace,
     CHART_LINES: CHART_LINES,
     MAX_CHART_LINES: MAX_CHART_LINES,
     chartLine: chartLine,

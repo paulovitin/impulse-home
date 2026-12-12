@@ -210,12 +210,46 @@ check('panel: consumption now and range left', () => {
   for (const bad of [-1, 1023, 2047, 65535, null, '', undefined]) assert.ok(Number.isNaN(K.rangeKm(bad)), String(bad));
 });
 
+check("ENERGIA's graph: its lines from any trip, in the chosen unit, with the road shaded", () => {
+  // [t, kmh, kw, fuelMode, fuelRate, alt]
+  const rows = [[T0, 0, 1, 0, 0, 100], [T0 + 60000, 60, 12, 1, 5, 103], [T0 + 120000, 90, -8, 4, 1.2, null], [T0 + 180000, 30, 3, 1, 1, 104]];
+  // [lat, lon, kmh, kw, fuelMode, fuelRate, alt, t, road]
+  const route = [[-22.9, -43.1, 0, 1, 0, 0, 100, T0, 0], [-22.91, -43.1, 60, 12, 1, 5, 103, T0 + 60000, 1],
+    [-22.92, -43.1, 90, -8, 4, 1, 103, T0 + 120000, 1], [-22.93, -43.1, 30, 3, 1, 1, 104, T0 + 180000, 0]];
+  const c = K.energyChart(rows, route, { fuel: 'kml' });
+  assert.deepEqual([c.start, c.total, c.timed], [T0, 180000, true]);
+  assert.deepEqual(c.lines.speed.s, { t: [0, 60000, 120000, 180000], v: [0, 60, 90, 30] });
+  // Engine off and idling read 0, 5 L/100 is 20 km/L, 1 L/100 stops at 40.
+  assert.deepEqual(c.lines.fuel.s.v, [0, 20, 0, 40]);
+  assert.equal(c.lines.fuel.def.unit, 'km/L');
+  const l100 = K.energyChart(rows, route, { fuel: 'l100' }).lines.fuel;
+  assert.deepEqual([l100.s.v, l100.def.unit], [[0, 5, 0, 1], 'L/100 km']);
+  assert.ok(Number.isNaN(c.lines.alt.s.v[2]), 'no altitude breaks the line, it is not 0 m');
+  assert.ok(c.lines.alt.scale.hi - c.lines.alt.scale.lo >= 20, 'a flat road is not blown up');
+  assert.ok(c.lines.ev.scale.lo < 0, 'regeneration is on the scale');
+  // Two road stretches in a row are one shade.
+  assert.deepEqual(c.lines.road.bands, [[60000, 180000]]);
+  assert.ok(Math.abs(c.km[3] - (0 + 1 + 1.5)) < 1e-9);
+  assert.deepEqual(K.routePlace(route, T0 + 130000), [-22.92, -43.1]);
+  assert.equal(K.routePlace([[-22.9, -43.1, 50]], T0), null);
+  // A route saved before times, classes and altitudes were kept: by sample, no road, no altitude.
+  const old = K.energyChart([[null, 10, 1, 0, 0, null], [null, 20, 1, 0, 0, null]], [[-22.9, -43.1, 10]], null);
+  assert.deepEqual([old.timed, old.total, old.km, old.lines.road, old.lines.alt], [false, 1, null, null, null]);
+  assert.equal(K.energyChart([], [], null).total, 0);
+  // Every band ENERGIA can draw has a colour.
+  for (const metric of ['speed', 'ev', 'fuel', 'alt', 'road']) {
+    for (const sg of K.routeSegments(route, metric, null).segments) assert.match(K.BAND_COLORS[sg.cls], /^#/);
+  }
+});
+
 const MUTANTS = [
   ['fuelL >= 0.05 && Number(t.km) > 0 ? Number(t.km) / fuelL', 'fuelL >= 0.05 && Number(t.km) > 0 ? Number(t.km) / (fuelL + 1)'],
   ["if (s.t[i] > c.end)", "if (s.t[i] >= c.start)"],
   ["if (t >= c.start && t <= c.end && isFinite(v))", "if (isFinite(v))"],
   ['return v < 10 ? \'b1\'', 'return v < 12 ? \'b1\''],
   ['km >= 0.5 ? (fuel + ev) / km : NaN', 'km > 0 ? (fuel + ev) / km : NaN'],
+  ['if (Number(r[3]) !== 1 || !(rate > 0)) return 0;', 'if (!(rate > 0)) return 0;'],
+  ['if (last && last[1] === a) last[1] = b;', 'if (last && last[1] < 0) last[1] = b;'],
 ];
 for (const [from, to] of MUTANTS) {
   assert.ok(KIT_SRC.includes(from), `mutant anchor present: ${from}`);
@@ -233,6 +267,10 @@ for (const [from, to] of MUTANTS) {
     assert.equal(K.valueAt(m.channels.kmh, T0 + 150000), 77);
     const r = [[-22.9, -43.1, 50, 5.5, 1, 5, 0, T0], [-22.91, -43.1, 50, 5.5, 1, 5, 0, T0 + 1]];
     assert.equal(M.routeSegments(r, 'ev', null).segments[0].cls, 'b2');
+    const e = M.energyChart([[T0, 9, 1, 4, 1], [T0 + 9, 9, 1, 1, 5]],
+      [[0, 0, 0, 0, 0, 0, 0, T0, 1], [0, 0, 0, 0, 0, 0, 0, T0 + 4, 1], [0, 0, 0, 0, 0, 0, 0, T0 + 9, 0]], null);
+    assert.equal(e.lines.fuel.s.v[0], 0);
+    assert.equal(e.lines.road.bands.length, 1);
   } catch (e) {
     caught = true;
   }

@@ -99,9 +99,23 @@ const CHECKS = {
     /setRequestProperty\("User-Agent", USER_AGENT\)/.test(renderer),
   // The interactive map is driven imperatively: a drag must never commit.
   'live map does not commit': ({ html }) => ['_energyMapCreate', '_energyMapSync'].every((n) => noCommit(method(html, n))),
+  // The shared map and chart (trips-and-recordings.md, step 10): the classic map stays the
+  // default until the new one is measured on the car, and neither draws through React.
+  'shared map is opt-in and does not commit': ({ html }) =>
+    ['_energyGlSync', '_energyGlCreate', '_energyChartSync', '_energyChartCreate'].every((n) => noCommit(method(html, n)))
+      && /localStorage\.getItem\('h6_energy_shared'\) === '1'/.test(method(html, '_energySharedOn') || ''),
+  // A WebGL map left behind keeps its memory: closed popup, classic setting, page gone.
+  'shared map is freed': ({ html }) => {
+    const sync = method(html, '_energyMapSync') || '';
+    return /m\.map\.remove\(\)/.test(method(html, '_energyGlCreate') || '')
+      && sync.indexOf('this._energyGlDrop();') > sync.indexOf('return;')
+      && /maps\[id\]\.destroy\(\);\n      delete maps\[id\];/.test(method(html, '_energyGlSync') || '')
+      && html.includes('clearInterval(this._energyTimer);\n    this._energyGlDrop();');
+  },
   // OSM licence: attribution on the interactive map too, not only on the snapshot.
   'live map carries OSM attribution': ({ html }) =>
-    /credit\.textContent = '© OpenStreetMap contributors';/.test(method(html, '_energyMapCreate') || ''),
+    /credit\.textContent = '© OpenStreetMap contributors';/.test(method(html, '_energyMapCreate') || '')
+      && /credit\.textContent = 'OpenFreeMap © OpenMapTiles · © OpenStreetMap contributors';/.test(method(html, '_energyGlCreate') || ''),
   // Owner, 2026-09-14: a board widget 4x2 or wider shows map / graph and data
   // side by side with no toggle; the 3x2 popup keeps its toggles.
   'wide widget shows both panes': ({ html }) => {
@@ -305,6 +319,10 @@ const MUTANTS = {
     '.hv-energy-qrdialog { z-index:30; }') }),
   'settings reach the recorder and the export': (s) => ({ ...s, store: s.store.replace(
     '                if (trip == null) continue;\n                putSettings(trip);\n', '                if (trip == null) continue;\n') }),
+  'shared map is opt-in and does not commit': (s) => ({ ...s, html: s.html.replace(
+    "localStorage.getItem('h6_energy_shared') === '1'", "localStorage.getItem('h6_energy_shared') !== '0'") }),
+  'shared map is freed': (s) => ({ ...s, html: s.html.replace(
+    'if (m.map) { try { m.map.remove(); } catch (e) {} }\n', '') }),
   'closing the code stops the link': (s) => ({ ...s, html: s.html.replace(
     "    try { if (b && typeof b.stopExportLink === 'function') b.stopExportLink(); } catch (e) {}\n", '') }),
 };
