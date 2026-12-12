@@ -231,9 +231,10 @@ const CHECKS = {
     return body.includes('setClipData(ClipData.newRawUri(zipName, uri))')
       && body.includes('FLAG_GRANT_READ_URI_PERMISSION');
   },
-  // QR CODE: the server answers only on the unit's Wi-Fi, never the car's internal networks.
-  'export link answers only on Wi-Fi': ({ link }) =>
-    /if \(!onWifi\(conn\.getLocalAddress\(\)\)[^{]*\{\s*quietly\(conn\);\s*continue;/.test(javaMethod(link, 'private void serve(') || '')
+  // QR CODE: the server listens only on the car's own hotspot, never a network it joined or its internal ones.
+  'export link answers only on the car’s hotspot': ({ link }) =>
+    link.includes('s.bind(new InetSocketAddress(hotspot, 0));')
+    && (javaMethod(link, 'private static InetAddress hotspotAddress(') || '').includes('ipv4(a) != joined')
     && (javaMethod(link, 'private static List<InetAddress> wifiAddresses(') || '').includes('TripExport.isWifiInterface(ni.getName())'),
   // QR dialog must beat .hv-energy-confirm's z-index:8 and the settings sheet's 25.
   'QR dialog sits above the settings sheet': ({ html }) => {
@@ -319,8 +320,8 @@ const MUTANTS = {
     'h.shareFile(caller.get(), component, path)', 'h.shareFile(null, component, path)') }),
   'bluetooth send grants the zip through ClipData': (s) => ({ ...s, provider: s.provider.replace(
     'send.setClipData(ClipData.newRawUri(zipName, uri));\n', '') }),
-  'export link answers only on Wi-Fi': (s) => ({ ...s, link: s.link.replace(
-    'if (!onWifi(conn.getLocalAddress()) || !free.tryAcquire()) {', 'if (!free.tryAcquire()) {') }),
+  'export link answers only on the car’s hotspot': (s) => ({ ...s, link: s.link.replace(
+    'new InetSocketAddress(hotspot, 0)', 'new InetSocketAddress(0)') }),
   'QR dialog sits above the settings sheet': (s) => ({ ...s, html: s.html.replace(
     '.hv-energy-confirm.hv-energy-qrdialog { z-index:30; }',
     '.hv-energy-qrdialog { z-index:30; }') }),

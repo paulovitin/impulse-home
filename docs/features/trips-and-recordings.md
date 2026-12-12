@@ -207,7 +207,7 @@ Phone, after the car:
     clips' indexes and writes any byte range of the joined file straight from them: no re-encode,
     no temporary file (a 45-minute trip is about 500 MB, the car has little room). Clips encoded
     differently start a second file (`-2.mp4`). `TripLink` is the HTTP (GET / HEAD, one range,
-    ETag / If-Range), `TripExportLink` the sockets (6 at once, Wi-Fi addresses only, closed 5 idle
+    ETag / If-Range), `TripExportLink` the sockets (6 at once, the car's hotspot only, closed 5 idle
     minutes after the last byte, 2 hours at most), `TripExportSite` what is offered. The trip is in
     a trailing `uuid` box, gzipped JSON: `{format: "impulse-trip-video", version, part, parts,
     clips: [{start, atMs, ms, tlm}], trip}`, `trip` being the same document as the `.json` export.

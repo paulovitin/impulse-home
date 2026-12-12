@@ -26,12 +26,11 @@ import java.util.Set;
 import java.util.concurrent.Semaphore;
 
 /**
- * QR CODE: a phone on the same Wi-Fi as the head unit (its hotspot, or the
- * network it joined) takes an export by scanning a code, iPhone included,
+ * QR CODE: a phone on the car's own Wi-Fi (the head unit's hotspot) takes an export by scanning a code, iPhone included,
  * which Bluetooth file transfer cannot reach.
  *
- * <p>The sockets of it: one {@link TripLink.Site} behind a random token, on the Wi-Fi interfaces
- * only, a few connections at once (a phone's browser opens more than one). Gone {@link #TTL_MS}
+ * <p>The sockets of it: one {@link TripLink.Site} behind a random token, on the hotspot's
+ * address only, never a network the car joined; a few connections at once (a phone's browser opens more than one). Gone {@link #TTL_MS}
  * after the last byte sent or page opened, at {@link #MAX_MS} whatever happens, or when the page
  * closes the code. What it answers is TripLink's.
  */
@@ -60,28 +59,21 @@ final class TripExportLink {
     }
 
     /**
-     * Serves {@code site} and returns one link per Wi-Fi address; empty when the head unit is on no
-     * Wi-Fi. A running server is replaced.
+     * Serves {@code site} on the car's hotspot and returns its link; empty when the hotspot is off.
+     * A running server is replaced.
      */
     static synchronized List<Link> start(Context c, TripLink.Site site) throws IOException {
         stop();
         List<Link> links = new ArrayList<>();
-        List<InetAddress> addrs = wifiAddresses();
-        if (addrs.isEmpty()) return links;
+        InetAddress hotspot = hotspotAddress(c);
+        if (hotspot == null) return links;
         String token = TripExport.newLinkToken(new SecureRandom());
         ServerSocket s = new ServerSocket();
         s.setReuseAddress(true);
-        s.bind(new InetSocketAddress(0));
+        s.bind(new InetSocketAddress(hotspot, 0));
         s.setSoTimeout(1_000);
-        int clientIp = clientIp(c);
-        for (InetAddress a : addrs) {
-            String host = a.getHostAddress();
-            boolean joined = clientIp != 0 && ipv4(a) == clientIp;
-            links.add(new Link(joined ? "Outra rede Wi-Fi" : "Wi-Fi do carro",
-                    "http://" + host + ":" + s.getLocalPort() + "/" + token + "/"));
-        }
-        // The car's own hotspot first: a phone in the car is most likely on it.
-        Collections.sort(links, (x, y) -> Boolean.compare(!x.label.startsWith("Wi-Fi"), !y.label.startsWith("Wi-Fi")));
+        links.add(new Link("Wi-Fi do carro",
+                "http://" + hotspot.getHostAddress() + ":" + s.getLocalPort() + "/" + token + "/"));
         current = new Server(s, token, site);
         Thread t = new Thread(current, "h6-trip-link");
         t.setPriority(Thread.MIN_PRIORITY);
@@ -142,8 +134,7 @@ final class TripExportLink {
                         // stop() closed the socket.
                         break;
                     }
-                    // Only a peer on a Wi-Fi network this unit is on; never the car's internal VLANs.
-                    if (!onWifi(conn.getLocalAddress()) || !free.tryAcquire()) {
+                    if (!free.tryAcquire()) {
                         quietly(conn);
                         continue;
                     }
@@ -229,11 +220,13 @@ final class TripExportLink {
         return out;
     }
 
-    private static boolean onWifi(InetAddress local) {
+    /** The hotspot's own address: the Wi-Fi one that is not the network the unit joined. Null when it is off. */
+    private static InetAddress hotspotAddress(Context c) {
+        int joined = clientIp(c);
         for (InetAddress a : wifiAddresses()) {
-            if (a.equals(local)) return true;
+            if (joined == 0 || ipv4(a) != joined) return a;
         }
-        return false;
+        return null;
     }
 
     /** The address on the network the unit joined as a client (0 when none), to tell it from the hotspot. */

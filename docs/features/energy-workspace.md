@@ -444,15 +444,15 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
   - **iPhones do not receive files over Bluetooth (OPP).** That is what QR
     CODE is for.
 - **QR CODE.** After an export, QR CODE (beside BLUETOOTH, in the result dialog
-  and the settings sheet) serves that export's three files on the unit's Wi-Fi
-  and shows a code per Wi-Fi address. That is two on the MMI: its own hotspot
-  ("Wi-Fi do carro") and the network it joined ("Outra rede Wi-Fi", told apart
-  by `WifiManager`, hence `ACCESS_WIFI_STATE`). The phone, on the same Wi-Fi,
-  scans it and gets a page with the .zip, .csv and .json.
+  and the settings sheet) serves that export's three files on the car's own
+  hotspot and shows its code ("Wi-Fi do carro"). Only there: a network the unit
+  joined gets no code and no link (`WifiManager` tells the two
+  apart, hence `ACCESS_WIFI_STATE`). The phone, on the car's Wi-Fi, scans it and
+  gets a page with the .zip, .csv and .json.
   - **The server (`TripExportLink`):** up to six connections, GET and HEAD only,
     behind a 26-letter random token (`TripLink`; anything else is 404), with
-    byte ranges so a download can resume. It answers only on `wlan*` / `ap*`
-    addresses, never the car's internal VLANs, and stops when the code is
+    byte ranges so a download can resume. It listens only on the hotspot's
+    address, never the car's internal VLANs, and stops when the code is
     closed, 5 minutes after the last byte, or after 2 hours.
   - **Video:** with `h6_trip_group` on, chosen trips also offer their camera
     video as one MP4. See step 11 in `trips-and-recordings.md`.

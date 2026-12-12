@@ -48094,16 +48094,15 @@ class Component extends DCLogic {
     this._uiOnlySetState({ energyExportQr: null });
   }
 
-  /** Pure: the line above the code(s). */
+  /** Pure: the line above the code. */
   _energyExportQrNote(qr) {
     if (!qr) return '';
     if (qr.state === 'error') {
       return qr.reason === 'no-wifi'
-        ? 'A central não está em nenhuma rede Wi-Fi. Ligue o hotspot do carro e tente de novo.'
+        ? 'Ligue o Wi-Fi do carro e tente de novo.'
         : 'Não foi possível abrir o link. Exporte de novo e tente outra vez.';
     }
-    const many = (qr.links || []).length > 1;
-    return 'Celular no Wi-Fi ' + (many ? 'de um dos códigos' : 'do carro') + ', aponte a câmera. Vale por 5 min.';
+    return 'Celular no Wi-Fi do carro, aponte a câmera. Vale por 5 min.';
   }
 
   /** ENVIAR POR BLUETOOTH: the system's device picker takes over; the files stay on the head unit either way. */
