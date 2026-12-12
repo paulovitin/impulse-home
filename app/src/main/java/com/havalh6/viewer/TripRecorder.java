@@ -375,6 +375,9 @@ final class TripRecorder implements TripEngine.Listener {
     /** {state: idle | running | done | error, ...}; read by the page while it waits. */
     private volatile String exportJson = "{\"state\":\"idle\"}";
     private Thread exportThread;
+    /** The newest finished export's zip and the trips chosen for it; null trips: all of them. */
+    private volatile String exportZip;
+    private volatile java.util.Set<Long> exportOnly;
 
     String exportStatusJson() {
         return exportJson;
@@ -442,6 +445,8 @@ final class TripRecorder implements TripEngine.Listener {
             o.put("stops", n.stops);
             o.put("bytes", json.length() + csv.length());
             o.put("ms", now() - t);
+            exportOnly = only;
+            exportZip = zip.getName();
             exportJson = o.toString();
             Log.w(TAG, "trips exported: " + exportJson);
         } catch (Exception e) {
@@ -457,9 +462,11 @@ final class TripRecorder implements TripEngine.Listener {
      * QR CODE: serves the export behind {@code zipName} on the unit's Wi-Fi
      * (TripExportLink) and returns {state: on, ttlMs, links: [{label, url, qr,
      * size}]}, the code as an SVG path in module units; or {state: error,
-     * reason: missing | no-wifi | failed}.
+     * reason: missing | no-wifi | failed}. With {@code video}, an export of
+     * chosen trips also offers each one's camera video as one MP4
+     * (TripExportSite); {@code videoBytes} is about how much that is.
      */
-    String exportLinkJson(String zipName) {
+    String exportLinkJson(String zipName, boolean video) {
         try {
             JSONObject o = new JSONObject();
             java.io.File dir = new java.io.File(PersistBackup.dir(), TripExport.DIR);
@@ -467,7 +474,8 @@ final class TripRecorder implements TripEngine.Listener {
                 return exportError("missing");
             }
             String stem = zipName.substring(0, zipName.length() - 4);
-            List<TripExportLink.Link> links = TripExportLink.start(app, dir, stem);
+            List<TripExportSite.Trip> trips = video ? exportVideos(zipName) : new ArrayList<>();
+            List<TripExportLink.Link> links = TripExportLink.start(app, new TripExportSite(dir, stem, trips));
             if (links.isEmpty()) return exportError("no-wifi");
             org.json.JSONArray arr = new org.json.JSONArray();
             for (TripExportLink.Link l : links) {
@@ -482,10 +490,44 @@ final class TripRecorder implements TripEngine.Listener {
             o.put("state", "on");
             o.put("ttlMs", TripExportLink.TTL_MS);
             o.put("links", arr);
+            long bytes = 0;
+            for (TripExportSite.Trip t : trips) for (TripMp4.Source c : t.clips) bytes += c.file.length();
+            o.put("videoBytes", bytes);
             return o.toString();
         } catch (Exception e) {
             Log.w(TAG, "export link failed", e);
             return exportError("failed");
+        }
+    }
+
+    /** The chosen trips of this export that still have video. */
+    private List<TripExportSite.Trip> exportVideos(String zipName) {
+        List<TripExportSite.Trip> out = new ArrayList<>();
+        java.util.Set<Long> starts = zipName.equals(exportZip) ? exportOnly : null;
+        TripStore s = store;
+        if (starts == null || s == null) return out;
+        for (long start : starts) {
+            List<TripMp4.Source> clips = new ArrayList<>();
+            for (RecordingGroups.Clip c : CameraRecorder.get(app).tripClips(start, new long[2])) {
+                clips.add(new TripMp4.Source(c.file, c.start));
+            }
+            if (clips.isEmpty()) continue;
+            out.add(new TripExportSite.Trip(start, clips, () -> {
+                java.io.StringWriter json = new java.io.StringWriter();
+                s.exportTrips(json, new java.io.StringWriter(), now(), java.util.Collections.singleton(start));
+                return json.toString();
+            }));
+        }
+        return out;
+    }
+
+    /** {on, sending: file name or "", percent, done: files delivered whole}, for the dialog with the code. */
+    String exportLinkStatusJson() {
+        Object[] v = TripExportLink.status();
+        try {
+            return new JSONObject().put("on", v[0]).put("sending", v[1]).put("percent", v[2]).put("done", v[3]).toString();
+        } catch (org.json.JSONException e) {
+            return "{}";
         }
     }
 

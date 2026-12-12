@@ -233,7 +233,7 @@ const CHECKS = {
   },
   // QR CODE: the server answers only on the unit's Wi-Fi, never the car's internal networks.
   'export link answers only on Wi-Fi': ({ link }) =>
-    (javaMethod(link, 'private static void serve(') || '').includes('if (!onWifi(conn.getLocalAddress())) continue;')
+    /if \(!onWifi\(conn\.getLocalAddress\(\)\)[^{]*\{\s*quietly\(conn\);\s*continue;/.test(javaMethod(link, 'private void serve(') || '')
     && (javaMethod(link, 'private static List<InetAddress> wifiAddresses(') || '').includes('TripExport.isWifiInterface(ni.getName())'),
   // QR dialog must beat .hv-energy-confirm's z-index:8 and the settings sheet's 25.
   'QR dialog sits above the settings sheet': ({ html }) => {
@@ -247,7 +247,14 @@ const CHECKS = {
     /TripSetting\.KEY_DRIVE_MODE, TripSetting\.KEY_POWER_MODE, TripSetting\.KEY_RESERVE, TripSetting\.KEY_SOC_TARGET\b/.test((/ KEYS = new HashSet<>\(Arrays\.asList\(([^;]*)\)\);/.exec(recorder) || [])[1] || '')
     && (javaMethod(store, 'ExportCount exportTrips(') || '').includes('putSettings(trip);')
     && (javaMethod(store, 'String tripJson(') || '').includes('putSettings(trip);'),
-  // Closing the code, or the popup, stops the server at once rather than after 5 minutes.
+  // A trip's camera video leaves the car only with the trips-and-video setting on, and only for
+  // trips the driver chose, never with EXPORTAR TUDO.
+  'video goes out only when switched on and chosen': ({ html, recorder }) =>
+    (method(html, '_openEnergyExportQr') || '').includes("const video = this._tripGroupOn() && typeof b.startTripLink === 'function';")
+    && (javaMethod(recorder, 'private List<TripExportSite.Trip> exportVideos(') || '').includes('if (starts == null || s == null) return out;')
+    && (javaMethod(recorder, 'private void runExport(') || '').includes('exportOnly = only;'),
+  // Closing the code stops the server at once. Closing the popup only hides it: a download under
+  // way goes on, and the server closes itself 5 idle minutes later.
   'closing the code stops the link': ({ html }) =>
     (method(html, '_closeEnergyExportQr') || '').includes('b.stopExportLink()')
     && html.includes('energyTripPick: null, energyExportDialog: false, energyExportQr: null'),
@@ -313,7 +320,7 @@ const MUTANTS = {
   'bluetooth send grants the zip through ClipData': (s) => ({ ...s, provider: s.provider.replace(
     'send.setClipData(ClipData.newRawUri(zipName, uri));\n', '') }),
   'export link answers only on Wi-Fi': (s) => ({ ...s, link: s.link.replace(
-    '                    if (!onWifi(conn.getLocalAddress())) continue;\n', '') }),
+    'if (!onWifi(conn.getLocalAddress()) || !free.tryAcquire()) {', 'if (!free.tryAcquire()) {') }),
   'QR dialog sits above the settings sheet': (s) => ({ ...s, html: s.html.replace(
     '.hv-energy-confirm.hv-energy-qrdialog { z-index:30; }',
     '.hv-energy-qrdialog { z-index:30; }') }),
@@ -323,6 +330,8 @@ const MUTANTS = {
     "localStorage.getItem('h6_energy_shared') === '1'", "localStorage.getItem('h6_energy_shared') !== '0'") }),
   'shared map is freed': (s) => ({ ...s, html: s.html.replace(
     'if (m.map) { try { m.map.remove(); } catch (e) {} }\n', '') }),
+  'video goes out only when switched on and chosen': (s) => ({ ...s, html: s.html.replace(
+    'const video = this._tripGroupOn() && ', 'const video = ') }),
   'closing the code stops the link': (s) => ({ ...s, html: s.html.replace(
     "    try { if (b && typeof b.stopExportLink === 'function') b.stopExportLink(); } catch (e) {}\n", '') }),
 };

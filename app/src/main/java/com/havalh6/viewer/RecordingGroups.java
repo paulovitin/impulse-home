@@ -78,6 +78,12 @@ final class RecordingGroups {
         return out;
     }
 
+    /** A clip's telemetry log: {@code cam-X.mp4} -> {@code cam-X.tlm}, same folder. */
+    static java.io.File sidecar(java.io.File clip) {
+        String n = clip.getName();
+        return new java.io.File(clip.getParentFile(), (n.endsWith(".mp4") ? n.substring(0, n.length() - 4) : n) + ".tlm");
+    }
+
     static Group find(List<Group> groups, String id) {
         for (Group g : groups) if (g.id().equals(id)) return g;
         return null;

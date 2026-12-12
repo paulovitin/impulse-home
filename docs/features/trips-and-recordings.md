@@ -201,6 +201,18 @@ Phone, after the car:
 11. **Trip export over Wi-Fi**: extend `TripExportLink` (token, Wi-Fi only, expiry, Range
    requests, concurrent connections); one MP4 per trip, joined while sending, with the telemetry
    in a trailing box. Test in iPhone Photos, an Android gallery and the car's player.
+
+    **As built (car side).** VIAGENS › EXPORTAR VIAGEM › QR CODE. With `h6_trip_group` on, the
+    link also offers each chosen trip's video; EXPORTAR TUDO never does. `TripMp4` reads the
+    clips' indexes and writes any byte range of the joined file straight from them: no re-encode,
+    no temporary file (a 45-minute trip is about 500 MB, the car has little room). Clips encoded
+    differently start a second file (`-2.mp4`). `TripLink` is the HTTP (GET / HEAD, one range,
+    ETag / If-Range), `TripExportLink` the sockets (6 at once, Wi-Fi addresses only, closed 5 idle
+    minutes after the last byte, 2 hours at most), `TripExportSite` what is offered. The trip is in
+    a trailing `uuid` box, gzipped JSON: `{format: "impulse-trip-video", version, part, parts,
+    clips: [{start, atMs, ms, tlm}], trip}`, `trip` being the same document as the `.json` export.
+    The link is plain HTTP: whoever is on that Wi-Fi and has the code can open it while it is up.
+    Still to test: iPhone Photos, an Android gallery, speed over the car's Wi-Fi.
 12. **Web app shell**: installed from a static https page that holds no data; "Baixar do carro"
     opens the car's page, "Importar" brings the file into the app's library.
 13. **Viagens home and trip detail** on the same shared pieces, then **Gravações**, then

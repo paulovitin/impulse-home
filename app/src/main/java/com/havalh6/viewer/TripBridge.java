@@ -150,7 +150,19 @@ final class TripBridge {
      */
     @JavascriptInterface
     public String startExportLink(String zipName) {
-        return recorder.exportLinkJson(zipName);
+        return recorder.exportLinkJson(zipName, false);
+    }
+
+    /** The same, with the chosen trips' camera video too. */
+    @JavascriptInterface
+    public String startTripLink(String zipName) {
+        return recorder.exportLinkJson(zipName, true);
+    }
+
+    /** {on, sending, percent, done}: how the phone's download is going. */
+    @JavascriptInterface
+    public String exportLinkStatus() {
+        return recorder.exportLinkStatusJson();
     }
 
     /** Closing the code stops the server at once. */

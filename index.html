@@ -2219,9 +2219,9 @@ window.HavalSplash = (function () {
           <div class="hv-energy-confirm hv-energy-qrdialog" role="alertdialog" aria-label="Baixar no celular">
             <div class="hv-energy-confirm-box hv-energy-qrbox">
               <strong>Baixar no celular</strong>
-              <p>{{ focusedConsumptionExportQrNote }}</p>
+              <div class="hv-energy-qrtext"><p>{{ focusedConsumptionExportQrNote }}</p><sc-if value="{{ focusedConsumptionExportQrHasState }}" hint-placeholder-val="{{ false }}"><div class="{{ focusedConsumptionExportQrStateClass }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="cam" d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path><path class="ok" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"></path></svg>{{ focusedConsumptionExportQrState }}<i><b style="{{ focusedConsumptionExportQrBar }}"></b></i></div></sc-if></div>
               <div class="hv-energy-qrs"><sc-for list="{{ focusedConsumptionExportQrLinks }}" as="ql" hint-placeholder-count="1"><figure><svg viewBox="0 0 100 100" role="img" aria-label="{{ ql.label }}"><rect width="100" height="100" fill="#fff"></rect><g transform="{{ ql.transform }}"><path d="{{ ql.path }}" fill="#000"></path></g></svg><figcaption>{{ ql.label }}<small>{{ ql.url }}</small></figcaption></figure></sc-for></div>
-              <div class="hv-energy-confirm-actions"><button type="button" onClick="{{ focusedConsumptionExportQrClose }}">FECHAR</button></div>
+              <div class="hv-energy-confirm-actions"><button type="button" onClick="{{ focusedConsumptionExportQrClose }}">{{ focusedConsumptionExportQrCloseLabel }}</button></div>
             </div>
           </div>
         </sc-if>
@@ -8239,10 +8239,22 @@ window.HavalSplash = (function () {
     .hv-energy-seg button.off { opacity:.4; }
     .hv-energy-pickseg button { padding:0 6px; white-space:nowrap; }
     /* Text and FECHAR on the left, the code(s) on the right: one row fits the 3x2 popup's height. */
-    .hv-energy-qrbox { width:auto; max-width:96%; max-height:96%; box-sizing:border-box; padding:16px 20px; display:grid; grid-template-columns:minmax(160px,240px) auto; grid-template-rows:auto 1fr auto; column-gap:20px; }
+    .hv-energy-qrbox { width:auto; max-width:96%; max-height:96%; box-sizing:border-box; padding:16px 20px; display:grid; grid-template-columns:minmax(210px,240px) auto; grid-template-rows:auto 1fr auto; column-gap:20px; }
     .hv-energy-confirm-box.hv-energy-qrbox > strong { grid-column:1; grid-row:1; font-size:18px; }
-    .hv-energy-confirm-box.hv-energy-qrbox > p { grid-column:1; grid-row:2; margin:6px 0 10px; font-size:13px; }
+    .hv-energy-qrtext { grid-column:1; grid-row:2; min-width:0; margin-bottom:10px; }
+    .hv-energy-confirm-box .hv-energy-qrtext > p { margin:6px 0 0; font-size:13px; }
     .hv-energy-qrbox > .hv-energy-confirm-actions { grid-column:1; grid-row:3; justify-content:flex-start; }
+    .hv-energy-qrstate { position:relative; display:inline-flex; align-items:center; gap:10px; margin-top:12px; min-height:40px; padding:0 14px; border-radius:12px; overflow:hidden; background:rgba(127,145,160,.18); font:600 17px/1.2 var(--hv-font); white-space:nowrap; }
+    .hv-energy-qrstate > svg { width:22px; height:22px; color:#c9a6ff; }
+    .hv-energy-qrstate .ok,.hv-energy-qrstate.done .cam { display:none; }
+    .hv-energy-qrstate.done .ok { display:inline; }
+    .hv-energy-qrstate.done > svg { color:#35c98a; }
+    .hv-energy-qrstate > i { display:none; position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(127,145,160,.3); }
+    .hv-energy-qrstate.busy { min-width:190px; }
+    .hv-energy-qrstate.busy > i { display:block; }
+    .hv-energy-qrstate > i > b { display:block; height:100%; background:#c9a6ff; }
+    #hv-root.hv-widgets-light .hv-energy-qrstate > svg { color:#6a3fc0; }
+    #hv-root.hv-widgets-light .hv-energy-qrstate > i > b { background:#6a3fc0; }
     .hv-energy-qrs { grid-column:2; grid-row:1 / span 3; display:flex; gap:16px; }
     .hv-energy-qrs > figure { margin:0; width:160px; display:flex; flex-direction:column; align-items:center; gap:6px; }
     .hv-energy-qrs svg { width:160px; height:160px; border-radius:8px; }
@@ -48027,20 +48039,51 @@ class Component extends DCLogic {
 
   /**
    * The phone scans a link to the unit itself (TripExportLink): it works on
-   * iPhone too, where Bluetooth file transfer does not. The server lives 5
-   * minutes or until this closes.
+   * iPhone too, where Bluetooth file transfer does not. The server closes 5
+   * minutes after the phone last took something, or when this is closed. With the
+   * trips-and-video setting on, chosen trips come with their camera video.
    */
   _openEnergyExportQr(ev) {
     this._cardControlEvent(ev);
     if (!this._energyExportCanQr()) return;
     let qr;
-    try { qr = JSON.parse(this._energyExportBridge().startExportLink(String(this._energyExportState().zip))); } catch (e) { qr = null; }
+    const b = this._energyExportBridge();
+    const zip = String(this._energyExportState().zip);
+    const video = this._tripGroupOn() && typeof b.startTripLink === 'function';
+    try { qr = JSON.parse(video ? b.startTripLink(zip) : b.startExportLink(zip)); } catch (e) { qr = null; }
     if (!qr) qr = { state: 'error', reason: 'failed' };
     clearTimeout(this._energyExportQrTimer);
     if (qr.state === 'on') {
-      this._energyExportQrTimer = setTimeout(() => { if (!this._unmounted) this._uiOnlySetState({ energyExportQr: null }); }, Number(qr.ttlMs) || 300000);
+      if (typeof b.exportLinkStatus === 'function') this._energyExportQrTimer = setTimeout(() => this._pollEnergyExportQr(), 1000);
+      else this._energyExportQrTimer = setTimeout(() => { if (!this._unmounted) this._uiOnlySetState({ energyExportQr: null }); }, Number(qr.ttlMs) || 300000);
     }
     this._uiOnlySetState({ energyExportQr: qr });
+  }
+
+  /** Once a second while the code shows: how the download goes, and away with the code when the server is gone. */
+  _pollEnergyExportQr() {
+    const qr = this.state.energyExportQr;
+    const b = this._energyExportBridge();
+    if (this._unmounted || !qr || qr.state !== 'on' || !b) return;
+    let st = null;
+    try { st = JSON.parse(b.exportLinkStatus()); } catch (e) { st = null; }
+    if (st && st.on === false) { this._uiOnlySetState({ energyExportQr: null }); return; }
+    const busy = !!(st && st.sending);
+    const next = { busy: busy, percent: busy ? Number(st.percent) || 0 : 0, done: st ? Number(st.done) || 0 : 0 };
+    if (next.busy !== !!qr.busy || next.percent !== (qr.percent || 0) || next.done !== (qr.done || 0)) {
+      this._uiOnlySetState({ energyExportQr: Object.assign({}, qr, next) });
+    }
+    this._energyExportQrTimer = setTimeout(() => this._pollEnergyExportQr(), 1000);
+  }
+
+  /** Pure: "Vídeo · 512 MB", "Enviando 43%", "Enviado"; '' when there is nothing to say. */
+  _energyExportQrState(qr) {
+    if (!qr || qr.state !== 'on') return '';
+    if (qr.busy) return 'Enviando ' + (Number(qr.percent) || 0) + '%';
+    if (qr.done) return 'Enviado';
+    const n = Number(qr.videoBytes) || 0;
+    if (!n) return '';
+    return 'Vídeo · ' + (n >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB');
   }
 
   _closeEnergyExportQr(ev) {
@@ -48831,6 +48874,11 @@ class Component extends DCLogic {
       consumptionExportQrOpenNow: !!s.energyExportQr,
       consumptionExportQrClose: (ev) => this._closeEnergyExportQr(ev),
       consumptionExportQrNote: this._energyExportQrNote(s.energyExportQr),
+      consumptionExportQrState: this._energyExportQrState(s.energyExportQr),
+      consumptionExportQrStateClass: 'hv-energy-qrstate' + (s.energyExportQr && s.energyExportQr.busy ? ' busy' : s.energyExportQr && s.energyExportQr.done ? ' done' : ''),
+      consumptionExportQrHasState: !!this._energyExportQrState(s.energyExportQr),
+      consumptionExportQrBar: 'width:' + (s.energyExportQr && s.energyExportQr.busy ? Number(s.energyExportQr.percent) || 0 : 0) + '%',
+      consumptionExportQrCloseLabel: s.energyExportQr && s.energyExportQr.busy ? 'PARAR' : 'FECHAR',
       consumptionExportQrLinks: ((s.energyExportQr && s.energyExportQr.links) || []).map((l) => ({
         label: l.label, url: l.url, path: l.qr, transform: 'scale(' + (100 / (Number(l.size) || 100)).toFixed(4) + ')',
       })),

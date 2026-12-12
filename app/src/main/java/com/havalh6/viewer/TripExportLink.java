@@ -3,15 +3,11 @@ package com.havalh6.viewer;
 import android.content.Context;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
+import android.os.SystemClock;
 import android.util.Log;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileInputStream;
+import java.io.Closeable;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -19,29 +15,36 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Semaphore;
 
 /**
  * QR CODE: a phone on the same Wi-Fi as the head unit (its hotspot, or the
- * network it joined) downloads an export by scanning a code, iPhone included,
+ * network it joined) takes an export by scanning a code, iPhone included,
  * which Bluetooth file transfer cannot reach.
  *
- * <p>A one-export HTTP server, the smallest that does the job: GET only, the
- * three files of one export behind a random token (TripExport.linkRoute), on
- * the Wi-Fi interfaces only, gone after {@link #TTL_MS} or when the page closes
- * the code. One connection at a time on its own thread; nothing else is served.
+ * <p>The sockets of it: one {@link TripLink.Site} behind a random token, on the Wi-Fi interfaces
+ * only, a few connections at once (a phone's browser opens more than one). Gone {@link #TTL_MS}
+ * after the last byte sent or page opened, at {@link #MAX_MS} whatever happens, or when the page
+ * closes the code. What it answers is TripLink's.
  */
 final class TripExportLink {
     private static final String TAG = "H6Trip";
     static final long TTL_MS = 5 * 60_000L;
+    /** A trip of hours over a slow hotspot still fits; a forgotten link does not stay for the day. */
+    private static final long MAX_MS = 2 * 60 * 60_000L;
     private static final int READ_TIMEOUT_MS = 10_000;
+    private static final int MAX_CONNECTIONS = 6;
 
-    private static ServerSocket server;
-    private static Thread thread;
+    /** The link being served; null when none is. */
+    private static Server current;
 
     private TripExportLink() {}
 
@@ -57,11 +60,10 @@ final class TripExportLink {
     }
 
     /**
-     * Serves the export {@code stem} (its .zip, .csv and .json in {@code dir})
-     * and returns one link per Wi-Fi address; empty when the head unit is on no
+     * Serves {@code site} and returns one link per Wi-Fi address; empty when the head unit is on no
      * Wi-Fi. A running server is replaced.
      */
-    static synchronized List<Link> start(Context c, File dir, String stem) throws IOException {
+    static synchronized List<Link> start(Context c, TripLink.Site site) throws IOException {
         stop();
         List<Link> links = new ArrayList<>();
         List<InetAddress> addrs = wifiAddresses();
@@ -80,103 +82,135 @@ final class TripExportLink {
         }
         // The car's own hotspot first: a phone in the car is most likely on it.
         Collections.sort(links, (x, y) -> Boolean.compare(!x.label.startsWith("Wi-Fi"), !y.label.startsWith("Wi-Fi")));
-        long until = System.currentTimeMillis() + TTL_MS;
-        server = s;
-        thread = new Thread(() -> serve(s, dir, stem, token, until), "h6-trip-link");
-        thread.setPriority(Thread.MIN_PRIORITY);
-        thread.start();
-        Log.w(TAG, "export link on port " + s.getLocalPort() + " for " + stem);
+        current = new Server(s, token, site);
+        Thread t = new Thread(current, "h6-trip-link");
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+        Log.w(TAG, "export link on port " + s.getLocalPort());
         return links;
     }
 
     static synchronized void stop() {
-        if (server != null) {
-            try {
-                server.close();
-            } catch (IOException ignored) {
-            }
-        }
-        server = null;
-        thread = null;
+        if (current != null) current.close();
+        current = null;
     }
 
-    private static void serve(ServerSocket s, File dir, String stem, String token, long until) {
-        try {
-            while (!s.isClosed() && System.currentTimeMillis() < until) {
-                Socket client;
-                try {
-                    client = s.accept();
-                } catch (SocketTimeoutException e) {
-                    continue;
-                } catch (IOException e) {
-                    // stop() closed the socket.
-                    break;
-                }
-                try (Socket conn = client) {
+    /** {on, the file going out or "", its percent 0-100, files delivered whole}; the first is 0 when no link is up. */
+    static synchronized Object[] status() {
+        Server v = current;
+        if (v == null || v.socket.isClosed()) return new Object[] {false, "", 0, 0};
+        return v.status();
+    }
+
+    private static final class Server implements Runnable, TripLink.Watch {
+        final ServerSocket socket;
+        private final String token;
+        private final TripLink.Site site;
+        private final long opened = SystemClock.elapsedRealtime();
+        private final Set<Socket> open = new HashSet<>();
+        private final Semaphore free = new Semaphore(MAX_CONNECTIONS);
+        /** Bytes sent per file. A resumed download adds up; a player's extra peeks are capped at whole. */
+        private final Map<String, Long> sent = new HashMap<>();
+        private final Set<String> whole = new HashSet<>();
+        private volatile long active = opened;
+        private String sending = "";
+        private long sendingSize = 1;
+        private long sendingAt;
+
+        Server(ServerSocket socket, String token, TripLink.Site site) {
+            this.socket = socket;
+            this.token = token;
+            this.site = site;
+        }
+
+        @Override
+        public void run() {
+            serve(socket);
+        }
+
+        private void serve(ServerSocket s) {
+            try {
+                while (!s.isClosed()) {
+                    long now = SystemClock.elapsedRealtime();
+                    if (now - active > TTL_MS || now - opened > MAX_MS) break;
+                    Socket conn;
+                    try {
+                        conn = s.accept();
+                    } catch (SocketTimeoutException e) {
+                        continue;
+                    } catch (IOException e) {
+                        // stop() closed the socket.
+                        break;
+                    }
                     // Only a peer on a Wi-Fi network this unit is on; never the car's internal VLANs.
-                    if (!onWifi(conn.getLocalAddress())) continue;
-                    conn.setSoTimeout(READ_TIMEOUT_MS);
-                    answer(conn, dir, stem, token);
-                } catch (IOException e) {
-                    Log.w(TAG, "export link request failed: " + e.getMessage());
+                    if (!onWifi(conn.getLocalAddress()) || !free.tryAcquire()) {
+                        quietly(conn);
+                        continue;
+                    }
+                    synchronized (open) {
+                        open.add(conn);
+                    }
+                    Thread t = new Thread(() -> talk(conn), "h6-trip-link-" + conn.getPort());
+                    t.setPriority(Thread.MIN_PRIORITY);
+                    t.start();
                 }
+            } finally {
+                close();
+                Log.w(TAG, "export link closed");
             }
-        } finally {
+        }
+
+        private void talk(Socket conn) {
             try {
-                s.close();
+                TripLink.talk(conn, READ_TIMEOUT_MS, token, site, this);
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "export link request ended: " + e.getMessage());
+            } finally {
+                synchronized (open) {
+                    open.remove(conn);
+                }
+                quietly(conn);
+                free.release();
+            }
+        }
+
+        /** A phone that stopped reading would hold its thread in a write: closing its socket ends that too. */
+        void close() {
+            quietly(socket);
+            synchronized (open) {
+                for (Socket c : open) quietly(c);
+            }
+        }
+
+        private static void quietly(Closeable c) {
+            try {
+                c.close();
             } catch (IOException ignored) {
             }
-            synchronized (TripExportLink.class) {
-                if (server == s) {
-                    server = null;
-                    thread = null;
-                }
-            }
-            Log.w(TAG, "export link closed");
         }
-    }
 
-    private static void answer(Socket conn, File dir, String stem, String token) throws IOException {
-        BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.US_ASCII));
-        String line = in.readLine();
-        // Drain the headers; nothing in them changes the answer.
-        String h;
-        do {
-            h = in.readLine();
-        } while (h != null && !h.isEmpty());
-        OutputStream out = conn.getOutputStream();
-        String[] parts = line == null ? new String[0] : line.split(" ");
-        String name = parts.length >= 2 && "GET".equals(parts[0]) ? TripExport.linkRoute(parts[1], token, stem) : null;
-        if (name == null) {
-            head(out, "404 Not Found", "text/plain; charset=utf-8", 9, null);
-            out.write("Not found".getBytes(StandardCharsets.US_ASCII));
-        } else if (name.isEmpty()) {
-            byte[] page = TripExport.linkPage(stem).getBytes(StandardCharsets.UTF_8);
-            head(out, "200 OK", "text/html; charset=utf-8", page.length, null);
-            out.write(page);
-        } else {
-            File f = new File(dir, name);
-            if (!f.isFile()) {
-                head(out, "404 Not Found", "text/plain; charset=utf-8", 9, null);
-                out.write("Not found".getBytes(StandardCharsets.US_ASCII));
-            } else {
-                head(out, "200 OK", TripExport.linkType(name), f.length(), name);
-                byte[] buf = new byte[64 * 1024];
-                try (InputStream fin = new FileInputStream(f)) {
-                    for (int n; (n = fin.read(buf)) > 0; ) out.write(buf, 0, n);
-                }
-            }
+        @Override
+        public void seen() {
+            active = SystemClock.elapsedRealtime();
         }
-        out.flush();
-    }
 
-    private static void head(OutputStream out, String status, String type, long length, String attachment) throws IOException {
-        StringBuilder b = new StringBuilder("HTTP/1.1 ").append(status).append("\r\n")
-                .append("Content-Type: ").append(type).append("\r\n")
-                .append("Content-Length: ").append(length).append("\r\n")
-                .append("Cache-Control: no-store\r\nConnection: close\r\n");
-        if (attachment != null) b.append("Content-Disposition: attachment; filename=\"").append(attachment).append("\"\r\n");
-        out.write(b.append("\r\n").toString().getBytes(StandardCharsets.US_ASCII));
+        @Override
+        public synchronized void sent(TripLink.Item item, long n) {
+            active = sendingAt = SystemClock.elapsedRealtime();
+            Long before = sent.get(item.name());
+            long now = Math.min(item.length(), (before == null ? 0 : before) + n);
+            sent.put(item.name(), now);
+            sending = item.name();
+            sendingSize = Math.max(1, item.length());
+            if (now >= item.length()) whole.add(item.name());
+        }
+
+        synchronized Object[] status() {
+            boolean busy = !sending.isEmpty() && !whole.contains(sending)
+                    && SystemClock.elapsedRealtime() - sendingAt < 5_000;
+            Long n = sent.get(sending);
+            return new Object[] {true, busy ? sending : "", busy && n != null ? (int) (n * 100 / sendingSize) : 0, whole.size()};
+        }
     }
 
     /** IPv4 addresses of the Wi-Fi interfaces that are up: the unit's hotspot and the network it joined. */

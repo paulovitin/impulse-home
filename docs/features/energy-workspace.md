@@ -449,10 +449,13 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
   ("Wi-Fi do carro") and the network it joined ("Outra rede Wi-Fi", told apart
   by `WifiManager`, hence `ACCESS_WIFI_STATE`). The phone, on the same Wi-Fi,
   scans it and gets a page with the .zip, .csv and .json.
-  - **The server (`TripExportLink`):** one thread, GET only, behind a 26-letter
-    random token (`TripExport.linkRoute`; anything else is 404). It answers
-    only on `wlan*` / `ap*` addresses, never the car's internal VLANs, and
-    stops after 5 minutes or when the code is closed.
+  - **The server (`TripExportLink`):** up to six connections, GET and HEAD only,
+    behind a 26-letter random token (`TripLink`; anything else is 404), with
+    byte ranges so a download can resume. It answers only on `wlan*` / `ap*`
+    addresses, never the car's internal VLANs, and stops when the code is
+    closed, 5 minutes after the last byte, or after 2 hours.
+  - **Video:** with `h6_trip_group` on, chosen trips also offer their camera
+    video as one MP4. See step 11 in `trips-and-recordings.md`.
   - **The code:** drawn with Project Nayuki's encoder as one SVG path
     (`TripExport.qrSvgPath`).
   - **Checked on the car 2026-10-25:** an iPhone on the car's Wi-Fi scanned it

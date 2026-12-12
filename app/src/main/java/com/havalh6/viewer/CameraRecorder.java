@@ -698,8 +698,7 @@ final class CameraRecorder {
 
     /** A clip's telemetry (ClipTelemetry): {@code cam-X.mp4} -> {@code cam-X.tlm}, same folder. */
     static File sidecar(File clip) {
-        String n = clip.getName();
-        return new File(clip.getParentFile(), (n.endsWith(".mp4") ? n.substring(0, n.length() - 4) : n) + ".tlm");
+        return RecordingGroups.sidecar(clip);
     }
 
     boolean delete(String id) {
