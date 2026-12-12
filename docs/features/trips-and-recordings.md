@@ -114,6 +114,11 @@ gear › MAPA E GRÁFICO: CLÁSSICO | NOVO (`h6_energy_shared`, off by default).
 time; touching it shows each line's value with the time and the km, and leaves a red dot on the
 map at that place. Offline the route draws on a plain map, so the saved snapshot is not used.
 
+Measured on the car (a 146 km trip, parked; classic / shared): panning about 31 / 31 fps, the
+route on screen after 0.2-0.5 s / 0.8-1.6 s, streets after 0.2-0.5 s (tiles already cached) /
+1.6-2.8 s, about 10 MB more page memory, no growth over repeated opens. Not measured: ENERGIA and
+the idle map open together, and the effect on app start-up.
+
 ## Screens: car (1920×720)
 
 ### Gravações

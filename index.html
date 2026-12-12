@@ -45062,7 +45062,14 @@ class Component extends DCLogic {
 
   /** The streets, under the route. Offline it fails quietly and the plain map stays. */
   _tripMapStreets(map, alive, done) {
-    fetch(this._idleMapStyle()).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((style) => {
+    // The style is kept for the next map: it is the same file, and fetching it took a second or two.
+    const url = this._idleMapStyle();
+    const kept = this._tripStyles || (this._tripStyles = {});
+    const get = kept[url] ? Promise.resolve(kept[url])
+      : fetch(url).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))));
+    get.then((text) => {
+      const style = JSON.parse(text);
+      kept[url] = text;
       if (!alive()) return;
       const ours = (id) => /^rec-/.test(id) && id !== 'rec-bg';
       map.setStyle(style, {
@@ -45072,11 +45079,14 @@ class Component extends DCLogic {
           return Object.assign({}, next, { sources, layers: next.layers.concat(prev.layers.filter((l) => ours(l.id))) });
         },
       });
-      // Our recolour of stock dark (unreadable on the panel otherwise), once the style is in.
+      // Our recolour of stock dark (unreadable on the panel otherwise), as soon as its layers are
+      // in. Not isStyleLoaded(): that also waits for the tiles, and on a slow link the streets
+      // stayed black on black for as long.
       const recolour = (tries) => {
         if (!alive()) return;
-        if (!map.isStyleLoaded()) {
-          if (tries > 0) setTimeout(() => recolour(tries - 1), 150);
+        const now = map.getStyle();
+        if (!now || !now.layers.some((l) => !/^rec-/.test(l.id))) {
+          if (tries > 0) setTimeout(() => recolour(tries - 1), 50);
           return;
         }
         if (typeof this._addIdleMapBuildings === 'function') {
@@ -45084,7 +45094,7 @@ class Component extends DCLogic {
         }
         if (done) done();
       };
-      recolour(60);
+      recolour(200);
     }).catch(() => {});
   }
 
