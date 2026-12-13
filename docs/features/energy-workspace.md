@@ -456,13 +456,9 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
     closed, 5 minutes after the last byte, or after 2 hours.
   - **Video:** with `h6_trip_group` on, chosen trips also offer their camera
     video as one MP4. See step 11 in `trips-and-recordings.md`.
-  - **Joining the Wi-Fi:** with `h6_trip_group` on, the dialog has two steps,
-    Wi-Fi then Baixar, one code at a time. Wi-Fi is a `WIFI:` code the phone's
-    camera joins. Android 9 gives no app the hotspot's password, so the driver
-    types name and password once (the pencil changes them). They stay in the
-    app's private `h6_hotspot` preferences, never in the page's settings, which
-    are copied to shared storage. The form is one row at the top: the head
-    unit's keyboard covers everything below ~256 px.
+  - **Connect first:** the dialog tells the driver to join the car's Wi-Fi, then
+    scan. Android 9 gives no app the hotspot's password, so there is no code to
+    join it; a form asking for it was tried and dropped (drivers do not know it).
   - **The code:** drawn with Project Nayuki's encoder as one SVG path
     (`TripExport.qrSvgPath`).
   - **Checked on the car 2026-10-25:** an iPhone on the car's Wi-Fi scanned it
