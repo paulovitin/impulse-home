@@ -258,7 +258,14 @@ const CHECKS = {
   // way goes on, and the server closes itself 5 idle minutes later.
   'closing the code stops the link': ({ html }) =>
     (method(html, '_closeEnergyExportQr') || '').includes('b.stopExportLink()')
-    && html.includes('energyTripPick: null, energyExportDialog: false, energyExportQr: null'),
+    && html.includes('energyTripPick: null, energyExportDialog: false, energyExportQr: null, energyDrive: null'),
+  // Only chosen trips, only where the driver turned trips-and-video on; EXPORTAR TUDO has no DRIVE.
+  'the Drive copy is asked for, trip by trip': ({ html }) =>
+    (method(html, '_energyExportCanDrive') || '').includes('return this._tripGroupOn() && ')
+    && html.split('{{ focusedConsumptionDriveOpen }}').length === 2
+    && html.indexOf('{{ focusedConsumptionDriveOpen }}') > html.indexOf('data-export-dialog="1"'),
+  'a sign-in left unfinished is cancelled': ({ html }) =>
+    (method(html, '_closeEnergyDrive') || '').includes("this._cloudAct('cancel')"),
 };
 
 const MUTANTS = {
@@ -335,6 +342,10 @@ const MUTANTS = {
     'const video = this._tripGroupOn() && ', 'const video = ') }),
   'closing the code stops the link': (s) => ({ ...s, html: s.html.replace(
     "    try { if (b && typeof b.stopExportLink === 'function') b.stopExportLink(); } catch (e) {}\n", '') }),
+  'the Drive copy is asked for, trip by trip': (s) => ({ ...s, html: s.html.replace(
+    'return this._tripGroupOn() && st.state', 'return st.state') }),
+  'a sign-in left unfinished is cancelled': (s) => ({ ...s, html: s.html.replace(
+    "this._cloudAct('cancel');\n    this._uiOnly", 'this._uiOnly') }),
 };
 
 const changed = (a, b) => Object.keys(a).some((k) => a[k] !== b[k]);

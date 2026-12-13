@@ -1834,8 +1834,8 @@ window.HavalSplash = (function () {
               <div class="hv-rec-cloud-banner {{ recCloudWarnClass }}" lang="pt-BR" role="status">
                 <sc-if value="{{ recCloudError }}" hint-placeholder-val="{{ false }}"><div>{{ recCloudError }}</div></sc-if>
                 <sc-if value="{{ recCloudPick }}" hint-placeholder-val="{{ false }}">
-                  <div>A cópia inclui o vídeo e a telemetria. A gravação continua no destino marcado.</div>
-                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudGoogle }}">Google Drive</button><button type="button" onClick="{{ recCloudDropbox }}">Dropbox</button><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
+                  <div>Só vão as viagens que você escolher, com vídeo e dados, para a sua conta.</div>
+                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudGoogle }}">Google Drive</button><sc-if value="{{ recCloudDropboxOffer }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ recCloudDropbox }}">Dropbox</button></sc-if><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
                 </sc-if>
                 <sc-if value="{{ recCloudGoogleOn }}" hint-placeholder-val="{{ false }}">
                   <div class="hv-rec-cloud-code">{{ recCloudCode }}</div>
@@ -1850,7 +1850,7 @@ window.HavalSplash = (function () {
                 </sc-if>
                 <sc-if value="{{ recCloudWifi }}" hint-placeholder-val="{{ false }}">
                   <div>Enviar as cópias com o carro parado nesta rede?</div>
-                  <strong>Outra rede Wi-Fi</strong>
+                  <strong>{{ recCloudSsid }}</strong>
                   <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recCloudWifiSave }}">Lembrar esta rede</button><button type="button" onClick="{{ recCloudWifiOnce }}">Só desta vez</button><button type="button" onClick="{{ recCloudWifiNever }}">Agora não</button></div>
                 </sc-if>
                 <sc-if value="{{ recCloudReady }}" hint-placeholder-val="{{ false }}">
@@ -2211,7 +2211,18 @@ window.HavalSplash = (function () {
             <div class="hv-energy-confirm-box">
               <strong>{{ focusedConsumptionExportDialogTitle }}</strong>
               <p>{{ focusedConsumptionExportNote }}</p>
-              <div class="hv-energy-confirm-actions"><sc-if value="{{ focusedConsumptionExportCanQr }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionExportQrOpen }}">QR CODE</button></sc-if><sc-if value="{{ focusedConsumptionExportCanSend }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionExportSend }}">BLUETOOTH</button></sc-if><button type="button" onClick="{{ focusedConsumptionExportDialogClose }}">OK</button></div>
+              <div class="hv-energy-confirm-actions"><sc-if value="{{ focusedConsumptionExportCanQr }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionExportQrOpen }}">QR CODE</button></sc-if><sc-if value="{{ focusedConsumptionExportCanSend }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionExportSend }}">BLUETOOTH</button></sc-if><sc-if value="{{ focusedConsumptionExportCanDrive }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionDriveOpen }}">DRIVE</button></sc-if><button type="button" onClick="{{ focusedConsumptionExportDialogClose }}">OK</button></div>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ focusedConsumptionDriveOpenNow }}" hint-placeholder-val="{{ false }}">
+          <div class="hv-energy-confirm" role="alertdialog" aria-label="Google Drive" data-drive-dialog="1">
+            <div class="hv-energy-confirm-box hv-energy-drive">
+              <strong>Google Drive</strong>
+              <sc-if value="{{ focusedConsumptionDriveNote }}" hint-placeholder-val="{{ false }}"><p>{{ focusedConsumptionDriveNote }}</p></sc-if>
+              <sc-if value="{{ focusedConsumptionDriveCode }}" hint-placeholder-val="{{ false }}"><div class="hv-rec-cloud-code">{{ focusedConsumptionDriveCode }}</div></sc-if>
+              <sc-if value="{{ focusedConsumptionDriveState }}" hint-placeholder-val="{{ false }}"><div class="{{ focusedConsumptionDriveStateClass }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="cam" d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path><path class="ok" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"></path></svg>{{ focusedConsumptionDriveState }}<i><b style="{{ focusedConsumptionDriveBar }}"></b></i></div></sc-if>
+              <div class="hv-energy-confirm-actions"><sc-for list="{{ focusedConsumptionDriveActions }}" as="da" hint-placeholder-count="1"><button type="button" onClick="{{ da.onClick }}">{{ da.label }}</button></sc-for></div>
             </div>
           </div>
         </sc-if>
@@ -8255,6 +8266,10 @@ window.HavalSplash = (function () {
     .hv-energy-qrstate > i > b { display:block; height:100%; background:#c9a6ff; }
     #hv-root.hv-widgets-light .hv-energy-qrstate > svg { color:#6a3fc0; }
     #hv-root.hv-widgets-light .hv-energy-qrstate > i > b { background:#6a3fc0; }
+    .hv-energy-drive > p { margin-bottom:8px; white-space:pre-line; overflow-wrap:anywhere; }
+    .hv-energy-drive > .hv-rec-cloud-code { margin:4px 0 12px; font-size:40px; }
+    .hv-energy-drive > .hv-energy-qrstate { margin:4px 0 0; }
+    .hv-energy-drive > .hv-energy-confirm-actions { margin-top:18px; }
     .hv-energy-qrs { grid-column:2; grid-row:1 / span 3; display:flex; gap:16px; }
     .hv-energy-qrs > figure { margin:0; width:160px; display:flex; flex-direction:column; align-items:center; gap:6px; }
     .hv-energy-qrs svg { width:160px; height:160px; border-radius:8px; }
@@ -8272,6 +8287,8 @@ window.HavalSplash = (function () {
     /* Above the settings sheet (z-index 25). Must follow .hv-energy-confirm or its z-index:8 wins. */
     .hv-energy-confirm.hv-energy-qrdialog { z-index:30; }
     .hv-energy-confirm-box { width:min(440px,90%); padding:20px 22px; border:1px solid var(--hv-frost-edge,rgba(255,255,255,.18)); border-radius:18px; background:var(--hv-frost-bg,rgba(12,18,24,.96)); box-shadow:0 18px 50px rgba(0,0,0,.45); }
+    [data-export-dialog] > .hv-energy-confirm-box,.hv-energy-confirm-box.hv-energy-drive { width:min(600px,94%); }
+    .hv-energy-confirm-actions > button { white-space:nowrap; }
     .hv-energy-confirm-box > strong { display:block; font-size:20px; font-weight:600; }
     .hv-energy-confirm-box > p { margin:8px 0 18px; font-size:var(--hv-fp-body); line-height:1.4; color: var(--hv-text-secondary); }
     .hv-energy-confirm-actions { display:flex; justify-content:flex-end; gap:12px; }
@@ -12421,6 +12438,7 @@ class Component extends DCLogic {
     energyExportSent: null,
     // QR CODE: TripBridge.startExportLink()'s answer while the code is shown, else null.
     energyExportQr: null,
+    energyDrive: null,
     // Export started from VIAGENS (one trip, or a selection): its result shows in a dialog.
     energyExportDialog: false,
     // VIAGENS selection mode: the start times picked for export, or null when not selecting.
@@ -42757,7 +42775,7 @@ class Component extends DCLogic {
 
   _closeFocusedCard() {
     if (this.state.focusedCardType === 'climate') this._clearClimatePanelHold();
-    if (this.state.focusedCardType) this.setState({ focusedCardType: null, energyFinishConfirm: false, energyMapMax: false, energyTripPick: null, energyExportDialog: false, energyExportQr: null, energySettingsOpen: false, rangeSettingsOpen: false });
+    if (this.state.focusedCardType) this.setState({ focusedCardType: null, energyFinishConfirm: false, energyMapMax: false, energyTripPick: null, energyExportDialog: false, energyExportQr: null, energyDrive: null, energySettingsOpen: false, rangeSettingsOpen: false });
   }
 
   _setRangeSettingsOpen(open, ev) {
@@ -45675,9 +45693,9 @@ class Component extends DCLogic {
     const pending = Number(st.cloudPending) || 0;
     const fila = pending === 1 ? '1 na fila' : pending + ' na fila';
     let label = 'Conectar nuvem';
-    let sub = 'Drive e Dropbox';
+    let sub = st.cloudDropbox ? 'Drive e Dropbox' : 'Google Drive';
     let driveIcon = true;
-    let dropIcon = true;
+    let dropIcon = !!st.cloudDropbox;
     if (who) {
       label = who;
       driveIcon = provider !== 'dropbox';
@@ -45693,12 +45711,12 @@ class Component extends DCLogic {
     } else if (phase === 'pick') sub = 'Escolha a conta';
     const errOn = phase === 'pick' || phase === 'google' || phase === 'dropbox';
     const size = Number(st.cloudQrSize) || 0;
-    let ready = 'Em dia. O vídeo no carro permanece.';
+    let ready = 'Em dia. Para enviar: ENERGIA › Viagens › EXPORTAR › DRIVE.';
     if (st.cloudWait === 'recording') {
       ready = (pending ? fila + '. ' : '') + 'Envia quando a gravação parar. O vídeo no carro permanece.';
     } else if (pending) {
       ready = 'Envia com o carro parado, nesta rede. '
-        + (pending === 1 ? '1 gravação por enviar. ' : pending + ' gravações por enviar. ')
+        + (pending === 1 ? '1 viagem por enviar. ' : pending + ' viagens por enviar. ')
         + 'O vídeo no carro permanece.';
     }
     return {
@@ -45732,6 +45750,8 @@ class Component extends DCLogic {
       recCloudWarnClass: (phase === 'expired' || phase === 'full') ? 'warn' : '',
       recCloudError: errOn ? this._recCloudErrorText(st.cloudError) : '',
       recCloudPick: phase === 'pick',
+      recCloudDropboxOffer: !!st.cloudDropbox,
+      recCloudSsid: st.cloudSsid || 'Outra rede Wi-Fi',
       recCloudGoogleOn: phase === 'google',
       recCloudDropboxOn: phase === 'dropbox',
       recCloudCode: st.cloudCode || '…',
@@ -45747,7 +45767,7 @@ class Component extends DCLogic {
       recCloudSendStyle: 'width:' + this._recCloudPct(st) + '%',
       recCloudNowifi: phase === 'nowifi',
       recCloudNowifiText: (pending
-        ? (pending === 1 ? '1 gravação por enviar. ' : pending + ' gravações por enviar. ')
+        ? (pending === 1 ? '1 viagem por enviar. ' : pending + ' viagens por enviar. ')
         : '') + 'Sem a rede escolhida. A cópia espera o carro parar nela.',
       recCloudExpired: phase === 'expired',
       recCloudFull: phase === 'full',
@@ -48076,6 +48096,117 @@ class Component extends DCLogic {
     this._energyExportQrTimer = setTimeout(() => this._pollEnergyExportQr(), 1000);
   }
 
+  /** DRIVE: chosen trips only (never EXPORTAR TUDO), with the trips-and-video setting on. */
+  _energyExportCanDrive() {
+    const st = this._energyExportState();
+    const b = this._energyExportBridge();
+    const r = this._recorderBridge();
+    return this._tripGroupOn() && st.state === 'done' && !!st.zip && !!b && typeof b.sendTripsToCloud === 'function'
+      && !!r && typeof r.cloudRecorder === 'function';
+  }
+
+  /** The chosen trips' video to the driver's own Drive (CloudCopy). Without an account, the code to type comes first. */
+  _openEnergyDrive(ev) {
+    this._cardControlEvent(ev);
+    if (!this._energyExportCanDrive()) return;
+    const zip = String(this._energyExportState().zip);
+    const st = this._energyDriveSend(zip);
+    if (st.state === 'off') this._cloudAct('google');
+    this._pollRecorder();
+    this._uiOnlySetState({ energyDrive: Object.assign({ zip: zip }, st) });
+    clearTimeout(this._energyDriveTimer);
+    this._energyDriveTimer = setTimeout(() => this._pollEnergyDrive(), 500);
+  }
+
+  _energyDriveSend(zip) {
+    let st = null;
+    try { st = JSON.parse(this._energyExportBridge().sendTripsToCloud(zip)); } catch (e) { st = null; }
+    // Asked for by hand: try at once, and ask again about a Wi-Fi refused before.
+    if (st && st.state === 'queued') this._cloudAct('connect');
+    return st || { state: 'error' };
+  }
+
+  /** While the dialog shows: the account just connected sends the trips; anything else only repaints. */
+  _pollEnergyDrive() {
+    const d = this.state.energyDrive;
+    if (this._unmounted || !d) return;
+    this._pollRecorder();
+    const rec = this._recorderState();
+    if (d.state === 'off' && rec.cloudProvider && rec.cloud !== 'google' && rec.cloud !== 'pick') {
+      this._uiOnlySetState({ energyDrive: Object.assign({ zip: d.zip }, this._energyDriveSend(d.zip)) });
+    } else {
+      const seen = JSON.stringify(this._energyDriveView(d, rec));
+      if (seen !== this._energyDriveSeen) {
+        this._energyDriveSeen = seen;
+        this._uiOnlySetState({ energyDrive: Object.assign({}, d) });
+      }
+    }
+    this._energyDriveTimer = setTimeout(() => this._pollEnergyDrive(), 500);
+  }
+
+  /** The upload goes on without the dialog; a sign-in nobody finished does not. */
+  _closeEnergyDrive(ev) {
+    this._cardControlEvent(ev);
+    clearTimeout(this._energyDriveTimer);
+    const phase = this._recorderState().cloud;
+    if (phase === 'google' || phase === 'pick') this._cloudAct('cancel');
+    this._uiOnlySetState({ energyDrive: null, energyExportDialog: false });
+  }
+
+  /** Pure: what the DRIVE dialog says. {@code ask}: 'wifi', 'retry' or ''. */
+  _energyDriveView(d, rec) {
+    const v = { note: '', code: '', state: '', busy: false, done: false, percent: 0, ask: '' };
+    if (!d) return v;
+    const phase = rec.cloud || 'off';
+    if (phase === 'google') {
+      v.code = rec.cloudCode || '…';
+      v.note = rec.cloudCode ? '1. No celular, abra ' + (rec.cloudHost || 'a página indicada') + '\n2. Digite o código' : 'Abrindo…';
+      return v;
+    }
+    if (d.state === 'none') { v.state = 'Sem vídeo'; return v; }
+    if (d.state === 'error') { v.state = 'Não enviado'; return v; }
+    if (d.state === 'off' || phase === 'pick') {
+      v.note = this._recCloudErrorText(rec.cloudError);
+      v.ask = rec.cloudError === 'nokey-gdrive' ? '' : 'retry';
+      return v;
+    }
+    const trips = rec.cloudTrips || {};
+    const how = (d.trips || []).map((t) => trips[String(t)] || 'queued');
+    if (how.every((h) => h === 'sent' || h === 'gone')) {
+      v.done = how.indexOf('sent') >= 0;
+      v.state = v.done ? 'Enviado' : 'Sem vídeo';
+    } else if (phase === 'expired') { v.state = 'Acesso expirado'; v.ask = 'retry';
+    } else if (phase === 'full') { v.state = 'Drive cheio';
+    } else if (phase === 'sending') {
+      v.busy = true;
+      v.percent = this._recCloudPct(rec);
+      v.state = 'Enviando ' + v.percent + '%';
+    } else if (phase === 'wifi') { v.note = 'Enviar pelo Wi-Fi “' + (rec.cloudSsid || '') + '”?'; v.ask = 'wifi';
+    } else if (phase === 'nowifi') { v.state = 'Espera o Wi-Fi';
+    } else if (rec.cloudWait === 'driving') { v.state = 'Espera estacionar';
+    } else if (rec.cloudWait === 'recording') { v.state = 'Espera a gravação';
+    } else v.state = 'Na fila';
+    return v;
+  }
+
+  _energyDriveFields(d) {
+    const v = this._energyDriveView(d, this._recorderState());
+    const act = (label, action) => ({ label: label, onClick: (ev) => this._cloudAct(action, ev) });
+    const close = { label: v.code ? 'CANCELAR' : 'OK', onClick: (ev) => this._closeEnergyDrive(ev) };
+    return {
+      consumptionExportCanDrive: this._energyExportCanDrive(),
+      consumptionDriveOpen: (ev) => this._openEnergyDrive(ev),
+      consumptionDriveOpenNow: !!d,
+      consumptionDriveNote: v.note,
+      consumptionDriveCode: v.code,
+      consumptionDriveState: v.state,
+      consumptionDriveStateClass: 'hv-energy-qrstate' + (v.busy ? ' busy' : v.done ? ' done' : ''),
+      consumptionDriveBar: 'width:' + v.percent + '%',
+      consumptionDriveActions: v.ask === 'wifi' ? [act('SIM', 'wifi-save'), act('NÃO', 'wifi-never')]
+        : v.ask === 'retry' ? [act('CONECTAR', 'google'), close] : [close],
+    };
+  }
+
   /** Pure: "Vídeo · 512 MB", "Enviando 43%", "Enviado"; '' when there is nothing to say. */
   _energyExportQrState(qr) {
     if (!qr || qr.state !== 'on') return '';
@@ -48881,7 +49012,8 @@ class Component extends DCLogic {
       consumptionExportQrLinks: ((s.energyExportQr && s.energyExportQr.links) || []).map((l) => ({
         label: l.label, url: l.url, path: l.qr, transform: 'scale(' + (100 / (Number(l.size) || 100)).toFixed(4) + ')',
       })),
-      consumptionExportDialogOpen: !!s.energyExportDialog && !s.energyExportQr,
+      ...this._energyDriveFields(s.energyDrive),
+      consumptionExportDialogOpen: !!s.energyExportDialog && !s.energyExportQr && !s.energyDrive,
       consumptionExportDialogTitle: this._energyExportState().state === 'running' ? 'Exportando…' : 'Exportar viagens',
       consumptionExportDialogClose: (ev) => this._closeEnergyExportDialog(ev),
       consumptionMapMaxClose: (ev) => this._setEnergyMapMax(false, ev),

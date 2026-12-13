@@ -76,6 +76,14 @@ final class TripMp4 {
             return clips.get(0).source.startMs;
         }
 
+        /** Same signature, same bytes: an upload begun before a restart may go on. */
+        long signature() {
+            java.util.zip.CRC32 c = new java.util.zip.CRC32();
+            c.update(head);
+            c.update(tail);
+            return c.getValue() << 24 ^ length();
+        }
+
         /** Bytes [from, to) of the file. A clip that is gone or changed since {@link #plan} ends it with an error. */
         void write(OutputStream out, long from, long to) throws IOException {
             if (from < 0 || to > length() || from > to) throw new IllegalArgumentException("range");

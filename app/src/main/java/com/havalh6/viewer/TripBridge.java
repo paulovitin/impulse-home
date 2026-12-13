@@ -165,6 +165,12 @@ final class TripBridge {
         return recorder.exportLinkStatusJson();
     }
 
+    /** DRIVE: the chosen trips' video to the driver's own Drive. {state: queued | none | off}. */
+    @JavascriptInterface
+    public String sendTripsToCloud(String zipName) {
+        return recorder.sendToCloud(zipName);
+    }
+
     /** Closing the code stops the server at once. */
     @JavascriptInterface
     public void stopExportLink() {

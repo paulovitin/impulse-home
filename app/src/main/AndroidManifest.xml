@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- QR CODE (TripExportLink): tells the network the unit joined from its own hotspot. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Drive copy (CloudCopy): finds the joined Wi-Fi, so nothing goes over the car's mobile data. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Idle navigation glance: last-known city/street when AA is not guiding.
          No runtime prompt; if the grant is missing the card stays silent. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

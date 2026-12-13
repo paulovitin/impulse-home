@@ -57,11 +57,16 @@ final class TripExportSite implements TripLink.Site {
     synchronized List<TripLink.Item> videos() throws IOException {
         if (videos != null) return videos;
         List<TripLink.Item> out = new ArrayList<>();
-        for (Trip t : trips) {
-            List<TripMp4.Plan> plans = TripMp4.plan(t.clips, (clips, part, parts) -> trailer(t, clips, part, parts));
-            for (int i = 0; i < plans.size(); i++) out.add(new Video(TripExport.videoName(t.startMs, i + 1), plans.get(i)));
-        }
+        for (Trip t : trips) out.addAll(videosOf(t));
         return videos = Collections.unmodifiableList(out);
+    }
+
+    /** One trip's video: one file, or more when its clips were encoded differently. */
+    static List<Video> videosOf(Trip t) throws IOException {
+        List<Video> out = new ArrayList<>();
+        List<TripMp4.Plan> plans = TripMp4.plan(t.clips, (clips, part, parts) -> trailer(t, clips, part, parts));
+        for (int i = 0; i < plans.size(); i++) out.add(new Video(TripExport.videoName(t.startMs, i + 1), plans.get(i)));
+        return out;
     }
 
     @Override
@@ -131,13 +136,17 @@ final class TripExportSite implements TripLink.Site {
         b.append('"');
     }
 
-    private static final class Video implements TripLink.Item {
+    static final class Video implements TripLink.Item {
         private final String name;
         private final TripMp4.Plan plan;
 
         Video(String name, TripMp4.Plan plan) {
             this.name = name;
             this.plan = plan;
+        }
+
+        long signature() {
+            return plan.signature();
         }
 
         @Override

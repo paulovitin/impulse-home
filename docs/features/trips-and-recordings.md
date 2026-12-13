@@ -213,6 +213,23 @@ Phone, after the car:
     clips: [{start, atMs, ms, tlm}], trip}`, `trip` being the same document as the `.json` export.
     The link is plain HTTP: whoever is on that Wi-Fi and has the code can open it while it is up.
     Still to test: iPhone Photos, an Android gallery, speed over the car's Wi-Fi.
+
+    **Google Drive copy** (owner, 2026-12-13: Drive first, chosen trips only; automatic sending and
+    other providers later). VIAGENS › EXPORTAR › DRIVE, with `h6_trip_group` on. The first time, the
+    dialog shows Google's code to type on the phone; then it asks once about the joined Wi-Fi.
+    - `DriveClient` (requests), `DriveUpload` (one trip, resumable) and `CloudCopy` (account, queue,
+      networks). The file is the same MP4 as above, trip data included, in a folder "Impulse".
+      Scope `drive.file`: the app sees only files it made. No server of ours is involved.
+    - Sends only in P, not while recording, and only over an approved Wi-Fi, through that network
+      explicitly: never the car's mobile data. Signing in may use any network. An upload cut short
+      goes on where it stopped, after a restart too. The video in the car stays.
+    - The access token and the queue are in the app's private storage. Desconectar (Dados › DESTINO)
+      withdraws the access at Google and forgets everything.
+    - **Key.** The repository is public, so the Google client is not in it: `drive.clientId` and
+      `drive.clientSecret` in `local.properties`, or `DRIVE_CLIENT_ID` / `DRIVE_CLIENT_SECRET` in the
+      environment. Type "TVs and limited input devices"; the consent screen must be published (in
+      "Testing", Google ends every sign-in after 7 days). Without a key DRIVE says it is not set up.
+    - Tested against a fake Google (`DriveClientTest`), not yet with a real account or in the car.
 12. **Web app shell**: installed from a static https page that holds no data; "Baixar do carro"
     opens the car's page, "Importar" brings the file into the app's library.
 13. **Viagens home and trip detail** on the same shared pieces, then **Gravações**, then

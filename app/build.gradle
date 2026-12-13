@@ -7,11 +7,20 @@ plugins {
 def appVersionName = (findProperty("appVersionName") ?: "1.0.2").toString()
 def appVersionCode = (findProperty("appVersionCode") ?: "10002").toString().toInteger()
 
+// The Google OAuth client (type "TVs and limited-input devices") for the Drive copy. This repository
+// is public: the values come from local.properties or the environment, never from a tracked file.
+// Without them the app builds and says the Drive is not set up in this version.
+def localProps = new Properties()
+def localPropsFile = rootProject.file("local.properties")
+if (localPropsFile.exists()) localPropsFile.withInputStream { localProps.load(it) }
+def outside = { String prop, String env -> (localProps.getProperty(prop) ?: System.getenv(env) ?: "").trim() }
+
 android {
     namespace "com.havalh6.viewer"
     compileSdk 36
     buildFeatures {
         aidl true
+        buildConfig true
     }
 
     defaultConfig {
@@ -20,6 +29,8 @@ android {
         targetSdk 28
         versionCode appVersionCode
         versionName appVersionName
+        buildConfigField "String", "DRIVE_CLIENT_ID", "\"${outside('drive.clientId', 'DRIVE_CLIENT_ID')}\""
+        buildConfigField "String", "DRIVE_CLIENT_SECRET", "\"${outside('drive.clientSecret', 'DRIVE_CLIENT_SECRET')}\""
     }
 
     // Debug builds use the default ~/.android/debug.keystore that AGP generates.

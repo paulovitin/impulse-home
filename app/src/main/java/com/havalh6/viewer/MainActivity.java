@@ -925,6 +925,12 @@ public final class MainActivity extends Activity {
             mainHandler.post(() -> CameraRecorder.get(MainActivity.this).setRecording(on));
         }
 
+        /** The cloud panel's buttons (CloudCopy.act); getRecorderState has the outcome. */
+        @JavascriptInterface
+        public void cloudRecorder(String action) {
+            CloudCopy.get(MainActivity.this).act(action);
+        }
+
         /** Move the recordings in the car's memory to the USB stick; getRecorderState has progress. */
         @JavascriptInterface
         public void moveRecordingsToUsb() {

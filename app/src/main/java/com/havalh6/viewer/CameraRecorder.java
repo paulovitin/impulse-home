@@ -527,7 +527,7 @@ final class CameraRecorder {
             Session s = session;
             String state = s != null ? (s.handle > 0 ? "recording" : "starting")
                     : (wanted() && !error.isEmpty() ? "blocked" : "idle");
-            return new JSONObject()
+            JSONObject o = new JSONObject()
                     .put("mode", mode)
                     .put("state", state)
                     .put("error", error)
@@ -541,8 +541,9 @@ final class CameraRecorder {
                     .put("usb", usb != null)
                     .put("move", moveState)
                     .put("moveDone", moveDone)
-                    .put("moveTotal", moveTotal)
-                    .toString();
+                    .put("moveTotal", moveTotal);
+            CloudCopy.get(app).putState(o);
+            return o.toString();
         } catch (JSONException e) {
             return "{}";
         }
@@ -666,6 +667,15 @@ final class CameraRecorder {
         }
         out.sort((a, b) -> Long.compare(a.start, b.start));
         return out;
+    }
+
+    boolean recording() {
+        return session != null;
+    }
+
+    /** False while a stick that has held recordings is out: what is listed may not be all there is. */
+    boolean allRootsIn() {
+        return usb != null || !prefs.getBoolean(PREF_USB_SEEN, false);
     }
 
     static File fileOf(RecordingGroups.Clip c) {

@@ -81,6 +81,15 @@ final class TripRecorder implements TripEngine.Listener {
      *  by CameraRecorder's "durante as viagens" mode; nothing else depends on it. */
     private static volatile boolean tripOpen;
 
+    /** How long after the app starts a stick may take to show up. */
+    private static final long STICK_WAIT_MS = 120_000;
+    private final long createdAt = SystemClock.elapsedRealtime();
+    /** In P. Before the car has said which gear, no trip under way stands in. */
+    static boolean inPark() {
+        int g = gear;
+        return g < 0 ? !tripOpen : g == 3;
+    }
+
     static boolean tripOpen() {
         return tripOpen;
     }
@@ -507,18 +516,44 @@ final class TripRecorder implements TripEngine.Listener {
         TripStore s = store;
         if (starts == null || s == null) return out;
         for (long start : starts) {
-            List<TripMp4.Source> clips = new ArrayList<>();
-            for (RecordingGroups.Clip c : CameraRecorder.get(app).tripClips(start, new long[2])) {
-                clips.add(new TripMp4.Source(c.file, c.start));
-            }
-            if (clips.isEmpty()) continue;
-            out.add(new TripExportSite.Trip(start, clips, () -> {
-                java.io.StringWriter json = new java.io.StringWriter();
-                s.exportTrips(json, new java.io.StringWriter(), now(), java.util.Collections.singleton(start));
-                return json.toString();
-            }));
+            TripExportSite.Trip t = video(s, start, now());
+            if (t != null) out.add(t);
         }
         return out;
+    }
+
+    private TripExportSite.Trip video(TripStore s, long start, long askedAt) {
+        List<TripMp4.Source> clips = new ArrayList<>();
+        for (RecordingGroups.Clip c : CameraRecorder.get(app).tripClips(start, new long[2])) {
+            clips.add(new TripMp4.Source(c.file, c.start));
+        }
+        if (clips.isEmpty()) return null;
+        return new TripExportSite.Trip(start, clips, () -> {
+            java.io.StringWriter json = new java.io.StringWriter();
+            s.exportTrips(json, new java.io.StringWriter(), askedAt, java.util.Collections.singleton(start));
+            return json.toString();
+        });
+    }
+
+    /**
+     * A trip's video for the Drive copy (CloudCopy); null when none is left. {@code askedAt} is the
+     * time its data is stamped with, so the same trip gives the same bytes after a restart.
+     */
+    TripExportSite.Trip tripVideo(long start, long askedAt) throws java.io.IOException {
+        TripStore s = store;
+        // Too early to say "none": the store opens, and the stick shows up, some time after start.
+        boolean in = CameraRecorder.get(app).allRootsIn();
+        if (s == null || !in && SystemClock.elapsedRealtime() - createdAt < STICK_WAIT_MS) throw new java.io.IOException("not ready");
+        TripExportSite.Trip t = video(s, start, askedAt);
+        if (t == null && !in) throw new java.io.IOException("stick is out");
+        return t;
+    }
+
+    /** DRIVE in the export dialog: queues that export's trips that have video (CloudCopy.send). */
+    String sendToCloud(String zipName) {
+        List<Long> starts = new ArrayList<>();
+        for (TripExportSite.Trip t : exportVideos(zipName)) starts.add(t.startMs);
+        return CloudCopy.get(app).send(starts);
     }
 
     /** {on, sending: file name or "", percent, done: files delivered whole}, for the dialog with the code. */
