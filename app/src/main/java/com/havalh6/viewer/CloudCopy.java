@@ -5,8 +5,6 @@ import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
-import android.net.wifi.WifiInfo;
-import android.net.wifi.WifiManager;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -17,28 +15,29 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Copies the trips the driver chose to the driver's own Google Drive (DriveClient). Nothing goes
- * through a server of ours, nothing is sent unasked, and the video in the car stays.
+ * Copies trips to the driver's own Google Drive or Dropbox (CloudStore): the ones the driver sends,
+ * or every new one with video when "Todas" is on. No video goes through a server of ours, and the
+ * video in the car stays.
  *
- * <p>Sends only in P, only when the camera is not recording, and only over a Wi-Fi the driver
- * approved: never the car's own mobile data. Anything in the way just holds the queue; an upload
- * goes on where it stopped, after a restart too.
+ * <p>Sends only in P, only when the camera is not recording, and only over the Wi-Fi the unit has
+ * joined, unless that is metered (a phone's hotspot usually is): never the car's own mobile data.
+ * Anything in the way just holds the queue; an upload goes on where it stopped, after a restart too.
  *
- * <p>The refresh token, the approved networks and the queue stay in this app's private storage.
- * The page gets only what it shows ({@link #putState}).
+ * <p>The refresh token and the queue stay in this app's private storage. The page gets only what it
+ * shows ({@link #putState}).
  */
 final class CloudCopy {
     private static final String TAG = "H6Cloud";
     private static final String FOLDER = "Impulse";
     private static final long TICK_S = 5;
+    private static final long LOGIN_POLL_S = 2;
+    private static final long AUTO_MS = 60_000;
     private static final long RETRY_MIN_MS = 30_000;
     private static final long RETRY_MAX_MS = 10 * 60_000;
     private static final int SENT_KEPT = 300;
@@ -47,7 +46,6 @@ final class CloudCopy {
 
     private final Context app;
     private final SharedPreferences prefs;
-    private final DriveClient drive = new DriveClient(BuildConfig.DRIVE_CLIENT_ID, BuildConfig.DRIVE_CLIENT_SECRET);
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "h6-cloud");
         t.setPriority(Thread.MIN_PRIORITY);
@@ -55,31 +53,36 @@ final class CloudCopy {
     });
 
     /** Guarded by this: the trips to send, in order, and the ids of those already sent. */
-    private final List<DriveUpload.Job> queue = new ArrayList<>();
+    private final List<CloudUpload.Job> queue = new ArrayList<>();
     private JSONObject sent = new JSONObject();
-    /** How this session's trips ended, for the page: "sent", or "gone" when the video is no longer in the car. */
+    /** How this session's trips ended, for the page: "sent", or "gone" when the video is no longer in the car. Earlier ones: {@link #sent}. */
     private JSONObject ended = new JSONObject();
 
     private volatile String refresh;
-    /** "pick" or "google" while the driver is connecting; "" otherwise. */
+    /** "gdrive" or "dropbox": whose {@link #refresh} is, or who is being signed in to. */
+    private volatile String provider;
+    private volatile String account;
+    /** Trips that ended after this are sent unasked; 0: only the ones the driver sends. */
+    private volatile long autoFrom;
+    /** "pick" or "login" while the driver is connecting; "" otherwise. */
     private volatile String login = "";
-    private volatile DriveClient.Login code;
+    private volatile CloudLogin code;
+    private volatile String codeQr = "";
+    private volatile int codeQrSize;
     private volatile String error = "";
-    /** What holds a non-empty queue: "wifi" (ask), "nowifi", "expired", "full", "recording", "driving" or "". */
+    /** What holds a non-empty queue: "nowifi", "expired", "full", "recording", "driving" or "". */
     private volatile String held = "";
     private volatile long sendingTrip;
     private volatile long done;
     private volatile long total;
-    private volatile String ssid = "";
-    private volatile String onceSsid = "";
     /** Signing out or giving up the queue ends an upload under way. */
     private volatile int era;
 
     // Worker thread only.
     private String access;
     private long accessUntil;
-    private long nextPollAt;
     private long codeUntil;
+    private long nextAutoAt;
     private long nextTryAt;
     private long retryMs = RETRY_MIN_MS;
 
@@ -92,12 +95,15 @@ final class CloudCopy {
         this.app = app;
         prefs = app.getSharedPreferences("h6_cloud", Context.MODE_PRIVATE);
         refresh = prefs.getString("refresh", null);
+        provider = prefs.getString("provider", "gdrive");
+        account = prefs.getString("account", "");
+        autoFrom = prefs.getLong("autoFrom", 0);
         try {
             sent = new JSONObject(prefs.getString("sent", "{}"));
             JSONArray a = new JSONArray(prefs.getString("queue", "[]"));
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                DriveUpload.Job j = new DriveUpload.Job(o.getLong("trip"), o.getLong("at"));
+                CloudUpload.Job j = new CloudUpload.Job(o.getLong("trip"), o.getLong("at"));
                 j.part = o.optInt("part");
                 j.session = o.isNull("session") ? null : o.optString("session", null);
                 j.signature = o.optLong("signature");
@@ -114,20 +120,22 @@ final class CloudCopy {
     /** The recorder's state carries these. Read every 500 ms: memory only. */
     void putState(JSONObject o) throws JSONException {
         String phase = phase();
-        DriveClient.Login l = code;
-        o.put("cloud", phase).put("cloudError", error);
-        if (refresh != null) o.put("cloudProvider", "gdrive");
-        if ("google".equals(phase) && l != null) {
-            o.put("cloudCode", l.userCode).put("cloudHost", l.url.replaceFirst("^https?://(www\\.)?", ""));
-        }
-        if ("wifi".equals(phase)) o.put("cloudSsid", ssid);
+        o.put("cloud", phase).put("cloudError", error).put("cloudAuto", autoFrom > 0);
+        if (refresh != null || !login.isEmpty()) o.put("cloudProvider", provider);
+        if (refresh != null) o.put("cloudOn", true).put("cloudAccount", account);
+        if ("login".equals(phase)) o.put("cloudQr", codeQr).put("cloudQrSize", codeQrSize);
         if ("sending".equals(phase)) o.put("cloudDone", done).put("cloudTotal", total);
         if ("ready".equals(phase)) o.put("cloudWait", held);
         JSONObject trips;
         synchronized (this) {
-            trips = new JSONObject(ended.toString());
+            trips = new JSONObject();
+            for (java.util.Iterator<String> it = sent.keys(); it.hasNext(); ) trips.put(it.next(), "sent");
+            for (java.util.Iterator<String> it = ended.keys(); it.hasNext(); ) {
+                String k = it.next();
+                trips.put(k, ended.getString(k));
+            }
             o.put("cloudPending", queue.size());
-            for (DriveUpload.Job j : queue) trips.put(Long.toString(j.trip), j.trip == sendingTrip ? "sending" : "queued");
+            for (CloudUpload.Job j : queue) trips.put(Long.toString(j.trip), j.trip == sendingTrip ? "sending" : "queued");
         }
         o.put("cloudTrips", trips);
     }
@@ -137,7 +145,7 @@ final class CloudCopy {
         if (refresh == null) return "off";
         if ("expired".equals(held) || "full".equals(held)) return held;
         if (sendingTrip != 0) return "sending";
-        if (pending() && ("wifi".equals(held) || "nowifi".equals(held))) return held;
+        if (pending() && "nowifi".equals(held)) return held;
         return "ready";
     }
 
@@ -154,46 +162,32 @@ final class CloudCopy {
                 if (refresh == null) {
                     login = "pick";
                 } else {
-                    // Connected already: a tap tries again, and asks again about a network once refused.
-                    if (!ssid.isEmpty()) setNetwork("denied", ssid, false);
+                    // Connected already: a tap tries again.
                     if ("full".equals(held)) held = "";
                     soon();
                 }
                 break;
             case "google":
-                error = "";
-                if (BuildConfig.DRIVE_CLIENT_ID.isEmpty()) {
-                    login = "pick";
-                    error = "nokey-gdrive";
-                    break;
-                }
-                code = null;
-                login = "google";
-                worker.execute(this::startLogin);
+                startLogin("gdrive");
                 break;
             case "dropbox":
-                login = "pick";
-                error = "nokey-dropbox";
+                startLogin("dropbox");
+                break;
+            case "auto-on":
+                setAuto(System.currentTimeMillis());
+                break;
+            case "auto-off":
+                setAuto(0);
                 break;
             case "cancel":
                 login = "";
                 code = null;
                 error = "";
+                // Back to the account that was there, if signing in again was given up.
+                provider = prefs.getString("provider", "gdrive");
                 break;
             case "disconnect":
                 disconnect();
-                break;
-            case "wifi-save":
-                setNetwork("allowed", ssid, true);
-                soon();
-                break;
-            case "wifi-once":
-                onceSsid = ssid;
-                soon();
-                break;
-            case "wifi-never":
-                setNetwork("denied", ssid, true);
-                soon();
                 break;
             default:
         }
@@ -206,27 +200,40 @@ final class CloudCopy {
     String send(List<Long> starts) {
         if (starts.isEmpty()) return "{\"state\":\"none\"}";
         if (refresh == null) return "{\"state\":\"off\"}";
-        synchronized (this) {
-            for (long start : starts) {
-                boolean there = false;
-                for (DriveUpload.Job j : queue) there |= j.trip == start;
-                ended.remove(Long.toString(start));
-                if (!there) queue.add(new DriveUpload.Job(start, System.currentTimeMillis()));
-            }
-            saveQueue();
-        }
+        add(starts);
         soon();
         return "{\"state\":\"queued\",\"trips\":" + new JSONArray(starts) + "}";
     }
 
+    private void add(List<Long> starts) {
+        synchronized (this) {
+            for (long start : starts) {
+                boolean there = false;
+                for (CloudUpload.Job j : queue) there |= j.trip == start;
+                ended.remove(Long.toString(start));
+                if (!there) queue.add(new CloudUpload.Job(start, System.currentTimeMillis()));
+            }
+            saveQueue();
+        }
+    }
+
+    private void setAuto(long from) {
+        autoFrom = from;
+        prefs.edit().putLong("autoFrom", from).apply();
+        soon();
+    }
+
     private void disconnect() {
         String old = refresh;
+        CloudStore from = store();
         era++;
         refresh = null;
         login = "";
         code = null;
         error = "";
         held = "";
+        account = "";
+        autoFrom = 0;
         synchronized (this) {
             queue.clear();
             sent = new JSONObject();
@@ -237,11 +244,16 @@ final class CloudCopy {
             access = null;
             if (old == null) return;
             try {
-                drive.revoke(CloudCopy::anyNetwork, old);
+                from.revoke(CloudCopy::anyNetwork, old);
             } catch (IOException e) {
                 Log.w(TAG, "revoke: " + e.getMessage());
             }
         });
+    }
+
+    private CloudStore store() {
+        return "dropbox".equals(provider) ? new DropboxClient(BuildConfig.DROPBOX_APP_KEY, BuildConfig.DROPBOX_APP_SECRET)
+                : new DriveClient(BuildConfig.DRIVE_CLIENT_ID, BuildConfig.DRIVE_CLIENT_SECRET);
     }
 
     // ── the worker ──────────────────────────────────────────────────────────
@@ -255,8 +267,9 @@ final class CloudCopy {
 
     private void tick() {
         try {
-            if ("google".equals(login) && code != null) pollLogin();
-            else if (refresh != null && pending()) work();
+            if (!login.isEmpty()) return;
+            if (refresh != null && autoFrom > 0) addNew();
+            if (refresh != null && pending()) work();
             else if (!"expired".equals(held) && !"full".equals(held)) held = "";
         } catch (RuntimeException e) {
             // A periodic task that throws is never run again.
@@ -265,84 +278,159 @@ final class CloudCopy {
         }
     }
 
-    private void startLogin() {
-        try {
-            DriveClient.Login l = drive.startLogin(CloudCopy::anyNetwork);
-            if (!"google".equals(login)) return;
-            codeUntil = SystemClock.elapsedRealtime() + l.expiresInS * 1000;
-            nextPollAt = SystemClock.elapsedRealtime() + l.intervalS * 1000;
-            code = l;
-        } catch (DriveClient.Refused e) {
-            fail("rejected", e);
-        } catch (IOException e) {
-            fail("network", e);
+    private void startLogin(String who) {
+        provider = who;
+        error = "";
+        login = "pick";
+        code = null;
+        if (BuildConfig.CLOUD_RELAY_URL.isEmpty() || store().id.isEmpty()) {
+            error = "nokey-" + who;
+            return;
         }
+        CloudLogin l = new CloudLogin(BuildConfig.CLOUD_RELAY_URL, who);
+        io.nayuki.qrcodegen.QrCode qr = io.nayuki.qrcodegen.QrCode.encodeText(l.url, io.nayuki.qrcodegen.QrCode.Ecc.LOW);
+        codeQr = TripExport.qrSvgPath(qr);
+        codeQrSize = qr.size + 8;
+        codeUntil = SystemClock.elapsedRealtime() + CloudLogin.TTL_MS;
+        code = l;
+        login = "login";
+        worker.schedule(() -> pollLogin(l), LOGIN_POLL_S, TimeUnit.SECONDS);
     }
 
-    private void pollLogin() {
-        DriveClient.Login l = code;
-        long now = SystemClock.elapsedRealtime();
-        if (l == null || now < nextPollAt) return;
-        if (now > codeUntil) {
+    private boolean current(CloudLogin l) {
+        return code == l && "login".equals(login);
+    }
+
+    private void pollLogin(CloudLogin l) {
+        if (!current(l)) return;
+        if (SystemClock.elapsedRealtime() > codeUntil) {
             fail("expired", null);
             return;
         }
-        nextPollAt = now + l.intervalS * 1000;
         try {
-            DriveClient.Tokens t = drive.finishLogin(CloudCopy::anyNetwork, l.deviceCode);
-            // Cancelled while Google was answering: do not keep an access nobody asked for any more.
-            if (!"google".equals(login) || code != l) {
-                drive.revoke(CloudCopy::anyNetwork, t.refresh);
+            String c = l.take(CloudCopy::anyNetwork);
+            if (!current(l)) return;
+            error = "";
+            if (c != null) {
+                connected(l, c);
                 return;
             }
-            prefs.edit().putString("refresh", t.refresh).apply();
-            refresh = t.refresh;
-            took(t);
-            code = null;
-            error = "";
-            held = "";
-            login = "";
-            nextTryAt = 0;
-            Log.w(TAG, "connected");
-        } catch (DriveClient.Refused e) {
-            if ("authorization_pending".equals(e.reason)) return;
-            if ("slow_down".equals(e.reason)) l.intervalS += 5;
-            else fail("access_denied".equals(e.reason) ? "denied" : "expired_token".equals(e.reason) ? "expired" : "rejected", e);
+        } catch (CloudStore.Refused e) {
+            // 5xx: the relay's bad moment, not an answer.
+            if (e.code < 500) {
+                fail("denied".equals(e.reason) ? "denied" : "rejected", e);
+                return;
+            }
         } catch (IOException e) {
-            // A dropped network while the driver types: the code is still good, ask again.
-            Log.w(TAG, "login poll: " + e.getMessage());
+            if (current(l)) error = "network";
+        } catch (RuntimeException e) {
+            fail("rejected", null);
+            return;
         }
+        worker.schedule(() -> pollLogin(l), LOGIN_POLL_S, TimeUnit.SECONDS);
+    }
+
+    private void connected(CloudLogin l, String c) throws IOException {
+        CloudStore s = store();
+        CloudStore.Tokens t;
+        try {
+            t = s.exchange(CloudCopy::anyNetwork, l, c);
+        } catch (IOException e) {
+            // The code is spent either way: a new QR, not more waiting.
+            fail(e instanceof CloudStore.Refused ? "rejected" : "network", e);
+            return;
+        }
+        // Cancelled while the service was answering: do not keep an access nobody asked for any more.
+        if (!current(l)) {
+            s.revoke(CloudCopy::anyNetwork, t.refresh);
+            return;
+        }
+        String mail = "";
+        try {
+            mail = s.account(CloudCopy::anyNetwork, t.access);
+        } catch (IOException e) {
+            Log.w(TAG, "account: " + e.getMessage());
+        }
+        // Another account knows nothing of the old one's folder and files.
+        boolean other = !provider.equals(prefs.getString("provider", provider)) || !mail.equals(prefs.getString("account", mail));
+        synchronized (this) {
+            if (other) {
+                sent = new JSONObject();
+                for (CloudUpload.Job j : queue) {
+                    j.session = null;
+                    j.part = 0;
+                }
+                saveQueue();
+            }
+        }
+        SharedPreferences.Editor e = prefs.edit();
+        if (other) e.remove("folder").remove("sent");
+        e.putString("refresh", t.refresh).putString("provider", provider).putString("account", mail).apply();
+        account = mail;
+        refresh = t.refresh;
+        took(t);
+        code = null;
+        held = "";
+        login = "";
+        nextTryAt = 0;
+        Log.w(TAG, "connected");
     }
 
     private void fail(String why, IOException e) {
-        if (!"google".equals(login)) return;
+        if (!"login".equals(login)) return;
         Log.w(TAG, "login " + why + (e == null ? "" : ": " + e.getMessage()));
         code = null;
         error = why;
         login = "pick";
     }
 
-    private void took(DriveClient.Tokens t) {
+    /** "Todas": each finished trip with video that ended since it was switched on, once. */
+    private void addNew() {
+        long now = SystemClock.elapsedRealtime();
+        if (now < nextAutoAt || !holding().isEmpty()) return;
+        nextAutoAt = now + AUTO_MS;
+        List<Long> found = new ArrayList<>();
+        try {
+            JSONArray trips = new JSONObject(CameraRecorder.get(app).listJson()).optJSONArray("trips");
+            for (int i = 0; trips != null && i < trips.length(); i++) {
+                JSONObject t = trips.getJSONObject(i);
+                if (t.optBoolean("open") || t.optBoolean("parked") || t.getLong("end") < autoFrom) continue;
+                String start = Long.toString(t.getLong("start"));
+                synchronized (this) {
+                    if (!sent.has(start) && !ended.has(start)) found.add(t.getLong("start"));
+                }
+            }
+        } catch (JSONException e) {
+            Log.w(TAG, "trips unreadable");
+        }
+        if (!found.isEmpty()) add(found);
+    }
+
+    private void took(CloudStore.Tokens t) {
         access = t.access;
         accessUntil = SystemClock.elapsedRealtime() + Math.max(60, t.expiresInS - 120) * 1000;
     }
 
     private void work() {
         if ("expired".equals(held) || "full".equals(held)) return;
-        Network wifi = network();
-        if (wifi == null) return;
+        Network wifi = joinedWifi();
+        if (wifi == null) {
+            held = "nowifi";
+            return;
+        }
         held = holding();
         if (!held.isEmpty() || SystemClock.elapsedRealtime() < nextTryAt) return;
-        DriveUpload.Job job;
+        CloudUpload.Job job;
         synchronized (this) {
             if (queue.isEmpty()) return;
             job = queue.get(0);
         }
         int mine = era;
-        DriveClient.Net net = url -> (HttpURLConnection) wifi.openConnection(url);
+        CloudStore drive = store();
+        CloudStore.Net net = url -> (HttpURLConnection) wifi.openConnection(url);
         try {
             if (access == null || SystemClock.elapsedRealtime() > accessUntil) took(drive.refresh(net, refresh));
-            String id = sendTrip(net, job, mine);
+            String id = sendTrip(drive, net, job, mine);
             synchronized (this) {
                 if (mine != era) return;
                 queue.remove(job);
@@ -352,10 +440,10 @@ final class CloudCopy {
             }
             retryMs = RETRY_MIN_MS;
             Log.w(TAG, id == null ? "trip has no video left" : "trip sent");
-        } catch (DriveUpload.Paused e) {
+        } catch (CloudUpload.Paused e) {
             Log.w(TAG, "paused");
-        } catch (DriveClient.Refused e) {
-            if (mine == era) refused(e, job);
+        } catch (CloudStore.Refused e) {
+            if (mine == era) refused(drive, e, job);
         } catch (IOException e) {
             Log.w(TAG, "upload: " + e.getMessage());
             // To the back: one trip on a stick that is out must not hold up the rest.
@@ -371,17 +459,17 @@ final class CloudCopy {
         }
     }
 
-    private void refused(DriveClient.Refused e, DriveUpload.Job job) {
+    private void refused(CloudStore drive, CloudStore.Refused e, CloudUpload.Job job) {
         Log.w(TAG, "upload: " + e.getMessage());
         if ("invalid_grant".equals(e.reason)) {
             access = null;
             held = "expired";
-        } else if ("storageQuotaExceeded".equals(e.reason)) {
+        } else if (drive.isFull(e)) {
             held = "full";
         } else {
             if (e.code == 401) access = null;
             // Our folder may have been deleted, or the upload forgotten: both are made again.
-            if (e.code == 404 || e.code == 410) {
+            if (e.code == 404 || e.code == 409 || e.code == 410) {
                 prefs.edit().remove("folder").apply();
                 job.session = null;
                 synchronized (this) {
@@ -398,7 +486,7 @@ final class CloudCopy {
     }
 
     /** The trip's last file in the Drive; null when its video is gone from the car. */
-    private String sendTrip(DriveClient.Net net, DriveUpload.Job job, int mine) throws IOException {
+    private String sendTrip(CloudStore drive, CloudStore.Net net, CloudUpload.Job job, int mine) throws IOException {
         String before;
         synchronized (this) {
             before = sent.optString(Long.toString(job.trip), "");
@@ -419,7 +507,7 @@ final class CloudCopy {
         for (TripExportSite.Video v : videos) sum += v.length();
         total = sum;
         sendingTrip = job.trip;
-        return DriveUpload.send(drive, net, access, folder, videos, job, new DriveUpload.Host() {
+        return CloudUpload.send(drive, net, access, folder, videos, job, new CloudUpload.Host() {
             @Override
             public boolean go() {
                 return mine == era && holding().isEmpty();
@@ -453,46 +541,17 @@ final class CloudCopy {
         return (HttpURLConnection) url.openConnection();
     }
 
-    /** The joined Wi-Fi, if the driver approved it; else null and {@link #held} says why. */
-    private Network network() {
-        Network n = joinedWifi();
-        String name = n == null ? "" : joinedName();
-        ssid = name;
-        if (n == null || name.isEmpty() || networks("denied").contains(name)) held = "nowifi";
-        else if (!name.equals(onceSsid) && !networks("allowed").contains(name)) held = "wifi";
-        else return n;
-        return null;
-    }
-
+    /** The joined Wi-Fi that costs nothing to use; null when there is none. */
     private Network joinedWifi() {
         ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null) return null;
         for (Network n : cm.getAllNetworks()) {
             NetworkCapabilities c = cm.getNetworkCapabilities(n);
             if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                    && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return n;
+                    && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) return n;
         }
         return null;
-    }
-
-    @SuppressWarnings("deprecation")
-    private String joinedName() {
-        WifiManager wm = (WifiManager) app.getSystemService(Context.WIFI_SERVICE);
-        WifiInfo info = wm == null ? null : wm.getConnectionInfo();
-        String s = info == null ? null : info.getSSID();
-        // Without the location grant Android hides the name; an unnamed network cannot be approved.
-        if (s == null || s.equals("<unknown ssid>")) return "";
-        return s.length() > 1 && s.startsWith("\"") && s.endsWith("\"") ? s.substring(1, s.length() - 1) : s;
-    }
-
-    private Set<String> networks(String key) {
-        return prefs.getStringSet(key, new HashSet<>());
-    }
-
-    private void setNetwork(String key, String name, boolean on) {
-        if (name.isEmpty()) return;
-        Set<String> s = new HashSet<>(networks(key));
-        if (on ? s.add(name) : s.remove(name)) prefs.edit().putStringSet(key, s).apply();
     }
 
     // ── storage (guarded by this) ───────────────────────────────────────────
@@ -524,7 +583,7 @@ final class CloudCopy {
     private void saveQueue() {
         JSONArray a = new JSONArray();
         try {
-            for (DriveUpload.Job j : queue) {
+            for (CloudUpload.Job j : queue) {
                 a.put(new JSONObject().put("trip", j.trip).put("at", j.askedAt).put("part", j.part)
                         .put("session", j.session == null ? JSONObject.NULL : j.session).put("signature", j.signature));
             }

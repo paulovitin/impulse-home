@@ -13,9 +13,9 @@ MP4 per trip) recorded in the session notes that started this plan.
 
 | # | Decision |
 |---|---|
-| 1 | **The trip is the unit.** Recordings are joined to trips by time overlap; both entry points (Gravações, ENERGIA › Viagens) stay and link to the trip. |
+| 1 | **The trip is the unit.** Recordings are joined to trips by time overlap; one list, ENERGIA › Viagens, holds both (owner, 2026-12-13; before, Gravações was a list of its own). Gravações opens it filtered to video. A recording outside any trip has a row of its own, "Sem viagem". |
 | 2 | **The trip player is today's `RecordingPlayer`, enhanced**, not a new screen. Same video, same page-drawn panel, same map. |
-| 3 | **ENERGIA stays light.** It only gains a camera icon on rows with video and an "ABRIR ›" shortcut into the trip player. No timeline or video inside the popup. |
+| 3 | **ENERGIA stays light.** Rows gain a camera and a cloud icon; a trip with video gains ABRIR ›, ENVIAR, ★ and delete (the video, never the trip). GRAVAR sits above the list, and the gear holds Câmera, Armazenamento and Nuvem. No timeline or video inside the popup. |
 | 4 | **One wide chart, not stacked lanes.** The bottom scrubber becomes a full-width chart with toggle chips: Velocidade, Potência, RPM, Consumo, Tanque, Bateria. Up to 3 lines at once, each on its own scale; the cursor is shared with the video. |
 | 5 | **Burndown in two forms:** Tanque and Bateria lines on the chart, with a dashed forecast; and the range left (EV km, fuel km) beside the panel's battery and fuel bars. The full cycle burndown stays in the range popup and the phone's Ciclos tab. |
 | 6 | **YouTube-style controls.** Play/pause, ±10 s, speed, Fechar, Viagens and Dados float on the video and fade after 3 s. A fullscreen icon sits at the video's bottom right. |
@@ -29,7 +29,8 @@ MP4 per trip) recorded in the session notes that started this plan.
 
 ## What exists today (surveyed 2026-12-06)
 
-- **Gravações**: camera tap menu › Gravações, Studio "Dados" tab. A flat list (`_recorderStudioFields`,
+- **Gravações** (with `h6_trip_group` off; on, it is part of Viagens, decision 1): camera tap menu ›
+  Gravações, Studio "Dados" tab. A flat list (`_recorderStudioFields`,
   `recItems`): date, time span, length, size, star, delete. `CameraRecorder.listRecordings()` gives
   `{id, start, end, bytes, kept, live}` per `RecordingGroups.Group` (one-minute clips, gaps of
   15 s or less merged). Clip names are local time: `cam-YYYYMMDD-HHMMSS.mp4`, with a `.tlm` sidecar.
@@ -214,22 +215,33 @@ Phone, after the car:
     The link is plain HTTP: whoever is on that Wi-Fi and has the code can open it while it is up.
     Still to test: iPhone Photos, an Android gallery, speed over the car's Wi-Fi.
 
-    **Google Drive copy** (owner, 2026-12-13: Drive first, chosen trips only; automatic sending and
-    other providers later). VIAGENS › EXPORTAR › DRIVE, with `h6_trip_group` on. The first time, the
-    dialog shows Google's code to type on the phone; then it asks once about the joined Wi-Fi.
-    - `DriveClient` (requests), `DriveUpload` (one trip, resumable) and `CloudCopy` (account, queue,
-      networks). The file is the same MP4 as above, trip data included, in a folder "Impulse".
-      Scope `drive.file`: the app sees only files it made. No server of ours is involved.
-    - Sends only in P, not while recording, and only over an approved Wi-Fi, through that network
-      explicitly: never the car's mobile data. Signing in may use any network. An upload cut short
-      goes on where it stopped, after a restart too. The video in the car stays.
-    - The access token and the queue are in the app's private storage. Desconectar (Dados › DESTINO)
-      withdraws the access at Google and forgets everything.
-    - **Key.** The repository is public, so the Google client is not in it: `drive.clientId` and
-      `drive.clientSecret` in `local.properties`, or `DRIVE_CLIENT_ID` / `DRIVE_CLIENT_SECRET` in the
-      environment. Type "TVs and limited input devices"; the consent screen must be published (in
-      "Testing", Google ends every sign-in after 7 days). Without a key DRIVE says it is not set up.
-    - Tested against a fake Google (`DriveClientTest`), not yet with a real account or in the car.
+    **Cloud copy** (owner, 2026-12-13). A trip's ENVIAR, or NUVEM after EXPORTAR, with
+    `h6_trip_group` on. The driver picks Google Drive or the other provider and scans one QR code;
+    the phone shows the provider's own sign-in, and the car connects by itself. No code is typed, and
+    the phone can be on any network.
+    - `CloudLogin` (the code and the wait), `CloudStore` with `DriveClient` and its sibling
+      (requests), `CloudUpload` (one trip, resumable), `CloudCopy` (account, queue, networks). The
+      file is the same MP4 as above, trip data included, in a folder "Impulse" on Drive or the app's
+      own folder elsewhere. On Drive the scope is `drive.file`: only files the app made.
+    - **Sign-in page** (`relay/`, on a public address). It sends the phone to the provider and holds
+      the one-time code, at most 10 minutes, until the car takes it. The QR code carries only hashes:
+      the car keeps the key that collects the code and the verifier that makes it usable, so neither
+      the page nor someone who photographs the screen can use it. No token, video or trip goes there.
+    - Sends only in P, not while recording, over any joined Wi-Fi that Android does not call metered
+      (a phone's hotspot usually is), through that network explicitly: never the car's mobile data.
+      Signing in may use any network. An upload cut short goes on where it stopped, after a restart
+      too. The video in the car stays.
+    - "Enviar" (the gear): Escolhidas, the default, or Todas, which sends each trip with video that
+      ends after it was switched on.
+    - The access token and the queue are in the app's private storage. Desconectar withdraws the
+      access at the provider and forgets everything.
+    - **Keys.** The repository is public, so none are in it: `cloud.relayUrl`, `drive.clientId`,
+      `drive.clientSecret` and the other provider's key in `local.properties` or the environment
+      (`app/build.gradle`). The Google client is of type "Web application" with the page's `/done` as
+      redirect; its consent screen must be published (in "Testing", Google ends every sign-in after 7
+      days). Without them the dialog says the provider is not available.
+    - Tested against fake servers (`CloudStoreTest`, `scripts/test-login-relay.mjs`), not yet with a
+      real account or in the car.
 12. **Web app shell**: installed from a static https page that holds no data; "Baixar do carro"
     opens the car's page, "Importar" brings the file into the app's library.
 13. **Viagens home and trip detail** on the same shared pieces, then **Gravações**, then

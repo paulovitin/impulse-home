@@ -27,11 +27,11 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-/** DriveClient and DriveUpload against a small Google of our own: no account, no network. */
-public class DriveClientTest {
+/** CloudLogin, DriveClient, DropboxClient and CloudUpload against small servers of our own: no account, no network. */
+public class CloudStoreTest {
     private Google google;
-    private DriveClient drive;
-    private final DriveClient.Net net = url -> (HttpURLConnection) url.openConnection();
+    private CloudStore drive;
+    private final CloudStore.Net net = url -> (HttpURLConnection) url.openConnection();
 
     @Before
     public void start() throws IOException {
@@ -45,19 +45,76 @@ public class DriveClientTest {
     }
 
     @Test
-    public void signsInWithACodeTypedOnThePhone() throws IOException {
-        DriveClient.Login l = drive.startLogin(net);
-        assertEquals("GQVQ-JKEC", l.userCode);
-        assertEquals("https://www.google.com/device", l.url);
-        assertTrue(google.lastBody.contains("client_id=id%261&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.file"));
-        refused(428, "authorization_pending", () -> drive.finishLogin(net, l.deviceCode));
-        google.approved = true;
-        DriveClient.Tokens t = drive.finishLogin(net, l.deviceCode);
+    public void signsInFromThePhone() throws IOException {
+        CloudLogin l = new CloudLogin(google.url, "gdrive");
+        String[] qr = l.url.substring(google.url.length()).split("/");
+        assertEquals("g", qr[1]);
+        assertEquals(CloudLogin.hash(l.verifier), qr[3]);
+        assertTrue(qr[2].matches("[A-Za-z0-9_-]{43}"));
+        assertNull(l.take(net));
+        assertEquals("what the car shows is the hash of what it asks with", qr[2], CloudLogin.hash(google.lastBody));
+        google.taken = "{\"code\":\"4/abc\"}";
+        String code = l.take(net);
+        assertEquals("4/abc", code);
+        CloudStore.Tokens t = drive.exchange(net, l, code);
+        assertTrue(google.lastBody.contains("code=4%2Fabc&code_verifier=" + l.verifier + "&redirect_uri="));
         assertEquals("access-1", t.access);
         assertEquals("1/refresh", t.refresh);
         assertNull(drive.refresh(net, t.refresh).refresh);
+        assertEquals("a@example.com", drive.account(net, "access-1"));
         drive.revoke(net, t.refresh);
         refused(400, "invalid_grant", () -> drive.refresh(net, t.refresh));
+        google.taken = "{\"error\":\"denied\"}";
+        refused(403, "denied", () -> l.take(net));
+        assertTrue(new CloudLogin("https://x", "dropbox").url.startsWith("https://x/d/"));
+    }
+
+    @Test
+    public void hashesAsTheRelayDoes() {
+        // RFC 7636, appendix B.
+        assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", CloudLogin.hash("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
+    }
+
+    // The same upload, to Dropbox.
+
+    @Test
+    public void dropboxSendsAndGoesOn() throws Exception {
+        drive = new DropboxClient(google.url, google.url, "id", "s3cret");
+        Fixture f = new Fixture(20_000_000);
+        google.dropAfter = 11_000_000;
+        try {
+            f.send(new Always());
+            fail();
+        } catch (CloudStore.Refused e) {
+            throw e;
+        } catch (IOException expected) {
+            // the connection
+        }
+        assertEquals("id:1", f.send(new Always()));
+        assertArrayEquals(f.whole(), google.file);
+        assertEquals("one upload, not two", 1, google.sessions);
+        assertTrue(google.name.startsWith("/viagem-") && google.name.endsWith(".mp4"));
+        assertTrue(drive.exists(net, "access-1", "id:1"));
+        assertFalse(drive.exists(net, "access-1", "id:2"));
+        assertEquals("b@example.com", drive.account(net, "access-1"));
+    }
+
+    @Test
+    public void dropboxStartsOverAndSaysFull() throws Exception {
+        drive = new DropboxClient(google.url, google.url, "id", "s3cret");
+        Fixture f = new Fixture(50_000);
+        f.job.session = "gone/viagem.mp4";
+        f.job.signature = f.videos.get(0).signature();
+        f.send(new Always());
+        assertArrayEquals(f.whole(), google.file);
+        google.full = true;
+        Fixture g = new Fixture(50_000);
+        try {
+            g.send(new Always());
+            fail();
+        } catch (CloudStore.Refused e) {
+            assertTrue(drive.isFull(e));
+        }
     }
 
     @Test
@@ -86,17 +143,17 @@ public class DriveClientTest {
         try {
             f.send(new Always());
             fail();
-        } catch (DriveClient.Refused e) {
+        } catch (CloudStore.Refused e) {
             throw e;
         } catch (IOException expected) {
             // the connection
         }
         long had = google.held.size();
-        assertTrue(had >= DriveClient.CHUNK && had < 20_000_000);
+        assertTrue(had >= CloudStore.CHUNK && had < 20_000_000);
         f.send(new Always());
         assertArrayEquals(f.whole(), google.file);
         assertEquals("one upload, not two", 1, google.sessions);
-        assertTrue("only the rest is sent again", google.received < f.whole().length + DriveClient.CHUNK);
+        assertTrue("only the rest is sent again", google.received < f.whole().length + CloudStore.CHUNK);
     }
 
     @Test
@@ -107,11 +164,11 @@ public class DriveClientTest {
         try {
             f.send(host);
             fail();
-        } catch (DriveUpload.Paused expected) {
+        } catch (CloudUpload.Paused expected) {
             assertTrue(host.at >= 9_000_000 && host.at < 10_000_000);
         }
         // As after a restart: only what was saved is left.
-        DriveUpload.Job again = new DriveUpload.Job(f.job.trip, f.job.askedAt);
+        CloudUpload.Job again = new CloudUpload.Job(f.job.trip, f.job.askedAt);
         again.part = f.job.part;
         again.session = f.job.session;
         again.signature = f.job.signature;
@@ -135,7 +192,7 @@ public class DriveClientTest {
         try {
             g.send(host);
             fail();
-        } catch (DriveUpload.Paused expected) {
+        } catch (CloudUpload.Paused expected) {
             // now the trip's data changes
         }
         int before = google.sessions;
@@ -167,10 +224,10 @@ public class DriveClientTest {
 
     @Test
     public void readsTheAnswers() {
-        assertEquals("a\"b/cé", DriveClient.field("{\"x\": 1, \"k\" : \"a\\\"b\\/c\\u00e9\"}", "k"));
-        assertEquals("1800", DriveClient.field("{\"expires_in\": 1800}", "expires_in"));
-        assertNull(DriveClient.field("{\"error\": {\"code\": 403}}", "error"));
-        assertNull(DriveClient.field("{\"k\": null}", "k"));
+        assertEquals("a\"b/cé", CloudStore.field("{\"x\": 1, \"k\" : \"a\\\"b\\/c\\u00e9\"}", "k"));
+        assertEquals("1800", CloudStore.field("{\"expires_in\": 1800}", "expires_in"));
+        assertNull(CloudStore.field("{\"error\": {\"code\": 403}}", "error"));
+        assertNull(CloudStore.field("{\"k\": null}", "k"));
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────
@@ -182,7 +239,7 @@ public class DriveClientTest {
     private static void refused(int code, String reason, Call call) {
         try {
             call.run();
-        } catch (DriveClient.Refused e) {
+        } catch (CloudStore.Refused e) {
             assertEquals(code, e.code);
             assertEquals(reason, e.reason);
             return;
@@ -192,7 +249,7 @@ public class DriveClientTest {
         fail("not refused");
     }
 
-    private static class Always implements DriveUpload.Host {
+    private static class Always implements CloudUpload.Host {
         long until = Long.MAX_VALUE;
         long at;
 
@@ -218,7 +275,7 @@ public class DriveClientTest {
         final List<TripMp4.Source> clips = new ArrayList<>();
         String data = "{\"trips\":[]}";
         List<TripExportSite.Video> videos;
-        DriveUpload.Job job = new DriveUpload.Job(1_796_925_736_000L, 5);
+        CloudUpload.Job job = new CloudUpload.Job(1_796_925_736_000L, 5);
 
         Fixture(int size) throws IOException {
             File f = new File(dir, "cam-20261210-150216.mp4");
@@ -237,8 +294,8 @@ public class DriveClientTest {
             return out.toByteArray();
         }
 
-        String send(DriveUpload.Host host) throws IOException {
-            return DriveUpload.send(drive, net, "access-1", "folder-1", videos, job, host);
+        String send(CloudUpload.Host host) throws IOException {
+            return CloudUpload.send(drive, net, "access-1", "folder-1", videos, job, host);
         }
     }
 
@@ -246,7 +303,8 @@ public class DriveClientTest {
     private static final class Google implements Closeable {
         final ServerSocket socket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         final String url = "http://127.0.0.1:" + socket.getLocalPort();
-        volatile boolean approved, revoked, full;
+        volatile boolean revoked, full;
+        volatile String taken = "{\"error\":\"pending\"}";
         volatile int folders, sessions;
         volatile long dropAfter = -1, received, length;
         volatile String lastBody = "", name = "";
@@ -272,12 +330,13 @@ public class DriveClientTest {
             String line = line(in);
             if (line == null) return;
             String method = line.split(" ")[0], path = line.split(" ")[1];
-            String auth = "", range = "";
+            String auth = "", range = "", arg = "";
             long n = 0;
             for (String h; (h = line(in)) != null && !h.isEmpty(); ) {
                 String l = h.toLowerCase(Locale.US);
                 if (l.startsWith("content-length:")) n = Long.parseLong(h.substring(15).trim());
                 if (l.startsWith("authorization:")) auth = h.substring(14).trim();
+                if (l.startsWith("dropbox-api-arg:")) arg = h.substring(16).trim();
                 if (l.startsWith("content-range:")) range = h.substring(14).trim();
                 if (l.startsWith("x-upload-content-length:")) length = Long.parseLong(h.substring(24).trim());
             }
@@ -285,15 +344,17 @@ public class DriveClientTest {
                 session(s, in, path, range, n);
                 return;
             }
+            if (path.startsWith("/2/files/upload_session/")) {
+                dropbox(s, in, path.substring(24), arg, n);
+                return;
+            }
             byte[] body = new byte[(int) n];
             for (int at = 0; at < n; ) at += in.read(body, at, (int) n - at);
             lastBody = new String(body, StandardCharsets.UTF_8);
-            if (path.equals("/device/code")) {
-                answer(s, 200, "", "{\n  \"device_code\": \"4/4-GMM\",\n  \"user_code\": \"GQVQ-JKEC\",\n"
-                        + "  \"verification_url\": \"https:\\/\\/www.google.com\\/device\",\n  \"expires_in\": 1800,\n  \"interval\": 5\n}");
-            } else if (path.equals("/token") && lastBody.contains("device_code=4%2F4-GMM")) {
-                if (!approved) answer(s, 428, "", "{\"error\": \"authorization_pending\", \"error_description\": \"Precondition Required\"}");
-                else answer(s, 200, "", "{\"access_token\": \"access-1\", \"expires_in\": 3920, \"refresh_token\": \"1/refresh\", \"token_type\": \"Bearer\"}");
+            if (path.equals("/take")) {
+                answer(s, 200, "", taken);
+            } else if (path.equals("/token") && lastBody.contains("grant_type=authorization_code")) {
+                answer(s, 200, "", "{\"access_token\": \"access-1\", \"expires_in\": 3920, \"refresh_token\": \"1/refresh\", \"token_type\": \"Bearer\"}");
             } else if (path.equals("/token")) {
                 if (revoked || !lastBody.contains("client_secret=s3cret")) answer(s, 400, "", "{\"error\": \"invalid_grant\"}");
                 else answer(s, 200, "", "{\"access_token\": \"access-2\", \"expires_in\": 3920}");
@@ -302,12 +363,19 @@ public class DriveClientTest {
                 answer(s, 200, "", "{}");
             } else if (!auth.equals("Bearer access-1")) {
                 answer(s, 401, "", "{\"error\": {\"code\": 401, \"errors\": [{\"reason\": \"authError\"}]}}");
+            } else if (path.startsWith("/drive/v3/about")) {
+                answer(s, 200, "", "{\"user\": {\"emailAddress\": \"a@example.com\"}}");
+            } else if (path.equals("/2/users/get_current_account")) {
+                answer(s, 200, "", "{\"account_id\": \"x\", \"email\": \"b@example.com\"}");
+            } else if (path.equals("/2/files/get_metadata")) {
+                if (lastBody.equals("{\"path\":\"id:1\"}")) answer(s, 200, "", "{\"id\": \"id:1\"}");
+                else answer(s, 409, "", "{\"error_summary\": \"path/not_found/..\", \"error\": {\".tag\": \"path\"}}");
             } else if (path.startsWith("/upload/drive/v3/files?uploadType=resumable")) {
                 if (full) {
                     answer(s, 403, "", "{\"error\": {\"errors\": [{\"domain\": \"global\", \"reason\": \"storageQuotaExceeded\"}], \"code\": 403}}");
                     return;
                 }
-                name = DriveClient.field(lastBody, "name");
+                name = CloudStore.field(lastBody, "name");
                 held = new ByteArrayOutputStream();
                 sessions++;
                 answer(s, 200, "Location: " + url + "/session/" + sessions + "\r\n", "");
@@ -321,6 +389,43 @@ public class DriveClientTest {
                 answer(s, 200, "", "{\"trashed\": false}");
             } else {
                 answer(s, 404, "", "{\"error\": {\"errors\": [{\"reason\": \"notFound\"}]}}");
+            }
+        }
+
+        private void dropbox(Socket s, InputStream in, String step, String arg, long n) throws IOException {
+            if (step.equals("start")) {
+                held = new ByteArrayOutputStream();
+                sessions++;
+                answer(s, 200, "", "{\"session_id\": \"s" + sessions + "\"}");
+                return;
+            }
+            if (!("s" + sessions).equals(CloudStore.field(arg, "session_id"))) {
+                answer(s, 409, "", "{\"error_summary\": \"not_found/..\", \"error\": {\".tag\": \"not_found\"}}");
+                return;
+            }
+            boolean right = Long.parseLong(CloudStore.field(arg, "offset")) == held.size();
+            byte[] buf = new byte[64 * 1024];
+            for (long left = n; left > 0; ) {
+                int k = in.read(buf, 0, (int) Math.min(buf.length, left));
+                if (k < 0) return;
+                if (right) held.write(buf, 0, k);
+                received += k;
+                left -= k;
+                if (dropAfter >= 0 && received > dropAfter) {
+                    dropAfter = -1;
+                    return;
+                }
+            }
+            if (!right) {
+                answer(s, 409, "", "{\"error_summary\": \"incorrect_offset/..\", \"error\": {\".tag\": \"incorrect_offset\", \"correct_offset\": " + held.size() + "}}");
+            } else if (step.equals("append_v2")) {
+                answer(s, 200, "", "null");
+            } else if (full) {
+                answer(s, 409, "", "{\"error_summary\": \"path/insufficient_space/..\", \"error\": {\".tag\": \"path\"}}");
+            } else {
+                name = CloudStore.field(arg, "path");
+                file = held.toByteArray();
+                answer(s, 200, "", "{\"name\": \"x\", \"id\": \"id:1\"}");
             }
         }
 

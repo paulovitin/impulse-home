@@ -259,11 +259,17 @@ const CHECKS = {
   'closing the code stops the link': ({ html }) =>
     (method(html, '_closeEnergyExportQr') || '').includes('b.stopExportLink()')
     && html.includes('energyTripPick: null, energyExportDialog: false, energyExportQr: null, energyDrive: null'),
-  // Only chosen trips, only where the driver turned trips-and-video on; EXPORTAR TUDO has no DRIVE.
-  'the Drive copy is asked for, trip by trip': ({ html }) =>
-    (method(html, '_energyExportCanDrive') || '').includes('return this._tripGroupOn() && ')
+  // Only chosen trips, only where the driver turned trips-and-video on; EXPORTAR TUDO has no NUVEM.
+  'the cloud copy is asked for, trip by trip': ({ html }) =>
+    (method(html, '_energyCanCloud') || '').includes('return this._tripGroupOn() && ')
+    && (method(html, '_energyExportCanDrive') || '').includes('(this.state.energyExportStarts || []).length > 0')
     && html.split('{{ focusedConsumptionDriveOpen }}').length === 2
     && html.indexOf('{{ focusedConsumptionDriveOpen }}') > html.indexOf('data-export-dialog="1"'),
+  // One list for trips and video: every way into Gravações leads to VIAGENS, and Dados is gone.
+  'recordings live with the trips, once': ({ html }) =>
+    html.includes('desksShowData: (!this._energyRecOn() && (')
+    && html.split("_openDesktopStudio('data')").length === 2
+    && (method(html, '_openRecordings') || '').includes("energyTab: 'trips', energyTripFilter: 'video'"),
   'a sign-in left unfinished is cancelled': ({ html }) =>
     (method(html, '_closeEnergyDrive') || '').includes("this._cloudAct('cancel')"),
 };
@@ -342,8 +348,10 @@ const MUTANTS = {
     'const video = this._tripGroupOn() && ', 'const video = ') }),
   'closing the code stops the link': (s) => ({ ...s, html: s.html.replace(
     "    try { if (b && typeof b.stopExportLink === 'function') b.stopExportLink(); } catch (e) {}\n", '') }),
-  'the Drive copy is asked for, trip by trip': (s) => ({ ...s, html: s.html.replace(
-    'return this._tripGroupOn() && st.state', 'return st.state') }),
+  'the cloud copy is asked for, trip by trip': (s) => ({ ...s, html: s.html.replace(
+    'return this._tripGroupOn() && !!b && typeof b.sendTripsToCloud', 'return !!b && typeof b.sendTripsToCloud') }),
+  'recordings live with the trips, once': (s) => ({ ...s, html: s.html.replace(
+    'desksShowData: (!this._energyRecOn() && (', 'desksShowData: ((') }),
   'a sign-in left unfinished is cancelled': (s) => ({ ...s, html: s.html.replace(
     "this._cloudAct('cancel');\n    this._uiOnly", 'this._uiOnly') }),
 };

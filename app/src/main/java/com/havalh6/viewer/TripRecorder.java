@@ -549,10 +549,12 @@ final class TripRecorder implements TripEngine.Listener {
         return t;
     }
 
-    /** DRIVE in the export dialog: queues that export's trips that have video (CloudCopy.send). */
-    String sendToCloud(String zipName) {
+    /** ENVIAR: of these trips, the ones with video go to the driver's cloud (CloudCopy.send). */
+    String sendToCloud(java.util.Set<Long> chosen) {
         List<Long> starts = new ArrayList<>();
-        for (TripExportSite.Trip t : exportVideos(zipName)) starts.add(t.startMs);
+        for (long start : chosen) {
+            if (!CameraRecorder.get(app).tripClips(start, new long[2]).isEmpty()) starts.add(start);
+        }
         return CloudCopy.get(app).send(starts);
     }
 

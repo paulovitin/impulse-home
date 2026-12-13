@@ -165,10 +165,10 @@ final class TripBridge {
         return recorder.exportLinkStatusJson();
     }
 
-    /** DRIVE: the chosen trips' video to the driver's own Drive. {state: queued | none | off}. */
+    /** ENVIAR: these trips' video (start times, comma-separated) to the driver's own cloud. {state: queued | none | off}. */
     @JavascriptInterface
-    public String sendTripsToCloud(String zipName) {
-        return recorder.sendToCloud(zipName);
+    public String sendTripsToCloud(String startMsList) {
+        return recorder.sendToCloud(TripExport.parseStarts(startMsList));
     }
 
     /** Closing the code stops the server at once. */

@@ -64,7 +64,7 @@ const BANNED = [
   [new RegExp('NEWS' + 'EEK'), 'a private Wi-Fi name'],
   [new RegExp('Char' + 'itas'), 'a home location'],
   [new RegExp('\\bvan' + 'es\\b', 'i'), 'a local account name'],
-  [new RegExp('Drop' + 'box'), 'a personal cloud folder'],
+  [new RegExp('Drop' + 'box[\\\\/]'), 'a personal cloud folder'],
   [new RegExp('\\.cod' + 'ex[\\\\/]work' + 'trees'), 'an AI-agent worktree path'],
   [new RegExp('CODEX_' + 'NODE_MODULES'), 'an AI-agent environment variable'],
   [new RegExp('192\\.168\\.33\\.1' + '55'), 'a private LAN address'],

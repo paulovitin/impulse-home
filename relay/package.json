@@ -1,0 +1,7 @@
+{
+  "name": "impulse-login-relay",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "dependencies": { "@vercel/functions": "^3.0.0" }
+}

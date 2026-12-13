@@ -1,0 +1,126 @@
+package com.havalh6.viewer;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+
+/**
+ * Dropbox. The app is registered for "App folder" access: it sees only its own folder (Aplicativos/…),
+ * never the rest of the account, so there is no folder to find or make.
+ */
+final class DropboxClient extends CloudStore {
+    private final String api;
+    private final String content;
+
+    DropboxClient(String id, String secret) {
+        this("https://api.dropboxapi.com", "https://content.dropboxapi.com", id, secret);
+    }
+
+    DropboxClient(String api, String content, String id, String secret) {
+        super(api + "/oauth2/token", id, secret);
+        this.api = api;
+        this.content = content;
+    }
+
+    /** Dropbox withdraws by access token, which ends the refresh token too. */
+    @Override
+    void revoke(Net net, String refreshToken) throws IOException {
+        request(net, "POST", api + "/2/auth/token/revoke", refresh(net, refreshToken).access, null);
+    }
+
+    @Override
+    String account(Net net, String access) throws IOException {
+        String mail = field(request(net, "POST", api + "/2/users/get_current_account", access, null), "email");
+        return mail == null ? "" : mail;
+    }
+
+    @Override
+    boolean isFull(Refused e) {
+        return e.code == 409 && e.reason.contains("insufficient_space");
+    }
+
+    @Override
+    String folder(Net net, String access, String name) {
+        return "";
+    }
+
+    @Override
+    boolean exists(Net net, String access, String fileId) throws IOException {
+        try {
+            request(net, "POST", api + "/2/files/get_metadata", access, "{\"path\":" + quote(fileId) + "}");
+            return true;
+        } catch (Refused e) {
+            if (e.code == 409) return false;
+            throw e;
+        }
+    }
+
+    /** The name is given only when the file is finished, so it travels in the session: "ID/NAME". */
+    @Override
+    String startUpload(Net net, String access, String folder, String name, long length) throws IOException {
+        return need(upload(net, access, "start", "{\"close\":false}", 0, null), "session_id") + "/" + name;
+    }
+
+    /** Dropbox has no question for this: an empty append at the wrong place is answered with the right one. */
+    @Override
+    Progress progress(Net net, String access, String session, long length) throws IOException {
+        Progress p = new Progress();
+        try {
+            append(net, access, session, 0, 0, null);
+        } catch (Refused e) {
+            p.next = offset(e, length);
+        }
+        return p.next == length ? finish(net, access, session, length) : p;
+    }
+
+    @Override
+    Progress put(Net net, String access, String session, long from, long to, long length, Body body) throws IOException {
+        Progress p = new Progress();
+        try {
+            append(net, access, session, from, to - from, body);
+            p.next = to;
+        } catch (Refused e) {
+            p.next = offset(e, length);
+        }
+        return p.next == length ? finish(net, access, session, length) : p;
+    }
+
+    private static long offset(Refused e, long length) throws IOException {
+        long at = e.code == 409 && e.reason.startsWith("incorrect_offset") ? number(e.body, "correct_offset", -1) : -1;
+        if (at < 0) throw e;
+        if (at > length) throw new IOException("bad offset");
+        return at;
+    }
+
+    private Progress finish(Net net, String access, String session, long length) throws IOException {
+        Progress p = new Progress();
+        p.next = length;
+        p.fileId = need(upload(net, access, "finish", "{\"cursor\":" + cursor(session, length) + ",\"commit\":{\"path\":"
+                + quote("/" + session.substring(session.indexOf('/') + 1)) + ",\"mode\":\"add\",\"autorename\":true}}", 0, null), "id");
+        return p;
+    }
+
+    private void append(Net net, String access, String session, long at, long n, Body body) throws IOException {
+        upload(net, access, "append_v2", "{\"cursor\":" + cursor(session, at) + ",\"close\":false}", n, body);
+    }
+
+    private static String cursor(String session, long at) {
+        return "{\"session_id\":" + quote(session.substring(0, session.indexOf('/'))) + ",\"offset\":" + at + "}";
+    }
+
+    private String upload(Net net, String access, String step, String arg, long n, Body body) throws IOException {
+        HttpURLConnection c = open(net, "POST", content + "/2/files/upload_session/" + step, access);
+        try {
+            c.setRequestProperty("Content-Type", "application/octet-stream");
+            c.setRequestProperty("Dropbox-API-Arg", arg);
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(n);
+            try (OutputStream out = c.getOutputStream()) {
+                if (body != null) body.write(out);
+            }
+            return check(c);
+        } finally {
+            c.disconnect();
+        }
+    }
+}

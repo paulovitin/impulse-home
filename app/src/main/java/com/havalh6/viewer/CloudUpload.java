@@ -8,9 +8,9 @@ import java.util.List;
 /**
  * Sends one trip's video (one file, or more when the clips were encoded differently) and can stop
  * at any byte and go on later, after a restart too. {@link Job} is what must be kept for that.
- * Pure Java: DriveClientTest.
+ * Pure Java: CloudStoreTest.
  */
-final class DriveUpload {
+final class CloudUpload {
     /** Where a trip's upload stands. CloudCopy stores it each time {@link Host#save} is called. */
     static final class Job {
         final long trip;
@@ -43,10 +43,10 @@ final class DriveUpload {
         }
     }
 
-    private DriveUpload() {}
+    private CloudUpload() {}
 
     /** All of {@code videos} into {@code folder}; returns the last file's id. */
-    static String send(DriveClient drive, DriveClient.Net net, String access, String folder,
+    static String send(CloudStore drive, CloudStore.Net net, String access, String folder,
             List<TripExportSite.Video> videos, Job job, Host host) throws IOException {
         long total = 0, before = 0;
         for (TripExportSite.Video v : videos) total += v.length();
@@ -66,14 +66,14 @@ final class DriveUpload {
         return last;
     }
 
-    private static String file(DriveClient drive, DriveClient.Net net, String access, String folder,
+    private static String file(CloudStore drive, CloudStore.Net net, String access, String folder,
             TripExportSite.Video v, Job job, Host host, long before, long total) throws IOException {
         long length = v.length();
-        DriveClient.Progress p = null;
+        CloudStore.Progress p = null;
         if (job.session != null && job.signature == v.signature()) {
             try {
                 p = drive.progress(net, access, job.session, length);
-            } catch (DriveClient.Refused e) {
+            } catch (CloudStore.Refused e) {
                 // Expired after a week, or forgotten: start over. 401 is the token's, not the session's.
                 if (e.code == 401 || e.code >= 500) throw e;
             }
@@ -83,10 +83,10 @@ final class DriveUpload {
             job.session = drive.startUpload(net, access, folder, v.name(), length);
             job.signature = v.signature();
             host.save();
-            p = new DriveClient.Progress();
+            p = new CloudStore.Progress();
         }
         while (p.fileId == null) {
-            long from = p.next, to = Math.min(length, from + DriveClient.CHUNK);
+            long from = p.next, to = Math.min(length, from + CloudStore.CHUNK);
             // All bytes in but no file yet: ask again rather than send an empty range.
             p = from == to ? drive.progress(net, access, job.session, length)
                     : drive.put(net, access, job.session, from, to, length,
