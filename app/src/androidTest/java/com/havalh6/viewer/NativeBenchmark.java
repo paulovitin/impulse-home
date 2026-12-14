@@ -53,6 +53,12 @@ public final class NativeBenchmark extends Instrumentation {
         try {
             pkg = getTargetContext().getPackageName();
             check(pkg.equals("com.havalh6.viewer.nativepreview"),"Use -PnativePreview");
+            if ("persistence".equals(options.getString("scenarios"))) {
+                NativeTripPersistenceCheck.verify(getTargetContext(), report);
+                report.putString("result","PASS");
+                result = Activity.RESULT_OK;
+                return;
+            }
             int repeats = Math.min(10,Math.max(1,Integer.parseInt(options.getString("runs","3"))));
             duration = Math.max(2500,Math.min(60000,Integer.parseInt(options.getString("ms","10000"))));
             Intent start = new Intent(getTargetContext(),MainActivity.class);

@@ -25,6 +25,7 @@ Measurements identify the device and build used for each result.
 | [vehicle-data-and-impulse](engineering/vehicle-data-and-impulse.md) | Refuel detection, the fuel-litres derivation, hazard and mirror findings, the navigation card's geocoder, the range forecast ledger |
 | [assets-build-and-devices](engineering/assets-build-and-devices.md) | The asset bundle, retiring and editing models, standalone bodies, reaching the car and the emulator |
 | [state-machines](engineering/state-machines.md) | Field inventory, TLA+ models, Java replay, regression witnesses and scope |
+| [Baseline and audit ledger](LEDGER.md) | Build, coverage, performance samples, module review, open findings and mutation results |
 | [testing](engineering/testing.md) | The test base, the lists that shape a run, CI, and how to keep it current |
 
 ## Emulator measurements

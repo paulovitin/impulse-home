@@ -280,13 +280,20 @@ final class TripEngine {
     }
 
     void onLocation(double latitude, double longitude, double altitude, double accuracyM, long t) {
+        onLocation(latitude, longitude, altitude, accuracyM, t, 0);
+    }
+
+    void onLocation(double latitude, double longitude, double altitude, double accuracyM,
+                    long t, long ageNanos) {
+        // Integrate vehicle signals at receipt. Only the GPS fix predates this callback.
         advance(t);
+        if (ageNanos < 0 || ageNanos > FIX_FRESH_MS * 1_000_000L) return;
         if (Double.isNaN(latitude) || Double.isNaN(longitude)) return;
         if (!(accuracyM <= FIX_MAX_ACCURACY_M)) return;
         lat = latitude;
         lon = longitude;
         alt = altitude;
-        fixT = t;
+        fixT = t - (ageNanos + 999_999L) / 1_000_000L;
         if (!st.open) return;
         if (Double.isNaN(st.startLat)) {
             st.startLat = latitude;
@@ -523,7 +530,7 @@ final class TripEngine {
         long interval = moving ? POINT_MOVING_MS : POINT_STOPPED_MS;
         if (st.lastPointT == 0 || t - st.lastPointT >= interval) {
             st.lastPointT = t;
-            boolean fresh = fixT > 0 && t - fixT <= FIX_FRESH_MS;
+            boolean fresh = freshFix(t, FIX_FRESH_MS);
             double kw = !Double.isNaN(volt) && !Double.isNaN(amp) ? volt * amp / 1000.0 : Double.NaN;
             listener.onPoint(st.startMs, new TripPoint(t,
                     fresh ? lat : Double.NaN, fresh ? lon : Double.NaN, fresh ? alt : Double.NaN,
@@ -626,6 +633,10 @@ final class TripEngine {
         }
     }
 
+    private boolean freshFix(long t, long limit) {
+        return fixT > 0 && t >= fixT && t - fixT <= limit;
+    }
+
     private void open(long t) {
         st = new TripState();
         st.open = true;
@@ -643,7 +654,7 @@ final class TripEngine {
         st.socEnd = soc;
         st.rawFirst.putAll(latestRaw);
         st.rawLast.putAll(latestRaw);
-        if (fixT > 0 && t - fixT <= 30_000L) {
+        if (freshFix(t, 30_000L)) {
             st.startLat = lat;
             st.startLon = lon;
             st.endLat = lat;

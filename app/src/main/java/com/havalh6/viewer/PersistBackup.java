@@ -81,17 +81,20 @@ final class PersistBackup {
     }
 
     /**
-     * Run before anything opens trips.db. Seeds the local file from whichever
-     * shared copy has more trips when the local one is empty, then absorbs both
-     * shared copies into it. The marker stays off until that absorb kept every
-     * trip, so the next launch tries again instead of backing an empty file up.
+     * Run before anything opens trips.db. Seed only an empty local store,
+     * then merge history from both copies. Leave the marker off if the
+     * resulting count falls below either copy so the next launch tries again.
      * NativeDesktopView imports settings separately from the shared snapshot.
      */
-    static synchronized void restoreIfFresh(Context c) {
+    static void restoreIfFresh(Context c) {
+        restoreIfFresh(c, dir());
+    }
+
+    static synchronized void restoreIfFresh(Context c, File directory) {
         if (marker(c).exists() || !hasPermission(c)) return;
         File local = c.getDatabasePath(TRIPS);
-        File shared = new File(dir(), TRIPS);
-        File bak = new File(dir(), TRIPS + ".bak");
+        File shared = new File(directory, TRIPS);
+        File bak = new File(directory, TRIPS + ".bak");
         try {
             int sharedN = tripCount(shared);
             int bakN = tripCount(bak);
@@ -99,23 +102,20 @@ final class PersistBackup {
                 Log.w(TAG, "trips restore unreadable; will retry");
                 return;
             }
-            if (tripCount(local) == 0) {
-                File seed = bakN > sharedN ? bak : shared;
-                if (tripCount(seed) > 0) {
-                    replaceWith(local, seed);
-                    Log.w(TAG, "trips.db seeded from " + seed.getName()
-                            + " (" + local.length() + " bytes)");
-                }
+            // The primary owns the current checkpoint, including an intentional
+            // absence. Only use the previous generation as a seed if it stands alone.
+            File seed = shared.length() > 0 ? shared : bak;
+            if (seed.length() > 0 && emptyForRestore(local)) {
+                replaceWith(local, seed);
+                Log.w(TAG, "trips.db seeded from " + seed.getName()
+                        + " (" + local.length() + " bytes)");
             }
-            if (local.isFile() && tripCount(local) > 0) {
-                SQLiteDatabase db = SQLiteDatabase.openDatabase(
-                        local.getPath(), null, SQLiteDatabase.OPEN_READWRITE);
-                try {
-                    absorb(db, shared);
-                    absorb(db, bak);
-                    checkpoint(db);
-                } finally {
-                    db.close();
+            if (local.isFile() && local.length() > 0) {
+                try (TripStore store = new TripStore(c, local.getAbsolutePath())) {
+                    SQLiteDatabase db = store.getWritableDatabase();
+                    absorb(c, db, shared);
+                    absorb(c, db, bak);
+                    if (!checkpoint(db)) return;
                 }
             }
             int best = Math.max(sharedN, bakN);
@@ -130,6 +130,22 @@ final class PersistBackup {
             return; // leave the marker off: try again next launch
         }
         markRestored(c);
+    }
+
+    // Zero closed trips can still mean a first drive is in progress.
+    private static boolean emptyForRestore(File local) {
+        if (!local.isFile() || local.length() == 0) return true;
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
+                local.getPath(), null, SQLiteDatabase.OPEN_READONLY)) {
+            for (String table : new String[]{"trips", "open_trip", "trip_points", "range_cycles",
+                    "range_samples", "trip_settings", "trip_stops", "days"}) {
+                if (!hasTable(db, "main", table)) continue;
+                try (Cursor c = db.rawQuery("SELECT 1 FROM " + table + " LIMIT 1", null)) {
+                    if (c.moveToFirst()) return false;
+                }
+            }
+            return true;
+        }
     }
 
     private static void markRestored(Context c) {
@@ -163,23 +179,26 @@ final class PersistBackup {
     }
 
     /**
-     * Copy trips.db out. Must run on the thread that owns every write to it
-     * (the trip worker): the checkpoint folds the WAL into the main file, and
-     * nothing can write in between it and the copy.
+     * The recorder folds the WAL into the main file before taking the
+     * snapshot. The map worker shares this database and can also write to it.
      *
      * <p>Shared trips.db and trips.db.bak are absorbed first. A backup that has
      * fewer trips than the file it would replace is skipped, and .bak is rotated
      * only from a file that is at least as full as the .bak already there.
      */
     static void backupTrips(Context c, SQLiteDatabase db) {
+        backupTrips(c, db, dir());
+    }
+
+    static void backupTrips(Context c, SQLiteDatabase db, File directory) {
         if (!armed(c)) return;
         if (!checkpoint(db)) return;
-        File shared = new File(dir(), TRIPS);
-        File bak = new File(dir(), TRIPS + ".bak");
+        File shared = new File(directory, TRIPS);
+        File bak = new File(directory, TRIPS + ".bak");
         try {
-            absorb(db, shared);
-            absorb(db, bak);
-        } catch (RuntimeException e) {
+            absorb(c, db, shared);
+            absorb(c, db, bak);
+        } catch (IOException | RuntimeException e) {
             Log.w(TAG, "trips absorb failed; not overwriting backup", e);
             return;
         }
@@ -212,30 +231,52 @@ final class PersistBackup {
                 }
                 if (!bakTmp.renameTo(bak)) throw new IOException("bak rotate failed");
             }
-            writeAtomic(shared, readAll(local));
+            byte[] snapshot;
+            try (FileInputStream in = new FileInputStream(local)) {
+                snapshot = snapshot(db, in);
+            }
+            writeAtomic(shared, snapshot);
         } catch (IOException e) {
             Log.w(TAG, "trips.db backup failed", e);
         }
     }
 
     /** Pull every trip from {@code other} into the open database. Missing or identical files are skipped. */
-    private static void absorb(SQLiteDatabase db, File other) {
+    private static void absorb(Context context, SQLiteDatabase db, File other) throws IOException {
         if (other == null || !other.isFile() || other.length() == 0) return;
         if (sameFile(databasePath(db), other)) return;
+        if (mergeHistory(db, other)) return;
+
+        // Older copies can have fewer summary columns. Apply the same
+        // migrations as the recorder without modifying the shared archive.
+        File temp = File.createTempFile("trip-import", ".db", context.getCacheDir());
+        try {
+            copy(other, temp);
+            try (TripStore legacy = new TripStore(context, temp.getAbsolutePath())) {
+                if (!checkpoint(legacy.getWritableDatabase())) throw new IOException("migration checkpoint failed");
+            }
+            if (!mergeHistory(db, temp)) throw new IOException("incompatible trip history");
+        } finally {
+            SQLiteDatabase.deleteDatabase(temp);
+        }
+    }
+
+    private static boolean mergeHistory(SQLiteDatabase db, File other) {
         String path = other.getAbsolutePath().replace("'", "''");
         db.execSQL("ATTACH DATABASE '" + path + "' AS src");
         try {
-            if (!hasTable(db, "src", "trips")) return;
-            if (columns(db, "main", "trips") != columns(db, "src", "trips")) {
-                Log.w(TAG, "skip absorb, trips schema differs: " + other);
-                return;
-            }
+            if (!hasTable(db, "src", "trips")
+                    || columns(db, "main", "trips") != columns(db, "src", "trips")) return false;
             db.beginTransaction();
             try {
                 db.execSQL("INSERT OR IGNORE INTO trips SELECT * FROM src.trips");
+                // Merge history only. An older open trip may already have been
+                // discarded, with no summary and no remaining checkpoint.
                 db.execSQL("INSERT INTO trip_points (start_ms, t, lat, lon, alt, kmh, kw, fuel_mode, fuel_rate, ice, km) "
                         + "SELECT start_ms, t, lat, lon, alt, kmh, kw, fuel_mode, fuel_rate, ice, km FROM src.trip_points p "
-                        + "WHERE NOT EXISTS (SELECT 1 FROM trip_points d WHERE d.start_ms = p.start_ms AND d.t = p.t)");
+                        + "WHERE p.start_ms IN (SELECT start_ms FROM main.trips WHERE detail_kept=1 OR route IS NULL) "
+                        + "AND NOT EXISTS (SELECT 1 FROM trip_points d WHERE d.start_ms = p.start_ms AND d.t = p.t)");
+                TripStore.pruneDetails(db);
                 // days is a rollup of trips, keyed by day. INSERT OR IGNORE kept the
                 // local day and dropped a richer shared total for that same day, then
                 // the backup wrote the smaller rollup back. Rebuild from the merged
@@ -251,7 +292,8 @@ final class PersistBackup {
                 if (hasTable(db, "src", "trip_settings") && hasTable(db, "main", "trip_settings")
                         && columns(db, "main", "trip_settings") == columns(db, "src", "trip_settings")) {
                     db.execSQL("INSERT INTO trip_settings SELECT * FROM src.trip_settings s "
-                            + "WHERE NOT EXISTS (SELECT 1 FROM trip_settings d WHERE d.start_ms = s.start_ms AND d.t = s.t)");
+                            + "WHERE s.start_ms IN (SELECT start_ms FROM main.trips) "
+                            + "AND NOT EXISTS (SELECT 1 FROM trip_settings d WHERE d.start_ms = s.start_ms AND d.t = s.t)");
                 }
                 if (hasTable(db, "src", "range_cycles")
                         && columns(db, "main", "range_cycles") == columns(db, "src", "range_cycles")) {
@@ -261,15 +303,13 @@ final class PersistBackup {
                         && columns(db, "main", "range_samples") == columns(db, "src", "range_samples")) {
                     db.execSQL("INSERT INTO range_samples (cycle_id, t, soc, ev_km, km, oem, hist) "
                             + "SELECT cycle_id, t, soc, ev_km, km, oem, hist FROM src.range_samples p "
-                            + "WHERE NOT EXISTS (SELECT 1 FROM range_samples d "
+                            + "WHERE p.cycle_id IN (SELECT id FROM main.range_cycles) "
+                            + "AND NOT EXISTS (SELECT 1 FROM range_samples d "
                             + "WHERE d.cycle_id = p.cycle_id AND d.t = p.t)");
                 }
-                if (hasTable(db, "src", "open_trip")) {
-                    db.execSQL("INSERT OR REPLACE INTO open_trip (id, state, updated_ms) "
-                            + "SELECT id, state, updated_ms FROM src.open_trip "
-                            + "WHERE updated_ms > IFNULL((SELECT updated_ms FROM main.open_trip WHERE id = 1), 0)");
-                }
+                TripStore.pruneCycles(db, RangeLedger.KEEP_CYCLES);
                 db.setTransactionSuccessful();
+                return true;
             } finally {
                 db.endTransaction();
             }
@@ -356,16 +396,20 @@ final class PersistBackup {
     }
 
     /** @return false when the WAL could not be folded into the main file. */
-    private static boolean checkpoint(SQLiteDatabase db) {
+    static boolean checkpoint(SQLiteDatabase db) {
         try (Cursor c = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null)) {
-            if (!c.moveToNext()) return true;
+            if (!c.moveToNext() || c.isNull(0)) {
+                Log.w(TAG, "no wal checkpoint result");
+                return false;
+            }
             if (c.getInt(0) != 0) {
                 Log.w(TAG, "wal checkpoint busy");
                 return false;
             }
             return true;
         } catch (RuntimeException e) {
-            return true;
+            Log.w(TAG, "wal checkpoint failed", e);
+            return false;
         }
     }
 
@@ -396,14 +440,31 @@ final class PersistBackup {
     }
 
     private static byte[] readAll(File f) throws IOException {
-        byte[] buf = new byte[(int) f.length()];
-        try (InputStream in = new FileInputStream(f)) {
-            int at = 0;
-            while (at < buf.length) {
-                int n = in.read(buf, at, buf.length - at);
-                if (n < 0) break;
-                at += n;
-            }
+        try (FileInputStream in = new FileInputStream(f)) {
+            return readAll(in);
+        }
+    }
+
+    static byte[] snapshot(SQLiteDatabase db, FileInputStream in) throws IOException {
+        // Hold SQLite's writer lock only while reading the private file.
+        // Rotation and syncing to shared storage run outside the transaction.
+        db.beginTransaction();
+        try {
+            byte[] bytes = readAll(in);
+            db.setTransactionSuccessful();
+            return bytes;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private static byte[] readAll(FileInputStream in) throws IOException {
+        byte[] buf = new byte[(int) in.getChannel().size()];
+        int at = 0;
+        while (at < buf.length) {
+            int n = in.read(buf, at, buf.length - at);
+            if (n < 0) throw new IOException("short read");
+            at += n;
         }
         return buf;
     }

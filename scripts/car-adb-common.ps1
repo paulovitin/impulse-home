@@ -47,6 +47,12 @@ function Test-Mmi([string]$Adb, [string]$Serial) {
   return "$dev $model" -match '(?i)gwm|msmnile_gvmq'
 }
 
+function Assert-CompatibleUpdate([string]$Result) {
+  if ($Result -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
+    throw 'INSTALL_FAILED_UPDATE_INCOMPATIBLE. APK signature mismatch. The installed app and its data were kept. Use an APK signed with the same key.'
+  }
+}
+
 function Install-CarApk([string]$Adb, [string]$Serial, [string]$Apk) {
   # 2>&1 on a native command wraps stderr in a NativeCommandError; with the
   # caller's $ErrorActionPreference='Stop' that becomes a terminating error
@@ -59,14 +65,8 @@ function Install-CarApk([string]$Adb, [string]$Serial, [string]$Apk) {
   $out = & $Adb -s $Serial install -r -i $installer $Apk 2>&1 | Out-String
   $ErrorActionPreference = $callerEap
   Write-Host $out.Trim()
+  Assert-CompatibleUpdate $out
   if ($LASTEXITCODE -eq 0 -and $out -notmatch 'Failure \[') { return }
-
-  if ($out -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
-    Write-Host 'Signature mismatch — uninstalling then reinstalling via Autolink ...'
-    $ErrorActionPreference = 'Continue'
-    $null = & $Adb -s $Serial uninstall $CarPackage 2>&1
-    $ErrorActionPreference = $callerEap
-  }
 
   Write-Host 'Pushing APK and pm install -i com.autolink.installer ...'
   $ErrorActionPreference = 'Continue'
@@ -84,9 +84,11 @@ function Install-CarApk([string]$Adb, [string]$Serial, [string]$Apk) {
   }
   $ErrorActionPreference = 'Continue'
   $pm = & $Adb -s $Serial shell "pm install -r -g -i $installer /data/local/tmp/havalh6-viewer.apk" 2>&1 | Out-String
+  Assert-CompatibleUpdate $pm
   if ($pm -match 'device offline|cannot connect') {
     & $Adb connect $Serial | Out-Null
     $pm = & $Adb -s $Serial shell "pm install -r -g -i $installer /data/local/tmp/havalh6-viewer.apk" 2>&1 | Out-String
+    Assert-CompatibleUpdate $pm
   }
   $ErrorActionPreference = $callerEap
   Write-Host $pm.Trim()
@@ -99,10 +101,8 @@ function Install-CarApk([string]$Adb, [string]$Serial, [string]$Apk) {
 # The notification listener is what MediaSessionManager.getActiveSessions needs;
 # without it the media rail only ever sees Android Auto / USB via MediaCenter,
 # and anything with a real MediaSession (YouTube, Spotify, a browser) shows
-# nothing at all. The grant lives in a secure setting keyed on the component,
-# so an uninstall - which Install-CarApk does on a signature mismatch - drops
-# it silently. Re-assert it on every deploy rather than leaving it to a
-# remembered manual adb step.
+# nothing at all. An uninstall drops the component's grant, so re-assert it
+# after each successful deployment.
 function Grant-CarMediaAccess([string]$Adb, [string]$Serial) {
   $callerEap = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
@@ -410,14 +410,7 @@ function Install-EmulatorApk([string]$Adb, [string]$Serial, [string]$Apk) {
   $out = & $Adb -s $Serial install -r $Apk 2>&1 | Out-String
   $ErrorActionPreference = $callerEap
   Write-Host $out.Trim()
-  if ($out -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
-    Write-Host "Signature mismatch on emulator - uninstalling then reinstalling ..."
-    $ErrorActionPreference = 'Continue'
-    $null = & $Adb -s $Serial uninstall $CarPackage 2>&1
-    $out = & $Adb -s $Serial install -r $Apk 2>&1 | Out-String
-    $ErrorActionPreference = $callerEap
-    Write-Host $out.Trim()
-  }
+  Assert-CompatibleUpdate $out
   if ($LASTEXITCODE -ne 0 -or $out -match 'Failure \[') {
     throw "adb install failed: $($out.Trim())"
   }

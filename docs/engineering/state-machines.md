@@ -21,6 +21,61 @@ Use `--offline` with a populated Gradle cache and the jar. Use `--inventory-only
 The verifier does not install an APK, open a device connection or send vehicle commands.
 Generated reports stay under `build/formal/`. The APK contains none of the verifier classes.
 
+## Critical models
+
+Run the additional searches independently of the standard CI checks.
+
+```sh
+python3 scripts/formal/check.py --critical
+```
+
+The same `--offline` option applies. TLC uses one breadth-first worker with
+fingerprint polynomial 27. The runner removes its previous
+`build/formal/critical/results.json` before starting. It first compares each
+bounded history with Java. For the other models it checks the complete graph
+size and baseline invariants, then checks each listed risk in a separate
+search. A risk can stop its own search at the first violation. Its partial
+state count is excluded from the complete graph totals.
+
+A completed run with violations writes `results.json` and exits with status 1.
+The JSON gives the model and action order. The adjacent `<property>.log` files
+also show every state, including branching choices such as a kept or discarded
+trip. A missing summary means the run did not complete. Inspect the error
+and log before using any results. The ledger records the [original traces](../LEDGER.md#counterexamples)
+and [regression results](../LEDGER.md#phase-4--counterexample-tests).
+The standard run uses its own `verified.json`.
+
+### Histories compared with Java
+
+The [dashboard model](../../scripts/formal/Dashboard.tla) and
+[replay adapter](../../scripts/formal/Replay.java) use these additional
+alphabets. The runner checks the geometric sum of prefix counts. Each input
+history starts with a new instance of the Java class under test.
+
+| Domain | Inputs × depth | Contract and boundary |
+|---|---:|---|
+| Session | 8 × 5 | Vehicle, companion, power flow, media, navigation, direct control, flush and session reset. Compare post counts, FIFO delivery and pending entries. The adapter uses `TelemetryBatch` and `NativePanels.vehicleSignal`. It supplies the dispatch points from `MainActivity`. The SDK supplies type definitions for class loading. No Android looper runs. |
+| Guidance | 9 × 5 | Start READY. Replay on, off, guidance at 301 or 300 m, cancellation and ticks of 1, 599,999, 600,000 or 3,600,000 ms. Check the original parking time and opened, active and ended trips. Only ticks advance this synthetic clock. |
+| Closure | 6 × 4 | Drive for 1 or 59 seconds at 1 km/h, 9,999 or 10,000 ms at 72 km/h, idle for 10 seconds or finish while READY. The model uses integer speed times milliseconds. Java integrates samples at most 10 seconds apart. Either 200 m or 60 driving seconds keeps the trip. No odometer is supplied. |
+
+### Finite graphs
+
+The following bounds limit the state space, with no depth cutoff. Graph
+states can have multiple incoming histories. Temporal properties assume weak
+fairness only for the actions named in each `Spec`. An action that remains
+enabled eventually runs. This gives no wall-clock latency guarantee.
+
+| Model | Scope and simplifications |
+|---|---|
+| [ClimateWrites](../../scripts/formal/ClimateWrites.tla) | One key and two distinct requests. A stage can be replaced, dispatched or dropped. The 320 ms callback is an event. Logical ages are 0, 259, 260, 261, 1,999, 2,000, 2,001, 3,999 and 4,000 ms. Time can reach the retry deadline before the expiry callback runs. The Java phase and expiry helpers check these boundaries. The model abstracts the host, confirmation values and availability of the command channel. With fair dispatch, timer and retry delivery, work settles. |
+| [EnvironmentLoad](../../scripts/formal/EnvironmentLoad.tla) | Two selections and at most one fallback per selection. Outstanding jobs can resolve in either order. Release forbids later installation. With fair resolution the last generation settles or the renderer is released. A job covers both I/O and its callback. No GPU execution is modeled. |
+| [TripRecovery](../../scripts/formal/TripRecovery.tla) | One local trip within its merge gap, one older summary, two readable backup generations and one restart. The primary seeds an empty store. Merging closed history leaves the local checkpoint in control. Only one checkpoint identity competes. The model tracks that identity across the next READY. |
+| [HistoryMerge](../../scripts/formal/HistoryMerge.tla) | Start with 30 detailed trips and 40 cycles, then optionally add one of each. Merge either or both copies, including a missing summary. One point per trip and one sample per cycle represent rows. A legacy trip awaiting route reconstruction keeps its points. |
+| [PointFlush](../../scripts/formal/PointFlush.tla) | Two buffered points. Each transaction can succeed, return an insert error or throw. A rollback leaves the buffer intact for retry. There is no concurrent append or process death. |
+| [BackupCopy](../../scripts/formal/BackupCopy.tla) | Two checkpoint calls with success, busy, empty and exception outcomes. Only two successes permit copying. One writer can commit before the snapshot or wait for its two reads to finish. The model assumes SQLite enforces the writer lock. Counts and permissions already allow the copy. |
+| [InstallUpdate](../../scripts/formal/InstallUpdate.tla) | One installed package on the car or emulator. A signature mismatch ends the update at any install attempt. Other failures on the car can lead to a push, a package manager install and one reconnect. In-place updates are assumed to retain private data. The PowerShell test checks the watcher separately. No device commands run. |
+| [FixAge](../../scripts/formal/FixAge.tla) | One accurate GPS fix received immediately or 5,001 ms late. The adapter gives `TripEngine` the delivery age and receipt time. The first sample follows a 60 s clock reversal or a delay of 0, 5,000 or 5,001 ms. The Android test checks the timestamp conversion with a synthetic `Location`. |
+
 ## Locating implicit transitions
 
 [Inventory.java](../../scripts/formal/Inventory.java) resolves field declarations with javac and
@@ -107,13 +162,13 @@ The third arose from inspection of the touch dispatch path. JVM tests retain all
 | Area | Additional state and events |
 |---|---|
 | Activity, launcher and app slots | Window focus, freeform tasks, Android permission dialogs, installed packages, process death and relaunch. |
-| On-disk state | Preference import, backup and restore, SQLite transactions, storage exhaustion, interrupted exports and recovery. |
+| On-disk state | Actual backup files, preference import, SQLite transactions, storage exhaustion, interrupted exports and recovery on Android. |
 | Trips and maps | GPS freshness, clock corrections, route guidance, stop classification, range forecasts, tile requests and offline transitions. |
 | Audio and projection | Media session ownership, Bluetooth, Android Auto, CarPlay, notification access, artwork and lyrics callbacks. |
 | Rendering and input | GPU lifetime, texture allocation, callbacks on distinct threads, full animation trajectories, multiple pointers and accessibility dispatch. |
 | Vehicle integration | Companion versions, service changes, broadcast delivery, hardware acknowledgements, real travel times and all trim combinations. |
 
-A successful run establishes the listed comparisons at their stated bounds and the temporal
+A successful standard run establishes the listed comparisons at their stated bounds and the temporal
 properties of the abstract restore model. Other event combinations, longer histories, Android
 scheduling and external systems still require separate tests. See [testing](testing.md) for the
 emulator checks and the limits of the offline command replay.

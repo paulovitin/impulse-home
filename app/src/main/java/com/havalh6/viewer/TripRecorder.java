@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.database.sqlite.SQLiteException;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -23,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Records trips on a dedicated worker, including when navigation is in front.
@@ -95,9 +97,7 @@ final class TripRecorder implements TripEngine.Listener {
         @Override
         public void onLocationChanged(Location loc) {
             if (engine == null || loc == null) return;
-            engine.onLocation(loc.getLatitude(), loc.getLongitude(),
-                    loc.hasAltitude() ? loc.getAltitude() : Double.NaN,
-                    loc.hasAccuracy() ? loc.getAccuracy() : 30.0, now());
+            recordFix(engine, loc, now(), SystemClock.elapsedRealtimeNanos());
         }
 
         // Abstract on the MMI's Android 9: without these the framework's call
@@ -442,8 +442,36 @@ final class TripRecorder implements TripEngine.Listener {
     public void onTripClosed(TripSummary summary) {
         TripStore s = store;
         if (s == null) return;
-        flushPoints();
-        s.insertTrip(summary);
+        closeBatch(s, summary, pending, task -> worker.postDelayed(task, CHECKPOINT_MS), () -> tripSaved(summary));
+    }
+
+    static void closeBatch(TripStore s, TripSummary summary, List<TripPoint> pending,
+                           Consumer<Runnable> retry, Runnable saved) {
+        if (flushPoints(s, summary.startMs, pending) && saveSummary(s, summary)) {
+            saved.run();
+            return;
+        }
+        // The live buffer belongs to the next trip as soon as we return.
+        // If only the summary failed, the retry has no points to reinsert.
+        List<TripPoint> remaining;
+        synchronized (pending) {
+            remaining = new ArrayList<>(pending);
+            pending.clear();
+        }
+        retry.accept(() -> closeBatch(s, summary, remaining, retry, saved));
+    }
+
+    private static boolean saveSummary(TripStore store, TripSummary summary) {
+        try {
+            store.insertTrip(summary);
+            return true;
+        } catch (SQLiteException failure) {
+            Log.w(TAG, "keeping trip summary for retry", failure);
+            return false;
+        }
+    }
+
+    private void tripSaved(TripSummary summary) {
         TripMapWorker m = maps;
         if (m != null) m.sweepSoon(5_000L);
         Log.w(TAG, String.format(Locale.US,
@@ -479,9 +507,7 @@ final class TripRecorder implements TripEngine.Listener {
             pending.clear();
         }
         if (s == null) return;
-        s.deletePoints(startMs);
-        s.deleteSettings(startMs);
-        s.clearCheckpoint();
+        s.discardTrip(startMs);
         Log.w(TAG, "trip discarded " + startMs);
     }
 
@@ -587,18 +613,34 @@ final class TripRecorder implements TripEngine.Listener {
     private void flushPoints() {
         TripStore s = store;
         if (s == null) return;
+        flushPoints(s, pendingStartMs, pending);
+    }
+
+    static boolean flushPoints(TripStore s, long startMs, List<TripPoint> pending) {
         List<TripPoint> batch;
-        long startMs;
         synchronized (pending) {
-            if (pending.isEmpty()) return;
+            if (pending.isEmpty()) return true;
             batch = new ArrayList<>(pending);
-            startMs = pendingStartMs;
         }
         // Saved before it leaves the buffer, so a live read always finds it in one or the other.
-        s.appendPoints(startMs, batch);
+        try {
+            if (!s.appendPoints(startMs, batch)) return false;
+        } catch (SQLiteException failure) {
+            Log.w(TAG, "keeping point batch for retry", failure);
+            return false;
+        }
         synchronized (pending) {
             pending.subList(0, Math.min(batch.size(), pending.size())).clear();
         }
+        return true;
+    }
+
+    static void recordFix(TripEngine engine, Location loc, long now, long elapsedNanos) {
+        long captured = loc.getElapsedRealtimeNanos();
+        if (captured <= 0 || captured > elapsedNanos) return;
+        engine.onLocation(loc.getLatitude(), loc.getLongitude(),
+                loc.hasAltitude() ? loc.getAltitude() : Double.NaN,
+                loc.hasAccuracy() ? loc.getAccuracy() : 30.0, now, elapsedNanos - captured);
     }
 
     private void setGps(boolean on) {

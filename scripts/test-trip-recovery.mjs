@@ -6,10 +6,10 @@ import {DatabaseSync} from 'node:sqlite';
 const source = name => readFileSync(new URL('../app/src/main/java/com/havalh6/viewer/' + name + '.java', import.meta.url), 'utf8');
 const store = source('TripStore').replace(/"\s*\+\s*"/g, '');
 const recorder = source('TripRecorder');
-const sql = prefix => {
-    const start = store.indexOf('"' + prefix);
+const sql = (prefix, text = store) => {
+    const start = text.indexOf('"' + prefix);
     assert(start >= 0, prefix);
-    return store.slice(start + 1, store.indexOf('"', start + 1));
+    return text.slice(start + 1, text.indexOf('"', start + 1));
 };
 
 function checkClose(text) {
@@ -84,3 +84,77 @@ close('[]');
 assert.equal(value('SELECT route FROM trips'), route);
 assert.deepEqual(totals(), [1,1,10,0]);
 db.close();
+
+// A shared copy may contain different trips from the same day. Every ordered
+// pair of subsets of three trips includes empty, overlapping and disjoint copies.
+const backup = source('PersistBackup').replace(/"\s*\+\s*"/g, '');
+function mergeStatements(text) {
+    // The SQLite fixture executes the SQL below. Check separately that the
+    // Android merge actually calls the rollup before the transaction commits.
+    const absorb = text.slice(text.indexOf('void absorb('), text.indexOf('void rebuildDays('));
+    const rollup = text.slice(text.indexOf('void rebuildDays('));
+    const mergeTrips = sql('INSERT OR IGNORE INTO trips SELECT', absorb);
+    const clearDays = sql('DELETE FROM days', rollup);
+    const rebuild = sql('INSERT INTO days (day, trips', rollup);
+    const call = absorb.indexOf('rebuildDays(db);');
+    assert(absorb.indexOf(mergeTrips) < call && call < absorb.indexOf('db.setTransactionSuccessful()'));
+    assert(rollup.indexOf(clearDays) < rollup.indexOf(rebuild));
+    return {mergeTrips, clearDays, rebuild};
+}
+const {mergeTrips, clearDays, rebuild} = mergeStatements(backup);
+assert.throws(() => mergeStatements(backup.replace('rebuildDays(db);', '')), assert.AssertionError);
+
+function checkMerge(union, aggregate) {
+    const history = new DatabaseSync(':memory:');
+    try {
+        history.exec("ATTACH DATABASE ':memory:' AS src");
+        const trips = sql('CREATE TABLE trips (');
+        history.exec(trips);
+        history.exec(trips.replace('CREATE TABLE trips', 'CREATE TABLE src.trips'));
+        history.exec(sql('CREATE TABLE days ('));
+        const columns = 'start_ms,end_ms,day,km,drive_ms,fuel_l,kwh_out,kwh_in,ev_km';
+        const insert = schema => history.prepare(`INSERT INTO ${schema}.trips (${columns}) VALUES (?,?,?,?,?,?,?,?,?)`);
+        const local = insert('main'), shared = insert('src');
+        const rows = [
+            [1, 2, 'a', 1, 10, 2, 3, 4, 5],
+            [3, 4, 'a', 2, 20, 3, 4, 5, 6],
+            [5, 6, 'b', 4, 40, null, null, null, null],
+        ];
+        const readTrips = history.prepare(`SELECT ${columns} FROM main.trips ORDER BY start_ms`);
+        const readDays = history.prepare('SELECT * FROM days ORDER BY day');
+        for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) {
+            history.exec("DELETE FROM main.trips; DELETE FROM src.trips; DELETE FROM days; INSERT INTO days(day) VALUES ('stale')");
+            const expectedTrips = [], expectedDays = new Map();
+            rows.forEach((row, i) => {
+                const inLocal = a & (1 << i), inShared = b & (1 << i);
+                if (!inLocal && !inShared) return;
+                // A copy with a different end time distinguishes local precedence
+                // from replacement even when the daily energy totals agree.
+                const copy = row.slice();
+                copy[1] += 100;
+                if (inLocal) local.run(...row);
+                if (inShared) shared.run(...copy);
+                expectedTrips.push(inLocal ? row : copy);
+                const day = row[2];
+                if (!expectedDays.has(day)) expectedDays.set(day, [day, 0, 0, 0, 0, 0, 0, 0]);
+                const total = expectedDays.get(day);
+                total[1]++;
+                row.slice(3).forEach((n, j) => { total[2 + j] += n ?? 0; });
+            });
+            for (let pass = 0; pass < 2; pass++) {
+                history.exec(union);
+                history.exec(clearDays);
+                history.exec(aggregate);
+                const scenario = `masks ${a},${b} pass ${pass}`;
+                assert.deepEqual(readTrips.all().map(Object.values), expectedTrips, `trips ${scenario}`);
+                assert.deepEqual(readDays.all().map(Object.values), [...expectedDays.values()], `days ${scenario}`);
+            }
+        }
+    } finally {
+        history.close();
+    }
+}
+checkMerge(mergeTrips, rebuild);
+assert.throws(() => checkMerge(mergeTrips + ' WHERE 0', rebuild), assert.AssertionError);
+assert.throws(() => checkMerge(mergeTrips.replace('OR IGNORE', 'OR REPLACE'), rebuild), assert.AssertionError);
+assert.throws(() => checkMerge(mergeTrips, rebuild.replace('SUM(km)', 'MAX(km)')), assert.AssertionError);

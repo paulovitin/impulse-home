@@ -40,6 +40,13 @@ Cases == [
                   initial |-> [press |-> "none", action |-> FALSE]],
     Queue    |-> [depth |-> 7, alphabet |-> {"a","b","clear","flush"},
                   initial |-> [pending |-> 0, factor |-> 1, posted |-> 0, sent |-> 0]],
+    Session  |-> [depth |-> 5, alphabet |-> {"car","app","flow","media","nav","direct","flush","reset"},
+                  initial |-> [queue |-> <<>>, posted |-> 0, sent |-> 0]],
+    Guidance |-> [depth |-> 5, alphabet |-> {"on","off","far","near","cancel","tick","before","gap","hour"},
+                  initial |-> [open |-> TRUE, now |-> 10000, parked |-> 0, nav |-> "none",
+                               last |-> 0, starts |-> 1, ends |-> 0]],
+    Closure  |-> [depth |-> 4, alphabet |-> {"second","minuteLessOne","short","edge","idle","finish"},
+                  initial |-> [distance |-> 0, drive |-> 0, kept |-> 0, discarded |-> 0]],
     Trip     |-> [depth |-> 5, alphabet |-> {"on","off","tick","gap","finish","sleep","restart"},
                   initial |-> [mode |-> "closed", started |-> 0, ended |-> 0]],
     Restore  |-> [depth |-> 7, alphabet |-> {"a","b","cancel","release"},
@@ -83,6 +90,50 @@ Queue(s,e) ==
                   !.factor = 3 * @, !.posted = @ + Bit(s.pending = 0)]
     ELSE [s EXCEPT !.sent = IF e = "flush" THEN @ * s.factor + s.pending ELSE @,
                    !.pending = 0, !.factor = 1]
+
+(* The main looper flushes a direct control after older readings. On
+   service change only media and navigation from the old queue survive.
+   Base seven preserves order and repeated pulses without delimiters. *)
+RECURSIVE Encode(_,_)
+Encode(n,q) == IF q = <<>> THEN n ELSE Encode(7 * n + Head(q), Tail(q))
+Session(s,e) ==
+    LET enqueue == e \notin {"reset","flush","direct"}
+        q == CASE e = "reset" -> SelectSeq(s.queue, LAMBDA k: k \in {4,5})
+               [] e = "flush" -> s.queue
+               [] OTHER -> Append(s.queue, [car |-> 1, app |-> 2, flow |-> 3,
+                                              media |-> 4, nav |-> 5, direct |-> 6][e])
+    IN [queue |-> IF enqueue THEN q ELSE <<>>,
+        posted |-> s.posted + Bit(enqueue /\ s.queue = <<>>),
+        sent |-> IF enqueue THEN s.sent ELSE Encode(s.sent,q)]
+
+(* The engine starts READY. Only clock inputs advance time and deliver a
+   tick. A stopped route at 300 m does not hold the trip, at 301 m it can. *)
+Guidance(s,e) ==
+    LET clock == e \in {"tick","before","gap","hour"}
+        now == s.now + (CASE e = "tick" -> 1 [] e = "before" -> 599999
+                          [] e = "gap" -> 600000 [] e = "hour" -> 3600000 [] OTHER -> 0)
+        hold == s.nav = "far" /\ now - s.last < 3600000
+        ends == (clock \/ e = "on") /\ s.parked > 0 /\ now - s.parked >= 600000 /\ ~hold
+        starts == e = "on" /\ (~s.open \/ ends)
+        active == (s.open /\ ~ends) \/ starts
+        changes == active /\ e \in {"far","near"} /\ s.nav # "done"
+    IN [open |-> active, now |-> now,
+        parked |-> IF ~active \/ e = "on" THEN 0
+                   ELSE IF e = "off" /\ s.parked = 0 THEN now ELSE s.parked,
+        nav |-> CASE ~active \/ starts -> "none" [] changes -> e
+                  [] e = "cancel" /\ s.nav # "none" -> "done" [] OTHER -> s.nav,
+        last |-> IF changes THEN now ELSE s.last,
+        starts |-> s.starts + Bit(starts), ends |-> s.ends + Bit(ends)]
+
+(* Integer km/h times ms. A manual finish while READY opens a fresh trip. *)
+Closure(s,e) ==
+    LET dt == CASE e = "second" -> 1000 [] e = "minuteLessOne" -> 59000
+                [] e = "short" -> 9999 [] e = "edge" -> 10000 [] OTHER -> 0
+        keep == s.distance >= 720000 \/ s.drive >= 60000
+    IN IF e = "finish" THEN [distance |-> 0, drive |-> 0,
+            kept |-> s.kept + Bit(keep), discarded |-> s.discarded + Bit(~keep)]
+       ELSE [s EXCEPT !.drive = @ + dt,
+                      !.distance = @ + dt * (IF e \in {"short","edge"} THEN 72 ELSE 1)]
 
 (* No navigation. 'gap' advances a full merge interval, all other
    inputs one second. A manual finish while ready starts a new trip. *)
@@ -208,6 +259,9 @@ Step(s,e) ==
       [] Domain = "Rail" -> Rail(s,e)
       [] Domain = "Setup" -> Setup(s,e)
       [] Domain = "Queue" -> Queue(s,e)
+      [] Domain = "Session" -> Session(s,e)
+      [] Domain = "Guidance" -> Guidance(s,e)
+      [] Domain = "Closure" -> Closure(s,e)
       [] Domain = "Trip" -> Trip(s,e)
       [] Domain = "Restore" -> Restore(s,e)
       [] Domain = "Import" -> Import(s,e)
@@ -229,6 +283,9 @@ Expected(s) ==
       [] Domain = "Rail" -> <<Bit(s.action)>>
       [] Domain = "Setup" -> <<Bit(s.pending), s.accepted>>
       [] Domain = "Queue" -> <<s.posted, s.sent>>
+      [] Domain = "Session" -> <<s.posted, s.sent, Encode(0,s.queue)>>
+      [] Domain = "Guidance" -> <<Bit(s.open),s.parked,s.starts,s.ends>>
+      [] Domain = "Closure" -> <<s.kept,s.discarded,s.kept+s.discarded+1>>
       [] Domain = "Trip" -> <<Bit(s.mode # "closed"), s.started, s.ended>>
       [] Domain = "Restore" -> <<Bit(s.owner = "a"), Bit(s.owner = "b")>>
       [] Domain = "Import" -> <<Bit(s.owner # ""), s.active, s.stored>>

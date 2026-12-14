@@ -20,6 +20,57 @@ even when the private model bundle is unavailable.
 | Archived comparison | `node scripts/compare-android9.mjs --verify` | [Check existing Android 9 results offline](../architecture/android-shell.md#paired-android-9-measurements). |
 | Head unit | `npm run car:perf -- --serial DEVICE` | [Read-only sampling](measuring-and-performance.md) of the visible launcher on Android 9. |
 
+### Mutation testing and native sanitizers
+
+The debug JVM suite includes deterministic property tests. They enumerate small
+input spaces and use fixed seeds for longer traces. Run PIT with JDK 21 and the
+Android SDK configured as for a debug build.
+
+```sh
+bash gradlew -I scripts/mutation.gradle :app:mutationTest
+```
+
+The opt-in Gradle tasks run the debug tests and three isolated indicator tests,
+then use PIT 1.19.4 with its default operators and four workers. The two reports
+are in `app/build/reports/mutations/` and `app/build/reports/indicator-mutations/`.
+Open each `index.html` or count the statuses in both `mutations.xml` files.
+The target lists are disjoint. A successful build means PIT ran. Inspect both
+`SURVIVED` and `NO_COVERAGE` before drawing conclusions.
+
+To reproduce the [baseline comparison](../LEDGER.md#mutation-results), set
+`checks="$PWD/scripts/mutation.gradle"` in this checkout. In the same shell,
+change to a separate checkout of `00c7158` and run
+`bash gradlew -I "$checks" :app:debugOnlyMutationTest`. This uses the original
+debug tests against all 14 classes in one JVM test suite. The report is in
+`app/build/reports/debug-only-mutations/`.
+
+The indicator task loads the compiled `NativePanelClimatePulse` with small
+test doubles from `scripts/climate-test/` in a separate JVM. It checks animation
+requests and callback ordering. The Android `climate` scenario exercises
+attachment, feedback and removal of a real view in the preview.
+
+To exercise the native rim decoder on the host, set `JAVA_HOME` to a JDK and
+install CMake, Ninja and a compiler with the requested sanitizer runtimes.
+Run the two builds separately because ThreadSanitizer and AddressSanitizer
+cannot be combined.
+
+```sh
+set -e
+bash gradlew :app:prepareDraco
+for sanitizer in address,undefined thread; do
+  out="build/rim-$sanitizer"
+  cmake -S scripts/sanitizers -B "$out" -G Ninja -DSANITIZER="$sanitizer"
+  cmake --build "$out" --target rim_test --parallel 4
+  ctest --test-dir "$out" -V
+done
+```
+
+CMake uses the Draco source prepared by Gradle. If multiple versions exist,
+pass `-DDRACO_SOURCE` with the directory matching `dracoVersion` in
+`app/build.gradle`. The test calls the production JNI entry point with
+in-memory meshes and an adapter for six JNI functions. Its scope excludes
+the Android VM, the Android allocator and Java data races.
+
 ### Native coverage and limits
 
 Run `python3 scripts/check-native-apk.py --with-models preview.apk native-home.apk release.apk`
@@ -253,6 +304,28 @@ restore while six readings arrive and checks their order after the worker
 resumes. This covers receiver registration during startup. The JVM tests
 also cover a stationary charge when READY and zero speed arrive before
 the first battery reading.
+
+The `persistence` instrumentation scenario runs before any activity launches.
+It needs an Android 9 preview and its matching test APK. It uses synthetic
+locations and private cache directories for the local store and both backups.
+No asset bundle or external storage grant is needed. With both APKs already
+on a disposable emulator, run the following command from the host.
+
+```sh
+adb -s "$SERIAL" shell am instrument -w -e scenarios persistence \
+  com.havalh6.viewer.nativepreview.test/com.havalh6.viewer.NativeBenchmark
+```
+
+Require `result=PASS` and `INSTRUMENTATION_CODE: -1`. The scenario reopens
+SQLite files, injects insert and checkpoint failures and schedules a map write
+between reads. The tests simulate a storage grant by changing a context
+wrapper. They do not kill the OS process or exercise the permission dialog.
+
+`pwsh -NoProfile -File scripts/test-install-update.ps1` runs the two install
+helpers against an in-process ADB substitute. It checks successful updates,
+transfer failures, reconnects and incompatible signatures without device
+access. A separate case runs the watcher with simulated discovery and rejects
+another poll after a signature mismatch.
 
 `energypopup` selects two saved trips in succession, checks both row highlights
 and reopens the popup. Each trip has an identity tag. The shared button style

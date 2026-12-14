@@ -35,6 +35,7 @@ while ((Get-Date) -lt $deadline) {
     Write-Host "DEPLOY_OK serial=$serial attempts=$attempt"
     exit 0
   } catch {
+    if ($_.Exception.Message -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') { throw }
     Write-Host "[attempt $attempt] not found yet: $($_.Exception.Message)"
     Start-Sleep -Seconds $PollSeconds
   }

@@ -1,13 +1,16 @@
 package com.havalh6.viewer;
 
+import android.animation.ValueAnimator;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -29,6 +32,7 @@ public final class NativeClimateCheck {
 
     public static void verify(Instrumentation instrumentation, NativeHome home) {
         if (Looper.myLooper() == Looper.getMainLooper()) throw new IllegalStateException("Use instrumentation thread");
+        verifyPendingIndicator(instrumentation, home);
         FakeHost host = new FakeHost();
         AtomicReference<NativePanels> fixture = new AtomicReference<>();
         try {
@@ -1008,6 +1012,66 @@ public final class NativeClimateCheck {
             view.dispatchTouchEvent(event);
         } finally {
             event.recycle();
+        }
+    }
+
+    // A pending control may disappear during a desktop switch. Exercise a
+    // real attached View so the animator and detach listener run on Android.
+    private static void verifyPendingIndicator(Instrumentation instrumentation, NativeHome home) {
+        for (NativePanelClimatePending.Phase phase : new NativePanelClimatePending.Phase[]{
+                NativePanelClimatePending.Phase.WAITING, NativePanelClimatePending.Phase.RETRY}) {
+            AtomicReference<View> view = new AtomicReference<>();
+            AtomicReference<NativePanelClimatePulse> pulse = new AtomicReference<>();
+            AtomicReference<NativePanels> fixture = new AtomicReference<>();
+            try {
+                onMain(instrumentation, () -> {
+                    NativePanels ui = new NativePanels(home.getContext(), new FakeHost());
+                    fixture.set(ui);
+                    ui.setForeground(true);
+                    View indicator = new View(home.getContext());
+                    view.set(indicator);
+                    pulse.set(new NativePanelClimatePulse(indicator, ui));
+                    home.addView(indicator, new FrameLayout.LayoutParams(32, 32));
+                });
+                instrumentation.waitForIdleSync();
+                AtomicBoolean feedback = new AtomicBoolean();
+                AtomicReference<Float> firstAlpha = new AtomicReference<>();
+                long deadline = SystemClock.uptimeMillis() + 3000;
+                do {
+                    onMain(instrumentation, () -> {
+                        pulse.get().show(phase);
+                        float alpha = view.get().getAlpha();
+                        boolean animated = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
+                        if (!animated) {
+                            float expected = phase == NativePanelClimatePending.Phase.RETRY ? .65f : .8f;
+                            check(Math.abs(alpha - expected) < .001f, "Incorrect static climate indicator");
+                            feedback.set(true);
+                        } else if (alpha > 0 && alpha < .98f) {
+                            // A frozen first frame is visible but never pulses.
+                            if (firstAlpha.get() == null) firstAlpha.set(alpha);
+                            else feedback.set(Math.abs(alpha - firstAlpha.get()) > .02f);
+                        }
+                        if (feedback.get()) {
+                            Log.i("NativeClimateCheck", phase + " animated=" + animated
+                                    + " first=" + firstAlpha.get() + " alpha=" + alpha);
+                        }
+                    });
+                    if (!feedback.get()) SystemClock.sleep(30);
+                } while (!feedback.get() && SystemClock.uptimeMillis() < deadline);
+                check(feedback.get(), "Missing or frozen climate feedback for " + phase);
+                onMain(instrumentation, () -> {
+                    home.removeView(view.get());
+                    check(view.get().getAlpha() == 1f, "Detached control retained pending opacity");
+                    pulse.get().show(phase);
+                    check(view.get().getAlpha() == 1f, "Detached control restarted pending feedback");
+                    pulse.get().show(NativePanelClimatePending.Phase.NONE);
+                });
+            } finally {
+                onMain(instrumentation, () -> {
+                    if (view.get() != null && view.get().getParent() == home) home.removeView(view.get());
+                    if (fixture.get() != null) fixture.get().release();
+                });
+            }
         }
     }
 

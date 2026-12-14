@@ -30,6 +30,28 @@ fresh checkout builds and tests but starts without the car.
 
 The full map is [docs/README.md](README.md).
 
+## Local checks
+
+Run from the repository root with Node 22, Python 3, JDK 21 on `PATH`, the
+[Android SDK, NDK and CMake](architecture/android-shell.md#requirements) and
+the dependencies from `npm ci`. Use `bash gradlew` even on a fresh checkout
+where the wrapper lacks its executable bit.
+
+| Goal | Command |
+|---|---|
+| Build the debug APK | `bash gradlew :app:assembleDebug` |
+| Run the host checks used in CI | `node scripts/run-tests.mjs && bash gradlew :app:assembleDebug :app:testDebugUnitTest && python3 -B scripts/test-check-native-apk.py && python3 -B scripts/check-native-apk.py app/build/outputs/apk/debug/app-debug.apk && python3 scripts/formal/check.py` |
+| Check links and replay the vehicle command contract in memory | `node scripts/test-docs.mjs && node scripts/test-vehicle-command-contract.mjs` |
+| Explore [critical state machines](engineering/state-machines.md#critical-models) and list counterexamples | `python3 scripts/formal/check.py --critical` |
+
+The Node runner reports asset skips. For an existing local bundle, set
+`VIEWER_ASSETS_DIR` for Node and `ORG_GRADLE_PROJECT_viewerAssetsDir` for Gradle
+to the same directory. See [testing](engineering/testing.md) for the separate
+Android scenarios and their device requirements. The [model checker](engineering/state-machines.md)
+downloads a verified jar on first use or accepts a local `TLA2TOOLS_JAR`.
+The optional critical search reports open violations in
+`build/formal/critical/results.json` and exits with status 1 when it finds any.
+
 ## Guidelines
 
 1. **Document only what matters.** Add new features, decisions, measured facts and contracts, and
@@ -62,7 +84,7 @@ The full map is [docs/README.md](README.md).
    one after the other. [measuring-and-performance](engineering/measuring-and-performance.md)
    explains why.
 8. **Validate every change and keep the tests current.** Run `node scripts/run-tests.mjs` (and
-   `./gradlew testDebugUnitTest` when the native side changed) before you finish. A change in
+   `bash gradlew :app:testDebugUnitTest` when the native side changed) before you finish. A change in
    behaviour ships with a test, or with the reason none is possible; negative-control new assertions;
    never edit a test until it passes. Say which tests you ran and how. The base, the lists that
    shape the run and the CI jobs are described in [testing](engineering/testing.md).

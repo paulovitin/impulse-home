@@ -1,0 +1,49 @@
+// Opt-in host check. PIT and its dependencies stay off the app classpath.
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    def unit = app.tasks.named('testDebugUnitTest')
+    def main = app.tasks.named('compileDebugJavaWithJavac')
+    def pit = app.configurations.detachedConfiguration(
+            app.dependencies.create('org.pitest:pitest-command-line:1.19.4'))
+    def targets = [
+            'TripEngine', 'TripState', 'TripSignals', 'RangeLedger', 'TripExport',
+            'NativeFramePacing', 'NativeScenePresentedFrames', 'NativeDesktopEditorGesture',
+            'ClimateHandoff$Replies', 'NativeClimatePulse',
+            'TelemetryBatch', 'NativePanelClimatePending', 'ImpulseViewerAccess'
+    ].collect { 'com.havalh6.viewer.' + it }.join(',')
+    // Keep Android doubles out of the debug test suite. Both JVMs exercise
+    // the exact classes produced by the app's javac task.
+    def production = main.flatMap { it.destinationDirectory }
+    def junit = app.configurations.detachedConfiguration(app.dependencies.create('junit:junit:4.13.2'))
+    def compileIndicator = app.tasks.register('compileIndicatorTest', JavaCompile) {
+        source app.rootProject.fileTree('scripts/climate-test') { include '**/*.java' }
+        destinationDirectory.set(app.layout.buildDirectory.dir('classes/indicatorTest'))
+        classpath = app.files(production, junit)
+        options.release.set(17)
+    }
+    def indicator = app.tasks.register('indicatorTest', Test) {
+        testClassesDirs = app.files(compileIndicator.flatMap { it.destinationDirectory })
+        classpath = testClassesDirs + app.files(production, junit)
+        useJUnit()
+    }
+    def report = { name, suite, classes, location ->
+        app.tasks.register(name, JavaExec) {
+            group = 'verification'
+            dependsOn suite
+            mainClass.set('org.pitest.mutationtest.commandline.MutationCoverageReport')
+            // PIT discovers targets in class directories. The indicator doubles
+            // must precede NativePanels, which otherwise needs Android at runtime.
+            classpath(pit, suite.map { it.testClassesDirs }, production, suite.map { it.classpath })
+            args '--targetClasses', classes, '--targetTests', 'com.havalh6.viewer.*Test',
+                    '--sourceDirs', app.file('src/main/java'),
+                    '--reportDir', app.layout.buildDirectory.dir("reports/${location}").get().asFile,
+                    '--timestampedReports=false', '--outputFormats', 'XML,HTML',
+                    '--threads', '4', '--mutators', 'DEFAULTS'
+        }
+    }
+    def pulseClass = 'com.havalh6.viewer.NativePanelClimatePulse'
+    def pulse = report('indicatorMutationTest', indicator, pulseClass, 'indicator-mutations')
+    report('mutationTest', unit, targets, 'mutations').configure { dependsOn pulse }
+    // Also works via -I against a checkout predating the indicator fixture.
+    report('debugOnlyMutationTest', unit, targets + ',' + pulseClass, 'debug-only-mutations')
+}

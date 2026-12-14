@@ -183,8 +183,8 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
 
     // ── Writes ─────────────────────────────────────────────────────────────
 
-    void appendPoints(long startMs, List<TripPoint> points) {
-        if (points.isEmpty()) return;
+    boolean appendPoints(long startMs, List<TripPoint> points) {
+        if (points.isEmpty()) return true;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -202,16 +202,27 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 putReal(v, "fuel_rate", p.fuelRate);
                 v.put("ice", p.ice);
                 putReal(v, "km", p.km);
-                db.insert("trip_points", null, v);
+                if (db.insert("trip_points", null, v) == -1) return false;
             }
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
+        return true;
     }
 
-    void deletePoints(long startMs) {
-        getWritableDatabase().delete("trip_points", "start_ms = ?", new String[]{String.valueOf(startMs)});
+    void discardTrip(long startMs) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            String[] args = {String.valueOf(startMs)};
+            db.delete("trip_points", "start_ms = ?", args);
+            db.delete("trip_settings", "start_ms = ?", args);
+            clearCheckpoint();
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     void insertSetting(long startMs, TripSetting s) {
@@ -230,11 +241,6 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         v.put("drive_ms", s.driveMs);
         v.put("idle_ms", s.idleMs);
         getWritableDatabase().insert("trip_settings", null, v);
-    }
-
-    /** A discarded trip takes its settings with it. */
-    void deleteSettings(long startMs) {
-        getWritableDatabase().delete("trip_settings", "start_ms = ?", new String[]{String.valueOf(startMs)});
     }
 
     List<TripSetting> settings(long startMs) {
@@ -369,17 +375,26 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                                 zero(s.kwhIn), zero(s.evKm), day});
             }
 
-            String keep = "SELECT start_ms FROM trips ORDER BY start_ms DESC LIMIT " + DETAIL_TRIPS;
-            // Keep the points until a missing legacy route has been rebuilt.
-            db.execSQL("DELETE FROM trip_points WHERE start_ms IN (SELECT start_ms FROM trips WHERE route IS NOT NULL)"
-                    + " AND start_ms NOT IN (" + keep + ")");
-            db.execSQL("UPDATE trips SET detail_kept = 0 WHERE detail_kept = 1 AND route IS NOT NULL"
-                    + " AND start_ms NOT IN (" + keep + ")");
-            db.delete("open_trip", null, null);
+            pruneDetails(db);
+            // A delayed final flush can finish after the next drive started.
+            try (Cursor c = db.rawQuery("SELECT state FROM open_trip WHERE id=1", null)) {
+                if (c.moveToFirst() && TripState.decode(c.getString(0)).startMs == s.startMs) {
+                    db.delete("open_trip", null, null);
+                }
+            }
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
+    }
+
+    // Keep the points until a missing legacy route has been rebuilt.
+    static void pruneDetails(SQLiteDatabase db) {
+        String keep = "SELECT start_ms FROM trips ORDER BY start_ms DESC LIMIT " + DETAIL_TRIPS;
+        db.execSQL("DELETE FROM trip_points WHERE start_ms IN (SELECT start_ms FROM trips WHERE route IS NOT NULL)"
+                + " AND start_ms NOT IN (" + keep + ")");
+        db.execSQL("UPDATE trips SET detail_kept = 0 WHERE detail_kept = 1 AND route IS NOT NULL"
+                + " AND start_ms NOT IN (" + keep + ")");
     }
 
     /**
@@ -1175,7 +1190,10 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
 
     @Override
     public void pruneCycles(int keep) {
-        SQLiteDatabase db = getWritableDatabase();
+        pruneCycles(getWritableDatabase(), keep);
+    }
+
+    static void pruneCycles(SQLiteDatabase db, int keep) {
         String cut = "(SELECT id FROM range_cycles ORDER BY id DESC LIMIT -1 OFFSET " + keep + ")";
         db.execSQL("DELETE FROM range_samples WHERE cycle_id IN " + cut);
         db.execSQL("DELETE FROM range_cycles WHERE id IN " + cut);

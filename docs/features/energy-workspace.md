@@ -111,8 +111,20 @@ only flushes the recorder.
   a checkpoint left by an older build for a trip already in the history can
   restore a missing route from retained points without recounting the trip.
   Retention skips raw points while their compact route is missing.
+- **Restore.** Only an empty local store can be seeded from shared storage.
+  Use the primary file when present, including its decision to leave no
+  checkpoint. Both generations contribute closed history. An older trip
+  schema is migrated in a private temporary copy. Merging reapplies the
+  limits of 30 detailed trips and 40 range cycles. A backup requires
+  successful WAL checkpoints and takes the SQLite writer lock while reading
+  the private file, allowing map writes to resume before the shared file is synced.
 - **Sampling.** Accumulate integrals on every signal (cheap); store a point
-  every ~1 s or ~20 m, whichever first.
+  every ~1 s or ~20 m, whichever first. A position must be at most five
+  seconds old, counting time queued before its GPS callback. A clock change
+  that makes its age negative invalidates it. A failed insert rolls back the
+  batch. At closure the recorder retries failed writes in memory every 15
+  seconds. If the points committed, it retries only the summary. Unsaved
+  data can be lost if the process exits before storage recovers.
 - **Storage: SQLite.**
   - `trip_points` (trip_id, t, lat, lon, alt, speed, kw, fuel_rate, ice_on) — **last 30 trips only**
   - `trips` (summary, place names, destination, raw start/end key values, snapshot path) — forever

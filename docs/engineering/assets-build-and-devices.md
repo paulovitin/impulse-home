@@ -114,8 +114,10 @@ you do not need to join the car hotspot.
 
 Beantechs blocks a bare `adb install` of this package (`beantechs disallow apk
 com.havalh6.viewer`). Deploy uses installer identity `com.autolink.installer`.
-A signature mismatch needs uninstall + that same `-i` reinstall — a plain
-uninstall without Autolink cannot put the app back.
+On `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, both deploy helpers stop without
+uninstalling the existing app. The watcher stops polling as well. Use an APK
+signed with the same key as the installed package. For other transfer
+failures the car helper can still push the APK and retry through `pm install -r`.
 
 Cursor / VS Code tasks (Terminal → Run Task):
 

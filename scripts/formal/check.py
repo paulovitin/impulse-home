@@ -25,6 +25,20 @@ BOUNDS = {
     "Queue": (4, 7), "Rail": (6, 6), "Setup": (5, 6), "Import": (6, 6),
 }
 
+CRITICAL_PREFIXES = {"Session": (8, 5), "Guidance": (9, 5), "Closure": (6, 4)}
+# Full graph size, temporal properties, then individual obligations. Each
+# obligation gets its own BFS so one violation never masks a different one.
+CRITICAL_GRAPHS = {
+    "ClimateWrites": (113, ("Ownership", "Settles"), ()),
+    "EnvironmentLoad": (78, ("Ownership", "Settles"), ()),
+    "TripRecovery": (55, (), ("DiscardStaysClosed", "FirstTripSurvives")),
+    "HistoryMerge": (72, (), ("PrunedDetailStaysAbsent", "RangeBound")),
+    "PointFlush": (10, (), ("NoLostPoint",)),
+    "BackupCopy": (25, ("Settles",), ("ExceptionKeepsBackup", "EmptyKeepsBackup", "ConsistentSnapshot")),
+    "InstallUpdate": (11, ("Settles",), ("CarPreserved", "EmulatorPreserved")),
+    "FixAge": (12, (), ("NoNegativeAge", "CallbackKeepsAge")),
+}
+
 
 def executable(name):
     home = os.getenv("JAVA_HOME")
@@ -45,28 +59,38 @@ def tools_jar(offline):
     return jar
 
 
-def check(name, folder, cp):
-    module = "Dashboard" if name in BOUNDS else name
-    cfg = folder / (name + ".cfg")
-    if module == "Dashboard":
-        cfg.write_text(f'CONSTANT Domain = "{name}"\nINIT Init\nNEXT Next\nINVARIANT Matches\n')
-    else:
-        shutil.copyfile(HERE / cfg.name, cfg)
+def tlc(module, folder, cp, log, config):
+    cfg = folder / (log.stem + ".cfg")
+    cfg.write_text(config)
     command = [executable("java"), "-XX:+UseParallelGC", "-Xmx512m",
                "-Dtlc2.tool.fp.FPSet.impl=tlc2.tool.fp.MemFPSet", "-cp", cp,
-               "tlc2.TLC", "-workers", "1", "-fp", "27", "-metadir", str(folder / name),
+               "tlc2.TLC", "-workers", "1", "-fp", "27", "-metadir", str(folder / log.stem),
                "-config", str(cfg), module]
-    log = OUT / (name + ".log")
     with log.open("w") as output:
         result = subprocess.run(command, cwd=folder, stdout=output, stderr=subprocess.STDOUT)
-    text = log.read_text()
+    return result.returncode, log.read_text()
+
+
+def complete(code, text, log):
     counts = re.search(r"(\d+) states generated, (\d+) distinct states found, 0 states left", text)
-    if result.returncode or not counts or "Model checking completed. No error" not in text:
+    if code or not counts or "Model checking completed. No error" not in text:
         print(text[-4000:])
-        raise RuntimeError(f"{name} failed. See {log}")
-    distinct = int(counts[2])
-    if name in BOUNDS:
-        width, depth = BOUNDS[name]
+        raise RuntimeError(f"{log.stem} failed. See {log}")
+    return int(counts[2])
+
+
+def check(name, folder, cp, bounds=BOUNDS, out=OUT):
+    log = out / (name + ".log")
+    if name in bounds:
+        module = "Dashboard"
+        config = f'CONSTANT Domain = "{name}"\nINIT Init\nNEXT Next\nINVARIANT Matches\n'
+    else:
+        module = name
+        config = (HERE / (name + ".cfg")).read_text()
+    code, text = tlc(module, folder, cp, log, config)
+    distinct = complete(code, text, log)
+    if name in bounds:
+        width, depth = bounds[name]
         if "Loading Observe operator override" not in text:
             raise RuntimeError("Java observation adapter did not load")
         expected = sum(width ** n for n in range(depth + 1))
@@ -78,21 +102,64 @@ def check(name, folder, cp):
     return distinct
 
 
+def critical(folder, cp, summary):
+    out = summary.parent
+    prefixes = {name: check(name, folder, cp, CRITICAL_PREFIXES, out) for name in CRITICAL_PREFIXES}
+    states, violations = {}, {}
+    for name, (expected, temporal, obligations) in CRITICAL_GRAPHS.items():
+        log = out / (name + ".log")
+        config = "SPECIFICATION Spec\nINVARIANT Safety\n"
+        if name == "ClimateWrites":
+            config += "INVARIANT ClockMatches\n"
+        config += "".join(f"PROPERTY {prop}\n" for prop in temporal)
+        code, text = tlc(name, folder, cp, log, config)
+        states[name] = complete(code, text, log)
+        if states[name] != expected or (temporal and "Finished checking temporal properties" not in text):
+            raise RuntimeError(f"Incomplete graph or temporal check for {name}. See {log}")
+        if name in {"ClimateWrites", "FixAge"} and "Loading Observe operator override" not in text:
+            raise RuntimeError(f"Missing Java observation adapter for {name}")
+        print(f"{name:18} {states[name]:7} distinct states", flush=True)
+        for prop in obligations:
+            log = out / (prop + ".log")
+            code, text = tlc(name, folder, cp, log, f"SPECIFICATION Spec\nINVARIANT {prop}\n")
+            if code == 0:
+                if complete(code, text, log) != states[name]:
+                    raise RuntimeError(f"Incomplete search for {prop}")
+                continue
+            # TLC 2.19 returns 12 for an invariant violation. Parse errors,
+            # missing overrides and liveness failures are checker failures.
+            trace = re.findall(r"^State \d+: <(\w+) ", text, flags=re.MULTILINE)
+            if code != 12 or f"Error: Invariant {prop} is violated." not in text or not trace:
+                raise RuntimeError(f"Unexpected TLC failure for {prop}. See {log}")
+            violations[prop] = {"model": name, "trace": trace}
+            print(f"  {prop} violated: {' -> '.join(trace)}", flush=True)
+    print(f"{sum(prefixes.values())} Java prefixes, {sum(states.values())} graph states, "
+          f"{len(violations)} counterexamples")
+    summary.write_text(json.dumps({"prefixes": prefixes, "states": states,
+                                   "violations": violations}, indent=2) + "\n")
+    if violations:
+        raise SystemExit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="use cached tools and Gradle dependencies")
-    parser.add_argument("--inventory-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--inventory-only", action="store_true")
+    mode.add_argument("--critical", action="store_true", help="run critical models and report all counterexamples")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    summary = OUT / "verified.json"
+    summary = OUT / "critical/results.json" if args.critical else OUT / "verified.json"
+    summary.parent.mkdir(parents=True, exist_ok=True)
     if not args.inventory_only:
         summary.unlink(missing_ok=True)
     gradle = ["bash", "gradlew", "-q", "-I", "scripts/formal/inputs.gradle", ":app:formalInputs"]
     if args.offline:
         gradle.append("--offline")
     subprocess.run(gradle, cwd=ROOT, check=True)
-    subprocess.run([executable("java"), str(HERE / "Inventory.java"), str(OUT),
-                    "app/src/main/java/com", "app/src/nativeHome/java"], cwd=ROOT, check=True)
+    if not args.critical:
+        subprocess.run([executable("java"), str(HERE / "Inventory.java"), str(OUT),
+                        "app/src/main/java/com", "app/src/nativeHome/java"], cwd=ROOT, check=True)
     if args.inventory_only:
         return
     jar = tools_jar(args.offline)
@@ -103,6 +170,9 @@ def main():
         cp = os.pathsep.join([work, str(jar), (OUT / "host.path").read_text()])
         subprocess.run([executable("javac"), "-proc:none", "-cp", cp, "-d", work,
                         str(HERE / "NativeTrace.java"), str(HERE / "Replay.java")], check=True)
+        if args.critical:
+            # NativePanels needs the Android SDK types for class loading.
+            return critical(folder, cp + os.pathsep + (OUT / "analysis.path").read_text(), summary)
         results = {name: check(name, folder, cp) for name in BOUNDS}
         temporal = check("RestoreLifecycle", folder, cp)
         print(f"{sum(results.values())} prefixes checked against Java, {temporal} lifecycle states")

@@ -1,0 +1,572 @@
+# Impulse Home baseline and audit
+
+The snapshot is `00c715821d9498458a4aa4bb2955a70ae957e209` on 2026-12-14.
+It contains one Gradle application, `:app`. The review groups its source sets
+and the supporting tools by responsibility. Phases 0 and 1 describe this
+revision. Phases 2 and 3 add tests and models on the same production code.
+The [phase 4 results](#phase-4--counterexample-tests) track changes to the
+recorder, backups, GPS and installers. All 12 original regression cases pass.
+See [local checks](AGENTS.md#local-checks) for the short commands.
+
+The [six review passes](#module-verdicts) originally produced **36 findings** across
+29 areas. Six are high severity, 17 medium and 13 low. Five high-severity
+[data risks](#correctness-and-data-preservation) concern backup merges that
+undo pruning or discards (C1–C2), installation removal during an update (C3),
+unchecked writes (C4) and replacement of an active first trip on restore (C11).
+The sixth is [S2](#security-and-privacy), an advisory match in the host image
+tools. Each entry records how far the evidence goes.
+
+## Phase 0 · Baseline
+
+Two clean local checkouts isolated the public debug build from the optimized
+preview with models. Both used macOS arm64, JDK 21.0.13.1, Node 22.23.5,
+Gradle 9.3.1 and the existing dependency caches. Timings include process startup.
+The local evidence directory is `build/prove-and-prune-00c7158/`. Its reports
+are generated, ignored and local. Each row identifies the check to repeat.
+
+The baseline has **664 tracked files**. Counting physical lines, including
+comments and blanks, gives **128,248 lines in 574 source files**. Main and
+nativeHome account for 77,350 lines, JVM tests for 13,480, Android tests for
+16,430, scripts for 19,011, formal tools for 1,124 and build automation for
+853. Count the wrapper scripts, Java, C++, AIDL, shader sources, Android XML,
+Gradle, CMake, ProGuard, workflow YAML, HTML, MJS, CJS, Python, PowerShell and TLA+
+with its configuration. Include the embedded QR Java sources. Exclude
+`vendor/`, generated outputs, binary assets, JSON, prose and lock files. The local
+`inventory.tsv` maps every baseline path to exactly one review area.
+
+| Check | Observed result | Evidence and scope |
+|---|---|---|
+| Build and JVM tests | Passed in 31.68 s. 52 tasks executed. 821 tests in 108 suites, zero errors, failures or skips | `bash gradlew --offline --no-build-cache assembleDebug testDebugUnitTest`, `public-build.log` and JUnit XML. A second instrumented run executed the same 821 tests and passed. |
+| Incremental build | Passed in 1.44 s | `bash gradlew --offline :app:assembleDebug`, 39 tasks up to date, eight executed. See `rebuild.log`. |
+| Node contracts | Public run passed 37 of 41 in 10.40 s. With assets, 41 of 41 twice in 11.00 and 15.59 s | `node scripts/run-tests.mjs`, `node-public.log`, `node-assets-1.log` and `node-assets-2.log`. The four skips match `scripts/tests-need-assets.txt`. No inconsistent outcome observed on repeats. |
+| Quick subset | Passed in 1.02 s | `quick.log` records the documentation guard and 39 dashboard commands replayed in memory. |
+| Packaging | Passed 14 Python tests and both APK inspections | `python-tests.log` and `models.log`. Debug had five DEX, 19 assets and no GLBs. The benchmark APK had two DEX, 251 assets and 32 GLBs. Installation and signer fixtures in the Python suite are simulated. |
+| Android lint | Completed with 0 errors and 152 warnings | `bash gradlew --offline :app:lintDebug`, `lint-results-debug.xml`. Includes 34 click accessibility and four drawing allocation warnings. |
+| JVM coverage | 8,430 of 46,995 lines (17.94%), 7,314 of 36,551 branches (20.01%) | JaCoCo 0.8.13 agent on the second debug JVM test run, reported against the debug javac class directory. See `coverage.xml`. Includes QR code classes. Viewer package alone covered 8,064 of 46,548 lines. Android, Node, TLC, shaders and JNI do not contribute to these counts. |
+| Profiler | Ran on the JVM test worker | JDK Flight Recorder with `settings=profile`, `jfr summary` in `jfr-summary.txt`. A one-second recording captured 29 execution and 345 allocation samples. This checks the tool and gives no basis for ranking Android methods. |
+| Model checker | Passed in 36.76 s | `python3 scripts/formal/check.py --offline`, `tlc.log` and `verified.json`. TLC 2.19 (TLA+ tools v1.7.4) compared 577,987 prefixes across 20 Java domains. Alphabets have 3–7 inputs and depths 5–8. RestoreLifecycle visited 96 distinct states, generated 319 and emptied its queue. [Per-domain bounds and abstractions](engineering/state-machines.md#bounded-comparison-with-the-implementation) apply. |
+| Transition inventory | Completed | The same run indexed 210 app-owned Java files. `formal/fields.tsv` has 3,610 fields with writers. `formal/transitions.tsv` has 5,700 candidate writes and 412 scheduling sites. `formal/decisions.tsv` lists 1,056 entries that read fields in conditions and write fields. These are static candidates. |
+| Optimized preview | Built in 116.93 s with 32 of 90 tasks from cache | `benchmark-build.log`, [benchmark variant](architecture/android-shell.md#desktop-and-card-smoke-test). The local asset tree had no bundle marker. Its sorted SHA-256 file manifest hashed to `bb44a74b61bc4b2446731062409cfdde247ced8c10e8c2ffaa357da8e0818ee8`. Equivalence to the pinned archive is **not verified**. |
+
+### Host timings
+
+The local `Baseline.java` harness used the debug classes and JSON classpath
+from `build/formal/host.path`. One JVM with a fixed 512 MiB heap discarded
+five warm-up batches, then timed nine batches with `System.nanoTime()`.
+The table gives the median batch time divided by operations per batch.
+`host-bench.log` includes all samples and the consumed result checksums.
+These synthetic workloads omit storage, Android scheduling and GPU work.
+
+| Operation | Batch size | Median per operation |
+|---|---:|---:|
+| Parse and serialize a default 2,776-character desktop snapshot | 500 | 129.483 µs |
+| Start a trip, apply 600 alternating speed signals with one-second ticks and encode its checkpoint | 500 | 13.979 µs |
+| Reset the frame ring, record 480 poses and look up each pose two timestamps behind | 2,000 | 3.653 µs |
+
+### Android 9
+
+The disposable arm64 emulator used host graphics, 1920×720 at 160 dpi, four
+virtual CPUs, 4 GiB RAM and DEMO telemetry. No physical vehicle was connected.
+Head-unit frame rate, memory, startup, companion pairing and actuator responses
+are **not verified**. No application code was changed.
+
+**Functional checks passed after a retry.** On the optimized preview,
+`node scripts/native-checks.mjs` passed 59 of 64 in 1,144.63 s. The first
+five (`mediasession`, `projectionmedia`, `mediawidget`, `mediarail` and
+`defaultapps`) reported `Home lost focus`. Android's full-screen help prompt
+held focus on this new emulator (M5). After acknowledging it, a single
+`--only` retry passed all five in 50.15 s. `scripts/merge-native-checks.mjs`
+verified the matching APK hashes and emulator configuration in `checks.json`
+and `retry.json`. The merged result in `merged.json` covers 64 distinct modes.
+The run shows a first-use setup problem. Repeatability of the other 59
+scenarios and optional snapshot and presentation diagnostics is **not verified**.
+
+**Startup passed three times.** With the PHEV 34 preview already visible,
+`node scripts/native-perf.mjs --only-boot --resume --runs 3` sent the app
+to the background, stopped the process and launched it with saved state.
+Times in `boot.json` start at Android's activity start log. The first submitted
+3D frame and the switch to the restored model are separate events.
+
+| Launch milestone | Run 1 | Run 2 | Run 3 | Median |
+|---|---:|---:|---:|---:|
+| Dashboard first draw | 149 ms | 136 ms | 138 ms | 138 ms |
+| Saved preview first draw | 204 ms | 171 ms | 164 ms | 171 ms |
+| Model ready | 365 ms | 266 ms | 288 ms | 288 ms |
+| First model frame | 394 ms | 269 ms | 307 ms | 307 ms |
+| Restored model displayed | 1,457 ms | 1,322 ms | 1,431 ms | 1,431 ms |
+
+**Rendering completed all 21 windows.** The same preview ran
+`node scripts/native-perf.mjs --skip-boot --runs 3 --sec 10 --window-stats`.
+Each row covers three ten-second windows. The first three measurements are
+medians. Counts sum all three windows. Raw samples are in `perf.json`.
+
+| Scenario | 3D submissions/s | Process CPU | PSS (MiB) | Missed deadlines | Janky/UI frames | Over budget/window frames |
+|---|---:|---:|---:|---:|---:|---:|
+| Idle | 0.00 | 1.5% | 171.0 | 2 | 2/63 | 2/63 |
+| Orbit | 57.20 | 45.4% | 169.2 | 0 | 0/1,709 | 0/1,707 |
+| Drive | 57.19 | 48.0% | 169.1 | 0 | 0/1,708 | 0/1,707 |
+| X-ray | 57.20 | 50.2% | 169.9 | 0 | 0/1,709 | 0/1,707 |
+| Power | 0.00 | 14.3% | 173.6 | 1 | 1/869 | 1/869 |
+| Panels | 0.00 | 9.2% | 176.0 | 9 | 56/573 | 60/573 |
+| Pages | 15.29 | 22.8% | 172.1 | 25 | 241/931 | 257/931 |
+
+Filament submits frames on demand (`NativeSceneRenderer.java:2455–2489`,
+`NativeSceneMeasurements.java:79–84`). A panel can animate while the 3D scene
+sleeps. Display presentation rate is **not verified**. CPU uses process CPU
+time divided by elapsed time, where 100% equals one core. PSS is proportional
+set size after each window. Android `gfxinfo` supplies the UI and deadline
+counts (`NativeBenchmark.java:3695–3705`). The last column counts separate
+window callbacks over 16.67 ms (`NativeWindowMetrics.java:38–55`). No dropped
+callbacks were reported. All 60 over-budget panel frames occurred in the
+first panel run. The page-switching pattern persisted across runs (P7).
+
+## Phase 1 · Review
+
+The six passes covered transitions and failure paths, trust boundaries and
+dependencies, unused code, repeated logic and forwarding layers, performance,
+and ease of maintenance. The index of potential sites for each pass is in
+`sites-*.tsv`. These searches guided inspection of the source, tests, lint,
+R8 output and compiler inventory. Keyword hits alone do not establish a defect.
+Binary-only inputs were checked through their consumers and packaging.
+Their internal implementation is **not verified**.
+
+### State transitions
+
+These cross-module rules guided the correctness pass. They complement the
+[bounded models](engineering/state-machines.md) and identify where an older
+event or saved state can compete with a newer decision.
+
+| Owner and trigger | Transition and invariant | Source |
+|---|---|---|
+| Trip engine receives READY or a timer tick | READY opens a trip. Losing READY parks it. Returning within ten minutes or while guiding resumes the same trip. Closing discards it only below both 0.2 km and 60 seconds of driving. Replayed READY must leave the original transition time intact. | `TripEngine.java:58–62,517–518,605–625,668–686` |
+| Recorder closes or discards a trip, backup runs, process restarts | Clearing an open checkpoint must survive a later merge. The stored summary can identify a closed trip. A discard has no equivalent marker. See C2. | `TripRecorder.java:476–485`, `PersistBackup.java:267–270`, `TripStore.java:160–177` |
+| Companion session changes with a pending signal batch | A queued flush drains in order. A session change cancels the callback, keeps non-vehicle updates and drops readings from the previous vehicle session. | `TelemetryBatch.java:14–33`, `MainActivity.java:207–223,3663–3683` |
+| Climate request is staged, sent, confirmed or timed out | Staging holds the waiting state. A real request still pending at two seconds reaches the retry check and expires by four seconds. DEMO uses a separate 260 ms wait. A replaced request must not clear its successor. | `NativePanelClimatePending.java:5–15,71–81`, `NativePanels.java:635–666,813–827` |
+| Renderer receives an asynchronous environment result | Selecting a new environment advances its generation. A completion can settle only the current generation on a live renderer. A failed first load can select the fallback. | `NativeSceneRenderer.java:1714–1746,1769–1782` |
+
+### Module verdicts
+
+Each row names a review area, its baseline file count and its physical source
+lines. **—** means the pass found no actionable issue in that area at the
+reviewed scope. An identifier refers to the open finding below. A clean cell
+carries no guarantee about untested inputs or hardware. The last column gives
+an example of the evidence examined for the row. Shared paths appear in more
+than one verdict when a contract crosses modules.
+
+| Area | Files | Lines | Correctness | Security | Excess | Abstractions | Performance | Agent-friendliness | Evidence examined |
+|---|---:|---:|---|---|---|---|---|---|---|
+| Shell | 16 | 15,539 | C11 | S4 | E1 | A1, A2 | — | M1 | Manifest, MainActivity, task slots, package lifecycle, dock, accessibility service, AIDL and nativeHome |
+| Launch | 9 | 4,430 | — | — | — | — | P1 | — | Load tokens, resume cache, setup, control picker and foreground photo budget |
+| Bridge | 3 | 360 | — | S4 | — | — | — | — | Companion access, climate replies and TelemetryBatch FIFO across resets |
+| Audio | 15 | 4,737 | — | S3, S5 | E1 | A2 | P2 | — | Session handover, projection, lyrics, playback position, art downloads and cache |
+| Backup | 3 | 708 | C1, C2, C4, C10, C11 | S1, S3 | — | — | P1, P3 | — | Legacy settings import, marker, WAL checkpoint, union and rotation |
+| Desktop | 19 | 8,514 | — | — | — | — | P1, P7 | M1 | Editor cancellation, widget placement, clock subscriptions, snapshots and wallpaper workers |
+| Panels | 6 | 2,013 | — | — | — | — | — | — | Panel attach, visibility, dirty queue, pending writes, rail and shared data |
+| Controls | 22 | 5,728 | — | — | E1 | A2 | — | — | Climate confirmation, driving controls, opening gestures and timeout handling |
+| Energy | 30 | 9,953 | C1 | — | — | A3 | P4 | M1 | Trips, navigation between history and detail, aggregates, range retention, graphs and power |
+| Routes | 12 | 2,938 | C5, C6, C10 | S3, S5 | — | A2 | — | — | Forecast expiry, navigation, tile cache, geocoder, trip maps and fixes |
+| Trips | 10 | 3,636 | C1–C6, C8, C10, C11 | S3, S4 | E1 | A3 | P3, P4, P5 | — | Recorder queue, READY changes, SQLite reads and writes, checkpoint recovery and export |
+| Export | 4 | 830 | C8, C9 | S3, S5 | — | — | P5 | — | Selection, file names, QR session, token routing and read-only provider |
+| QR | 4 | 1,322 | — | — | — | — | — | — | Embedded QR encoder, segment lengths, bit buffers and JVM coverage |
+| Render | 18 | 8,757 | — | — | — | — | P6 | M1 | Filament request cancellation, ownership, frame timestamps, pacing, camera and asset streams |
+| Effects | 30 | 4,567 | — | — | — | — | — | — | Lamp masks, glass, power flow, X-ray, wind, ground, plates and trim changes |
+| Wheels | 17 | 2,155 | — | — | — | — | P6 | — | Embedded buffer checks, triangle limits, JNI copy lengths, cache validation and blur |
+| Resources | 99 | 1,163 | — | — | E1 | — | — | — | Styles, drawables, fonts, material sources and compiled shader packaging |
+| Build | 14 | 633 | — | S1, S2 | — | — | — | — | Gradle variants, dependencies, ProGuard, wrapper, npm manifest and lock |
+| Release | 9 | 413 | C7 | — | — | — | — | M2 | Both workflows, version calculation, asset digest, channel manifest and signing inputs |
+| Generate | 11 | 2,025 | — | — | — | — | — | — | NativeScene CJS generators, missing bodies, derived tyre data and wheel catalog |
+| Author | 43 | 7,871 | — | S2 | — | A4 | — | M3 | Offline mesh, texture, material, icon, preview and thumbnail tooling |
+| Vendor | 4 | 0 | — | — | — | — | — | — | Decoder wrapper and WASM as build inputs, source font and license |
+| Deploy | 9 | 921 | C3 | S6 | — | — | — | — | PowerShell install, wait, share and watch paths inspected statically |
+| JVM | 108 | 13,480 | — | — | — | — | — | M4 | JUnit XML, JaCoCo per-source rows, trip and scene ownership fixtures |
+| Device | 47 | 16,430 | — | — | — | A4 | — | M1, M5 | Preview instrumentation, fake signals, timing and desktop fixture teardown |
+| Contracts | 48 | 6,189 | — | S6 | — | — | — | M2, M4 | Node and Python tests, fixtures, skip lists, SQL extraction and command replay |
+| Harness | 13 | 1,812 | — | — | — | — | — | M5 | APK checks, emulator runner, result merging, comparisons and live sampler |
+| Formal | 9 | 1,124 | — | — | — | — | — | M6 | Java symbol scan, replay adapter, history bounds, fairness and result publication |
+| Docs | 32 | 0 | — | S3 | — | — | — | M7 | README, engineering and feature contracts, images, license texts and link guard |
+
+### Open findings
+
+The priority order starts with preservation of current and backed-up data.
+Severity estimates impact. Confidence rates the evidence for the specific
+claim. **Observed** means a local check reproduced the stated result.
+**Static** means the code path exists and its device impact is **not verified**.
+**Advisory** means the installed or locked version matches a published range.
+These statuses describe the baseline. Later tests and fixes are recorded by ID below.
+
+Java basenames below resolve under `app/src/main/java/com/havalh6/viewer/`.
+Test basenames use that package in `test` or `androidTest`. Paths and line
+numbers refer to the baseline revision.
+
+#### Correctness and data preservation
+
+| ID | Severity | Confidence | Evidence | Invariant to check |
+|---|---|---|---|---|
+| C1 | High | High | **Observed** in SQLite. `TripStore.java:372–377` deletes old route points and marks their detail absent. `RangeLedger.java:44,240` and `TripStore.java:1177–1181` retain 40 cycles. `PersistBackup.java:180–181,235–238,256–265` merges both older copies without reapplying retention. In `retention.log`, trips with points grew from 30 to 31 and cycles from 40 to 41. The recovered point belonged to a row with `detail_kept=0`. | A backup or restore must respect deliberate pruning while recovering missing summaries. Check both generations and preserve points awaiting route reconstruction. |
+| C2 | High | Medium | **Observed in two parts.** `TripRecorder.java:476–485` clears a discarded trip. `PersistBackup.java:267–270` accepts an older backup checkpoint when the local slot is empty. `TripStore.java:160–177` rejects already counted trips, but a discard has no summary. `retention.log` showed 0 → 1 checkpoint rows. In `observations.log`, the Java engine discarded an eight-second trip and reopened its prior state on restart within the merge gap. | Once discarded, the trip must stay closed through backup, restart and a new READY signal. The combined Android sequence is **not verified**. |
+| C3 | High | High | **Static.** `scripts/deploy-car.ps1:28` and `scripts/deploy-emulator.ps1:28` reach `scripts/car-adb-common.ps1:64–68,413–418`. Both signature mismatch branches uninstall the package before proving a replacement can be installed. `scripts/watch-and-deploy.ps1:27`, `scripts/wait-and-deploy-car.ps1:113` and `scripts/wait-and-deploy-all.ps1:114` also reach the car branch. | A failed update should leave the installation and private data intact. Validate with a fake ADB command. Neither deployment helper was run. |
+| C4 | High | High | **Static.** `TripStore.java:205–207` ignores the [SQLite insert result](https://developer.android.com/reference/android/database/sqlite/SQLiteDatabase#insert(java.lang.String,%20java.lang.String,%20android.content.ContentValues)). A returned `-1` still reaches transaction success and `TripRecorder.java:597–601` removes the batch. Separately, `PersistBackup.java:359–369` reports success on a checkpoint exception or empty result, allowing the main-file copy at line 215. | Remove buffered points only after every write commits. A failed WAL checkpoint must preserve the previous backup. Disk and WAL failures were not injected. |
+| C5 | Medium | High | **Observed** against Java. `TripEngine.java:526,646,689–694` rebases integration after a clock reversal but accepts a negative GPS age. `observations.log` recorded no fix at +6,001 ms and a fix at −60,000 ms. `TripRecorder.java:96–100` stamps the callback on receipt, ignoring the [monotonic fix timestamp](https://developer.android.com/reference/android/location/Location#getElapsedRealtimeNanos()). | A sample must use an age between zero and its allowed maximum. A delayed callback must retain the age of its actual fix. |
+| C6 | Low | High | **Observed arithmetic.** `TripStore.java:442–445,571–574,749–753,897–902` selects every stride and forces the last row. For 600 points and a cap of 300 the selected indices are 0, 2, …, 598, 599. `periods.log` also shows 801 for an 800 cap. | Share a bounded sampler and specify the one-point rule. Count any separately appended live points explicitly. |
+| C7 | Medium | High | **Observed** by running the version block alone. `.github/workflows/release.yml:52–61` accepts both `v1.2.100` and `v1.3.0` as 10300. It accepts `v1.2.08` but Bash reports invalid octal and omits the code. See `version-check.log`. The documented preview/stable pairing is a separate case. | Accepted stable version components must be decimal, representable and collision-free. No tags or releases were created. |
+| C8 | Medium | High | **Observed** equal stems for timestamps 800 ms apart in one second. `TripExport.java:153–155` uses local time to seconds. `TripRecorder.java:301–310,315–339,359–364` serializes concurrent jobs but publishes three files by independent renames. A failed later step can leave only some of the new files visible. | Two completed selections must keep distinct names. A failed publication must leave a consistent previous set. Android file replacement is **not verified**. |
+| C9 | Medium | High | **Static.** `TripExportLink.java:83–105,115–119,139–170` sets expiry from the wall clock and checks it before accepting. Stop closes only the listening socket. An accepted request can outlive dismissal or the nominal five-minute lease. | Specify whether active transfers may finish. Enforce the chosen rule on expiry, replacement and dismissal, using an elapsed clock. |
+| C10 | Medium | High | **Static.** `PersistBackup.java:165–168,186,215` assumes no other writer can change the database between checkpoint and file copy. `TripRecorder.java:137–143` shares the store with a separate thread in `TripMapWorker.java:50–55,83–117`. That thread writes routes, map status and places through `TripStore.java:457–473,592–597`. | A backup must represent a consistent database snapshot even if a map sweep runs concurrently. The second writer exists. An inconsistent backup under load is **not verified**. |
+| C11 | High | High | **Observed precondition, static replacement path.** `TripRecorder.java:136–144,503–506,581–583` can save a first trip before a storage grant. With an existing backup, `MainActivity.java:1528–1532,1546–1556` requests a restart. `PersistBackup.java:90–115,317–318,372–382` checks only closed trips before replacing the local file. In `seed-check.log` that query returned zero with one checkpoint and one point, making a shared file with one closed trip eligible to replace it. | Preserve an active local trip when importing older history. The SQLite check exercised the count and branch condition. The Android restart and file replacement are **not verified**. |
+
+#### Security and privacy
+
+The dependency checks compared the npm lock with the configured registry
+and the 18 resolved public Maven coordinates from `:app:dependencies
+--configuration debugRuntimeClasspath` with OSV. The local reports are
+`npm-audit.json`, `android-deps.txt`, `maven-queries.json` and
+`maven-results.json`. No project source was submitted. Advisory coverage of
+the vendored WASM, the pinned Draco source and compiled materials is **not verified**.
+
+A local scan of 621 tracked text files found no private-key headers, common
+provider token prefixes or quoted credentials matching the patterns in
+`credentials.py`. See `credential-markers.log`. The check excludes history,
+binary files, untracked settings and credentials outside those patterns.
+
+| ID | Severity | Confidence | Evidence | Review boundary |
+|---|---|---|---|---|
+| S1 | Medium | High | **Advisory.** `app/build.gradle:234` resolves Snappy 0.4. `LegacyLevelDb.java:194–201` bounds the block and calls the decoder. The [reviewed Snappy advisory](https://github.com/advisories/GHSA-8wh2-6qhj-h7j9) lists 0.5 as patched. | Reachable during local legacy import. Android runtime impact is **not verified**. Rerun the migration fixtures before changing versions. |
+| S2 | High | High | **Advisory.** `package-lock.json:1163–1165,1225–1227` locks nested Sharp 0.34.5 and direct 0.35.3. npm reports two high entries, Sharp and its dependent ndarray-pixels. The nested version matches [libvips](https://github.com/advisories/GHSA-f88m-g3jw-g9cj). Both versions match [libheif](https://github.com/advisories/GHSA-rgj7-g3m4-5g8c) and [librsvg](https://github.com/advisories/GHSA-wq5f-xc86-pv6w). | Host image processing. Count the affected dependency chains separately from Android runtime dependencies. Which affected codecs run on actual input files is **not verified**. |
+| S3 | Medium | High | **Static.** `docs/vehicle-data/signals-and-limits.md:69–81` lists three outbound request types and describes database-only storage. `LyricsFetcher.java:122–135` sends track and artist queries. `MediaNowPlaying.java:846–870` sends and logs lookups. `TripMapWorker.java:118` logs both place labels. `PersistBackup.java:174–178,215` copies the database to shared storage, and `TripRecorder.java:316–341` can publish exports there. | Document the media and user-triggered flows, shared copies and logging alongside location use. No user data was used to check these paths. |
+| S4 | Medium | High | **Static.** The public telemetry paths at `MainActivity.java:259–280,6776` and `TripRecorder.java:82–91,158–162` check keys or reserve local flags but do not authenticate the source. The command checks at `ImpulseViewerAccess.java:35–45` apply to a separate channel. | Treat readings as untrusted and preserve the local DEMO and climate-lease boundary. An unauthorized vehicle write was neither attempted nor established. Changing sender requirements would need compatibility review. |
+| S5 | Medium | High | **Static.** `MediaNowPlaying.java:1077–1080,1148–1155` and `TripMapRenderer.java:148–156` buffer a full response and decode before limiting pixels. `ReverseGeocoder.java:88–91` and `TripExportLink.java:139–146` have no explicit input byte budget. | Bound encoded bytes, decoded dimensions and request metadata. Compare the existing forecast limit at `NativeWeather.java:144–162`. No oversized requests were sent. |
+| S6 | Low | High | **Static.** `scripts/wait-and-deploy-car.ps1:41,59` and `scripts/wait-and-deploy-all.ps1:37,55` embed the same private network target. The checks in `scripts/test-docs.mjs:62–87` pass with it present. `network-markers.log` records locations only. | Keep deployment targets in local configuration. Check the guard against a synthetic example. No connection to the embedded target was attempted. |
+
+#### Performance
+
+These are places to measure before changing behavior. A measured workload
+cost gives no estimate of the achievable improvement.
+
+| ID | Severity | Confidence | Evidence | Measurement boundary |
+|---|---|---|---|---|
+| P1 | Medium | High | **Static.** `NativeHome.java:152` constructs the desktop. `NativeDesktopView.java:195–212,861–863` reads the shared backup synchronously on initial or provisional restore. `PersistBackup.java:144–150,398–408` reads the whole file. | The normal saved-state path can bypass the read. Delay on a storage grant or fresh install is **not verified**. |
+| P2 | Medium | High | **Static.** `MediaNowPlaying.java:76,1099–1110,1164–1169` downloads art on a worker but returns to the main looper to crop, scale, JPEG-compress and Base64-encode it. The uncached bitmap path at line 807 also encodes. | Benchmark first artwork delivery separately from cache hits, including a track change during encoding. Android frame impact is **not verified**. |
+| P3 | Medium | High | **Static.** `TripRecorder.java:168–194` runs the backup on the recording worker every ten minutes and on persistence requests. `PersistBackup.java:215,398–408` allocates a whole database-sized array. An early EOF returns that array with an unread zero-filled tail. | Check worker delay, allocation pressure and short reads with growing history. The frequency of short reads is **not verified**. |
+| P4 | Low | High | **Observed** on host SQLite. `NativePanelEnergy.java:607–622` calls `TripStore.java:675–677` for the four periods at `NativePanelEnergyHistory.java:16–29`. The query plan scans trip_stops and groups in a temporary B-tree. Four queries took median 32.14, 196.65 and 1,671.75 µs at 100, 1,000 and 10,000 synthetic rows. | `periods.log`, SQLite 3.54.0 in memory, five warm-ups and nine batches of 20 sets. The workload used 7 days, 30 days, 365 days and all time. The fixed 365 days approximate the app's 12 calendar months. The largest case is a stress sample. |
+| P5 | Low | High | **Static.** `TripStore.java:818–852` reads all start IDs even for a selection, then runs queries for the row, settings, stops and points per selected trip at lines 772, 243, 944 and 847. | Streaming limits memory. Preserve that property and test consistency if a trip closes between reading the IDs and aggregating the totals. Export throughput is **not verified**. |
+| P6 | Medium | High | **Observed** against Java. `NativeSceneAssets.java:246–259,262–274` grows a byte stream, copies to a heap array and copies again into a direct buffer. For 1, 8 and 24 MiB synthetic inputs the thread allocated 3,146,080, 25,166,224 and 92,275,120 heap bytes, plus direct outputs equal to the inputs. | `ImportCost.java` and `import.log`. JDK thread allocation counters, three warm-ups, seven samples each. Median read times were 0.880, 5.373 and 5.477 ms. Cumulative allocation differs from peak live memory. This excludes GLB and HDR decoding. |
+| P7 | Medium | High | **Observed** on the emulator. `NativeBenchmark.java:3604–3613` exercises `NativeDesktopView.java:517–540`. Across the three ten-second page-switching windows, 86/311, 92/316 and 79/304 frames exceeded 16.67 ms. The corresponding 90th percentiles were 22.19, 22.08 and 21.54 ms in `perf.json`. | Trace layout, drawing and buffer submission before attributing the delay to any method. The responsible stage and head-unit impact are **not verified**. |
+
+#### Excess and abstractions
+
+| ID | Severity | Confidence | Evidence | Decision before removal or extraction |
+|---|---|---|---|---|
+| E1 | Low | High | **Observed.** R8 `usage.txt` for the optimized preview lists all of `MediaPackages.java:9–39`, `NativePanelClimateGlyph.java:78`, `MainActivity.java:4035,4254` and `TripStore.java:389`. The resource shrinker marks `app/src/main/res/drawable/ic_phone_link.xml:4` unreachable and Android lint also flags it. No Java calls were found in the baseline. | Check other variants and dynamic resource lookups before deletion. `scripts/test-trip-recovery.mjs:16` uses the orphan cleanup declaration as a text delimiter. Shrinking already happens in this APK. |
+| A1 | Low | Medium | **Static.** `MainActivity.java:610–615,634–635,648–661,673–685` exposes nine methods on AppLauncherBridge with only declaration hits in Java. Two directly forward calls, several post to a handler, and two wrap preference access. | Keep the active shell interface. Confirm public and reflective consumers before removing any of these specific methods. Thread dispatch is behavior. |
+| A2 | Low | High | **Observed** in `clones.tsv`. Navigation resource switches repeat at `MainActivity.java:2634` and `NativePanelNavigationView.java:327`. Weather labels repeat at `NativeWeather.java:207` and `NativePanelClimateData.java:37`. Artwork filters repeat at `MediaNotificationListener.java:243` and `MediaNowPlaying.java:1085`. | Cover null inputs and different fallback labels before consolidating the shared parts. |
+| A3 | Low | High | **Static.** The stride and endpoint choice in C6 appears four times, including the 800-point detail and live requests at `NativePanelEnergy.java:1595,1628`. | One tested index selection rule should cover route compaction, GPS, detail and live sampling. Keep pending live rows in chronological order. |
+| A4 | Low | High | **Observed.** `scripts/build-ktx2-textures.mjs:73`, `scripts/build-lite-textures.mjs:16`, `scripts/patch-hev-trunk-materials.mjs:23` and `scripts/patch-hev-wheel-material.mjs:15` repeat GLB chunk parsing. The test fixture teardown repeats at `NativeDesktopTransitionCheck.java:612`, `NativeEditorGalleryCheck.java:555` and `NativeWallpaperCheck.java:342`. | Check byte preservation for the asset scripts and preference isolation for the three fixtures. The duplicate scan matched normalized seven-line windows in distinct files, so overlapping hits count as one lead. |
+
+#### Working with the code and tests
+
+| ID | Severity | Confidence | Evidence | What to preserve or verify |
+|---|---|---|---|---|
+| M1 | Medium | High | **Observed.** `MainActivity.java:39` has 14,206 lines in its file. The compiler inventory counts 131 methods, constructors or lambdas that test mutable fields and write fields (`scripts/formal/Inventory.java:152–172`). Other large entry points are `NativeBenchmark.java:32` (3,817 lines), `NativeSceneRenderer.java:62` (3,046), `NativePanelEnergy.java:39` (2,776) and `NativeDesktopEditor.java:69` (2,649). | Use the transition inventory to trace lifecycle ownership and callbacks before splitting any of these classes. |
+| M2 | Medium | High | **Static with local comparison.** `.github/workflows/ci.yml:21–29` turns an attempted asset fetch failure into a warning. `scripts/run-tests.mjs:32,44–47` can then skip four contracts. The public and asset-backed runs demonstrated the difference in coverage. | Distinguish expected fork skips from a failed authenticated fetch. A failure on hosted CI is **not verified**. |
+| M3 | Low | High | **Observed.** `scripts/render-wheel-thumbs-pw.mjs:1–6` imports Playwright. It is absent from the root npm manifest and lock. The local module import returned `ERR_MODULE_NOT_FOUND` in `thumbnail-import.log`. | Clarify the optional prerequisite or retire the tool if the other thumbnail path is sufficient. No browser or install was needed for this check. |
+| M4 | Medium | High | **Static.** `scripts/test-trip-recovery.mjs:15–30,61–66` matches source text and executes selected SQL. It checks prune and close but omits the backup merge in C1. `NativeSceneLoadOwnershipTest.java:36–40` reflects into a non-public Filament constructor to stub asset ownership. | Add behavioral coverage around restore and ownership before moving methods or upgrading Filament. The 821 passing host tests leave Android framework interactions outside the JVM run. |
+| M5 | Low | High | **Observed.** `NativeBenchmark.java:96–97,3483–3486` waits 5.9 s and reports a generic focus failure. `scripts/native-checks.mjs:71–89` captures a failed mode without identifying the foreground window. The first five failures occurred with a fresh emulator. `first-window.txt` captured Android's full-screen prompt. | Check the focused window in the disposable test setup and keep original failures visible after retries. |
+| M6 | Low | High | **Observed.** `scripts/formal/check.py:87–97,109` retains the previous verification summary when only regenerating the inventory. `inventory-age.log` shows the decision file changed while the summary timestamp stayed fixed. The summary contains counts without a revision or source digest. | Record the verified input identity, or label the summary as a prior run. The full checker run in phase 0 produced a fresh result. |
+| M7 | Low | High | **Static.** `docs/engineering/assets-build-and-devices.md:73–87` points readers to model URL parameters and three JavaScript functions absent from the native source. `NativePanelClimatePending.java:3` still attributes the contract to WebView. | Direct current maintenance to the Java trim paths at `NativeSceneRenderer.java:658–684`. Keep migration history explicitly dated. |
+
+## Phase 2 · Regression tests
+
+**Partial.** The new tests detected 348 additional mutations. All 1,039
+mutations ran, and 25 survived. A property for every historical fix and
+elimination of every mutant are **not verified**. No production code changed.
+The phase 1 findings remain open. Performance on the head unit was not measured.
+
+### What was exercised
+
+The [testing guide](engineering/testing.md#mutation-testing-and-native-sanitizers)
+has the repeatable commands. The local evidence below is relative to
+`build/prove-and-prune-00c7158/phase2/`. The asset-backed runs used the available
+local models. Their equivalence to the pinned bundle is **not verified**.
+
+| Check | Result | Evidence and limits |
+|---|---|---|
+| Debug JVM | 912 passed in 116 suites, up from 821 in 108. No skips, failures or errors. | The eight new `*PropertyTest.java` files contribute 91 tests. Inputs include seeded signal histories, malformed checkpoints, interrupted trips, zero timestamps and threshold values. Some recovery sequences exercise the engine API directly. Their ordering in the live recorder is not verified. |
+| Climate indicator | Three more tests passed in a separate JVM. | `ClimateIndicatorTest` drives the compiled view controller with controlled callbacks. `comparison.log` counts both sets of JUnit results separately. |
+| Node and SQLite | All 41 contracts passed with models. | `node-local.log`. `test-trip-recovery.mjs` executes the merge SQL from `PersistBackup` for the 64 ordered pairs of subsets of three trips, twice per pair. It checks sorted trip rows, local precedence on conflicting end times and daily sums including nulls. A separate source check requires the rollup call before commit. Removing that call, omitting the merge, replacing local rows or changing the aggregator triggers failures. This narrows M4. Android transaction execution is not verified. C1, C2 and C11 remain open. |
+| Public checkout | Documentation, vehicle intent replay, the debug build, APK validation, 14 Python tests and the existing model checks passed. The Node run passed 37 contracts and skipped four that need models. | `docs-validation.log`. The existing models checked 577,987 prefixes against Java and 96 restore lifecycle states. This is the existing CI suite. No new model was introduced. |
+| Additional negative controls | Eight of eight detected individually. | `individual-controls.log` records intentional changes in blink timing, window travel, roof limits, rim radius, pressure conversion, price precision, camera rotation and graph sampling. An initial check missed truncation of the second price. Both prices now have fractional inputs. These controls are outside the PIT totals. |
+| Native decoder | Both AddressSanitizer with UndefinedBehaviorSanitizer and a separate ThreadSanitizer build passed on macOS arm64 with Apple Clang 21. | `verified-address,undefined.log` and `verified-thread.log`. Each ran four concurrent readers on six generated Draco meshes of 1, 341, 342, 1,023, 1,024 and 1,025 triangles, covering both sides of the vertex and face block boundaries. All 24 round trips and 12 rejected inputs passed per build. This checks the host decoder and JNI adapter. Android native memory safety and races in Java are not verified. |
+| Optimized preview | APK validation passed with two DEX files, 251 assets and 32 GLBs. All 20 selected Android checks passed. | Android 9 arm64 emulator, 1920×720 at 160 dpi, simulated data. See `preview-final.log`, `preview-final-hashes.txt` and `final-integration.json`. The other preview scenarios were not rerun in this phase. |
+| Indicator on Android | Both phases passed at animator scales 0 and 1. With animations disabled, waiting and retry had opacity 0.80 and 0.65. With animations enabled both changed by more than 0.02 between samples. | The strengthened check used a rebuilt test APK and the same preview app digest. `preview-checked-hashes.txt`, `checked-climate-0.log` and `checked-climate-1.log` record the APK hashes, actual settings, animator state and samples. Both checks include detaching the view and testing for stale feedback. |
+
+Two initial climate runs failed the existing expanded sidebar check on a
+narrow virtual display. A size override left the app at 720×640. The new
+indicator check had completed in both runs. The passing runs used a separate
+virtual display configured at the target size. The original failures are in
+`climate-0.json` and `climate-1.json`. Narrow display behavior remains open.
+
+### Historical coverage
+
+The review used 554 reachable commits at the snapshot, including 515
+non-merge commits. The table groups all 132 non-merge subjects beginning
+with `fix(`, `fix:` or `fix `, case insensitive. Each hash appears once in
+the commit column. Only 43 touched a path that still exists under the same
+name. Path overlap alone cannot identify surviving behavior. The native port
+in `17665ab` and web UI removal in `38712df` changed the test surface.
+The table names related checks and gaps by area. Individual reproductions
+of retired WebView, Three.js and pixel-level behavior are **not verified**.
+
+| Area and count | Commits | Current checks and limits |
+|---|---|---|
+| Timing, editor and climate (1) | `00c7158` | Frame budgets and cancellations in `FrameAndGesturePropertyTest`. Popup ownership, deadlines and echoes in `HandoffPropertyTest`. `ClimateIndicatorTest` covers animation callbacks. |
+| Removed web UI, diagnostics and delivery (11) | `771d694` `0eb39e2` `ec23b27` `147d011` `25471a7` `6adacbf` `4ce87b8` `f3c8a88` `48d11a9` `a231691` `e7de686` | `NativePresentationPropertyTest` covers graph restarts. Native contracts replace old canvas checks. No tracked `.sh` files remain. WebGL diagnostics, legacy bundling and script checkout on the device are not verified. |
+| Telemetry, caller identity and handoff (5) | `e307d41` `4606353` `94a21dc` `20efc2a` `6badca7` | `HandoffPropertyTest`, `TelemetryBatchTest`, `ImpulseViewerAccessTest` and the vehicle intent contract cover session changes, queues and caller identity. Physical wallpaper switching is not verified. |
+| Trips, backup, export and range (6) | `5172b8c` `994233a` `30fc70d` `01f6911` `44960fb` `7234234` | `TripEnginePropertyTest`, `TripInputPropertyTest`, `TripCheckpointPropertyTest`, `TripExportPropertyTest`, `RangeLedgerPropertyTest`, `PersistBackupTest`, the SQLite cases and Android `energypopup`. Backup durability after OS failure is not verified. |
+| Climate controls and forecasts (14) | `0a82b1a` `42d113f` `bfed031` `97d2e8c` `50f14da` `cbea8d5` `ec0a602` `62c452f` `72c17d9` `020542e` `012bc5d` `13a1c75` `712f15c` `adef692` | `HandoffPropertyTest` and Android `climate` cover sync, recirculation, fan hits, pending states and popup behavior. Exact typography, forecast fit on every display and original gestures are not verified. |
+| Desktops, gestures, wallpaper and cameras (17) | `98602bd` `cc4c02e` `852be89` `f0c0dbb` `a5be026` `292ec46` `e57ddf9` `18abf86` `26d1a34` `873c21e` `7da4602` `fb975ca` `1994767` `a52f934` `7fa087d` `f35e38c` `710b4eb` | `FrameAndGesturePropertyTest`, `NativePresentationPropertyTest`, `NativeDesktopSwipeTest`, Android `desktopswipe`, `desktopcamera`, `transitions`, `editorgallery` and `navigation`. Remote wallpaper scheduling and individual visual flashes are not verified. |
+| Openings, tyres and driving controls (11) | `ce64627` `584ffdc` `032b199` `f3fe730` `0624060` `5c61bb3` `3853c91` `06fa3b7` `cfabb07` `59f373b` `450dcb1` | `HandoffPropertyTest`, `TripInputPropertyTest`, `NativeSceneOpeningStatusTest`, Android `status`, `tyres` and `openings`. Real signal cadence, warning placement and all color variants are not verified. |
+| Rail cards, projection, power and navigation (8) | `a5f24a8` `88170fc` `743954a` `bff8c90` `f491cb6` `e06ed55` `1743eee` `b4b23b8` | `NativePresentationPropertyTest`, `NativePanelPlaybackTest`, `NativePanelPowerTest`, Android `projectionmedia`, `graphs` and `powerart`. OEM app launch and every clipping case are not verified. |
+| Rendering, setup, shadow and appearance (19) | `8064439` `505e128` `6dc7d0f` `83ffeef` `b84fbd6` `99cc4f9` `6a87664` `be69559` `a4b3c1a` `638d227` `4d5e707` `9f2e6b6` `19cc33f` `657f966` `6c343a4` `cf19971` `aa8045c` `8a5f2ae` `009a34a` | `NativePresentationPropertyTest`, `NativeSceneLoadOwnershipTest`, `NativeSceneGroundShadowTest`, Android `bodyframes` and `lighting`. The rolling shadow change in `505e128` was reverted in `6ad6c84`. Old shader timing and pixel parity are not verified. |
+| Wheels, steering and blur (21) | `389df75` `c6790c7` `dbb1fc2` `2824f6f` `f169adf` `6094598` `d1bfc05` `bb2f74a` `0d60ca1` `a8c3f92` `55747fb` `f0bdc19` `ed1a746` `9d97fb7` `6b739ea` `c05ca34` `15c7fff` `4687768` `c066bd3` `5931f13` `30faaff` | `NativePresentationPropertyTest`, `NativeRimFitTest`, `NativeSceneWheelBlurTest`, the native mesh round trips and Android `rimmotion`. Color, wobble and every model at every speed are not verified. |
+| Lamps and lenses (11) | `bf049da` `60f1b55` `b6811cd` `ab2efd0` `5a42746` `76ce9cb` `5c301be` `77e56e2` `276c8a7` `5bbfa82` `47eb843` | `NativePresentationPropertyTest`, `NativeLampMaskTest`, `NativeSceneGtRunningLightsTest`, Android `lamps` and `lighting`. Legacy lens extraction and mobile bloom parity are not verified. |
+| Roof geometry and travel (8) | `01317df` `5626e10` `95b84f9` `5d84a4c` `ea8881c` `c8fd3e8` `d384a50` `fe897b7` | `NativePresentationPropertyTest`, `NativeSceneRoofMotionTest` and Android `openings` cover travel, lift, tilt and panel ownership. Earlier dimensions and mesh borders are not verified. |
+
+Other relevant changes include `1d86669` for READY, sleep and guidance,
+`5f2a6eb` for swipe interruptions, `820cf58` for latched window readings,
+`51f4405` for tyre signals, `4c957dc` for duplicate media metadata and
+`9758158` for retaining the previous car until the next body is visible.
+The corresponding checks are in the trip, handoff and presentation tests
+and the Android `bodyframes` scenario. The historical inventory is in
+`history-map.tsv`.
+
+The all-state GitHub issue queries returned no entries on `origin` and
+15 entries on `upstream`. Thirteen were pull requests. Both issues were open
+and had no comments. Issue #9 concerns intermittent trip distance.
+`TripEnginePropertyTest` compares live and final distance under sampled
+speeds, delayed odometer ticks, gaps and resets. Issue #14 concerns stale or
+inaccurate pressures. `TripInputPropertyTest` checks bar, kPa, psi and all
+corner flags. Neither issue was reproduced on the car. The checks for
+PR #2 cover command handoff and the checks for PR #5 cover projection and
+fractional price arithmetic. OEM CarPlay launch and physical keypad input
+are **not verified**.
+
+### Mutation results
+
+The baseline ran the 14 targets together with the original JVM tests.
+The documented `debugOnlyMutationTest` command reproduced all 1,039 original
+site results in `baseline-repeat/mutations.xml`.
+The second run isolated `NativePanelClimatePulse` to give it controlled
+Android callbacks. Both runs used PIT 1.19.4 with `DEFAULTS`. SHA-256 digests
+of the 14 production class files matched. The comparison matched every
+mutation by class, method, descriptor, mutator and instruction index.
+All 666 previously detected faults stayed detected. Another 271 survivors
+and 77 uncovered faults were detected. One formerly uncovered fault now
+runs and survives. The detected share rose from 64.1% to 97.6%.
+
+| Target | Total | Killed before | Survived before | Uncovered before | Killed after | Survived after |
+|---|---:|---:|---:|---:|---:|---:|
+| `ClimateHandoff$Replies` | 4 | 4 | 0 | 0 | 4 | 0 |
+| `ImpulseViewerAccess` | 30 | 21 | 0 | 9 | 30 | 0 |
+| `NativeClimatePulse` | 76 | 65 | 11 | 0 | 76 | 0 |
+| `NativeDesktopEditorGesture` | 65 | 57 | 8 | 0 | 62 | 3 |
+| `NativeFramePacing` | 29 | 23 | 6 | 0 | 29 | 0 |
+| `NativePanelClimatePending` | 34 | 28 | 2 | 4 | 34 | 0 |
+| `NativePanelClimatePulse` | 32 | 0 | 0 | 32 | 32 | 0 |
+| `NativeScenePresentedFrames` | 38 | 34 | 3 | 1 | 38 | 0 |
+| `RangeLedger` | 106 | 60 | 36 | 10 | 103 | 3 |
+| `TelemetryBatch` | 8 | 8 | 0 | 0 | 8 | 0 |
+| `TripEngine` | 409 | 250 | 149 | 10 | 398 | 11 |
+| `TripExport` | 73 | 50 | 17 | 6 | 66 | 7 |
+| `TripSignals` | 72 | 54 | 13 | 5 | 72 | 0 |
+| `TripState` | 63 | 12 | 50 | 1 | 62 | 1 |
+| **All targets** | **1,039** | **666** | **295** | **78** | **1,014** | **25** |
+
+The final uncovered count is zero for every target. See
+`baseline/mutations.xml`, `final/main.xml`, `final/pulse.xml`,
+`comparison.log` and `verify-results.log`. The counts apply to the specified
+classes. Android persistence, UI composition and other classes outside this
+set have no PIT score here.
+
+### Surviving mutations
+
+The following explanations come from source inspection. Equivalence across
+all inputs is **not verified**. All 25 remain in the denominator.
+
+| Source lines at the snapshot | Count | Why the current tests cannot distinguish the change |
+|---|---:|---|
+| `NativeDesktopEditorGesture.java:26–27,58` | 3 | At the exact fold the two wiggle expressions agree. A source index of zero also equals the fallback. |
+| `RangeLedger.java:253–254,274` | 3 | Adding zero leaves accumulated distance unchanged. When the previous odometer is NaN the later inequality also initializes the reference. |
+| `TripEngine.java:325,499,692–693,711,713,716,787` | 8 | Zero navigation time rounds to zero. Equal peaks, zero elapsed time and zero fuel or energy usually preserve the totals. Identical odometer readings already return before the delta test. |
+| `TripEngine.java:423,808,829` | 3 | These guards handle an absent standing baseline or a closed trip. The tested event sequences could not make the alternate branch affect an emitted point, setting, stop or summary. |
+| `TripExport.java:55,87,126–127,146,148,184` | 7 | Null selection still reads as empty, though mutability can differ. A leading query is rejected either way. Extra QR edge cells are light. Ordinary file input and ZIP entry finalization mask loop and close changes. Both numeric paths produce the same text at the boundary. |
+| `TripState.java:149` | 1 | An empty key passes to the unknown-key case and still has no effect on decoded state. |
+
+## Phase 3 · Critical state machines
+
+**12 counterexamples across seven existing findings.** The additional Java
+comparisons matched on 105,434 prefixes. TLC also explored 518 distinct
+states across eight separate finite graphs. The graph totals come from
+complete searches of the baseline invariants. The individual obligations
+below were then checked separately. Their failing searches stop early and
+do not add to these totals.
+
+The check uses TLA+ with TLC 2.19 on JDK 21. This project already has a
+Java observation adapter. TLC can use the debug classes for deterministic
+inputs and check temporal properties under weak fairness for asynchronous
+work. The scope follows the [phase 1 invariants](#state-transitions) and the
+high-severity data preservation findings. GPS age and the second database
+writer are part of the trip and backup paths. The remaining audit findings
+are outside these models. No production behavior changed.
+
+Run `python3 scripts/formal/check.py --critical --offline` with the cached
+dependencies. See the [model descriptions and bounds](engineering/state-machines.md#critical-models).
+The runner writes `build/formal/critical/results.json` and one TLC log per
+search. Both runs returned status 1 and produced identical JSON summaries.
+
+```text
+105434 Java prefixes, 518 graph states, 12 counterexamples
+```
+
+| Model | Bound | Distinct states or prefixes | Result |
+|---|---|---:|---|
+| `Session` | 8 inputs, depth 5 | 37,449 | Java batch delivery, pending order and post counts matched, including a session change. |
+| `Guidance` | 9 inputs, depth 5 | 66,430 | Java READY and parking state matched at the ten-minute merge and one-hour guidance boundaries. |
+| `Closure` | 6 inputs, depth 4 | 1,555 | Java kept and discarded counts matched at the 200 m and 60 s thresholds. |
+| `ClimateWrites` | 2 requests, 9 sampled ages, 1 key | 113 | The Java timing helpers matched. A retry delivered at 4,000 ms before the expiry callback could not send. The callbacks respected ownership and settled under fair dispatch, expiry and retry delivery. |
+| `EnvironmentLoad` | 2 selections, up to 4 generations | 78 | No stale result installed after replacement or release. Fair completion resolved all jobs. |
+| `TripRecovery` | 1 active ID, 2 copies, 1 restart | 64 | A closed summary blocked reopening. Discard and first-trip preservation failed. |
+| `HistoryMerge` | 31 detailed-trip candidates, 41 cycles, 2 copies | 72 | Missing summaries and points awaiting a route survived. Both pruning checks failed. |
+| `PointFlush` | 2 points, 1 transaction | 18 | Rollback preserved the batch. An unchecked insert result allowed loss. |
+| `BackupCopy` | 2 checkpoints, 2 reads, 1 possible writer | 143 | Busy stopped publication. Two uncertain checkpoint outcomes and one concurrent copy failed their checks. |
+| `InstallUpdate` | 2 targets, 1 removal and 1 retry | 18 | Both targets allowed a failed update after removal. |
+| `FixAge` | 2 delivery ages, 4 sample times | 12 | Java used the receipt time. Both freshness checks failed. |
+
+### Counterexamples
+
+Each name below identifies a log file with the same stem. The rows give
+the action sequence with the branching choices from the TLC state dump.
+A failing invariant establishes a witness in that model. The two GPS
+checks invoke the Java engine. Full Android, disk, process restart and
+installer reproductions are **not verified**. No deployment ran.
+
+| Finding | Property | Observed trace and consequence |
+|---|---|---|
+| `C11` | `FirstTripSurvives` | Record the first trip without storage access → restart after a grant with older shared history. The closed-trip count is zero. Seeding removes the open checkpoint and its point. |
+| `C2` | `DiscardStaysClosed` | Record → back up → discard while parked → back up again → restart within the gap. The merge copies the old checkpoint into the empty slot and the original ID becomes active again. |
+| `C1` | `PrunedDetailStaysAbsent` | Close trip 31 with the oldest route already built → absorb the older copy. The oldest point returns while its detail flag remains off. |
+| `C1` | `RangeBound` | Add cycle 41 and prune cycle 1 → absorb the older copy. The database again holds 41 cycles and their samples. |
+| `C4` | `NoLostPoint` | Insert the first point → the second insert returns −1 → commit → clear the batch. Only the first point is durable. |
+| `C4` | `ExceptionKeepsBackup` | First checkpoint succeeds → second throws → begin copying → publish. The previous backup is replaced without a confirmed checkpoint. |
+| `C4` | `EmptyKeepsBackup` | First checkpoint succeeds → second returns no row → begin copying → publish. The same replacement is allowed. Neither trace establishes corruption of the new file. |
+| `C10` | `ConsistentSnapshot` | Both checkpoints succeed → read the first chunk → a map commit reaches the main file → read the second chunk and publish. The revisions differ. **Conditional** on a visible main-file change between reads. A WAL-only commit passed. Actual journal behavior is not verified. |
+| `C3` | `CarPreserved` | Signature mismatch → uninstall succeeds → push fails. The model has no installed package or private data left. |
+| `C3` | `EmulatorPreserved` | Signature mismatch → uninstall succeeds → replacement install fails. The previous package and data are absent. |
+| `C5` | `NoNegativeAge` | Receive a fix → roll the wall clock back 60 s → sample. Java accepts a fix with a negative age. |
+| `C5` | `CallbackKeepsAge` | Deliver a fix 5,001 ms after capture → sample immediately. Giving Java the receipt timestamp makes the simulated old fix appear fresh. |
+
+Local validation artifacts are under `build/prove-and-prune-00c7158/phase3/`.
+The isolated negative controls in `controls.log` changed scheduling, the two
+trip thresholds, climate timing, retry ownership, the retry deadline, stale
+render handling, rollback, recovery of a closed summary, route retention,
+the prune flag, busy handling, installer fairness and the GPS cutoff. All
+14 were detected. A separate copy of the history model restored both the
+point and its flag. The check still rejected it (`flag-restoration.log`).
+An adapter using the original GPS capture time passed both the immediate
+delivery baseline and the delayed callback check across 12 states
+(`capture-control.log`). These controls were temporary. They are excluded
+from the counterexample count.
+
+The standard host checks in `ci.log` passed 912 JVM tests and 14 Python
+tests and retained the earlier 577,987 Java prefixes and 96 restore states.
+The asset-free run passed 37 Node contracts and skipped four. All 41
+passed with local models in `node.log`. Performance and behavior on the
+head unit are **not verified**.
+
+## Phase 4 · Counterexample tests
+
+**All twelve original traces now pass their regression checks.** Ten cover
+Android behavior and two cover deployment helpers. These checks address
+seven findings within the bounds below.
+The [phase 3 table](#counterexamples) remains the record of the original failures.
+
+The [persistence scenario](engineering/testing.md#other-functional-checks)
+uses Android SQLite on a disposable Android 9 emulator. It isolates the
+database paths and clocks, and calls the application methods for restore,
+recording, point flush, map updates, copying and GPS sampling. The initial
+run used the original decisions with those inputs exposed to instrumentation.
+All ten corresponding assertions failed in `a4red.log`. The installer test
+called the actual PowerShell functions with a substitute command.
+Local logs for this section are in `build/prove-and-prune-00c7158/phase4/`.
+
+| Finding and checks | Result and evidence |
+|---|---|
+| C11 · `FirstTripSurvives` | Passed in `a4first.log`. A late grant merged older history without replacing the local checkpoint or its point. The next READY resumed the recorded ID. |
+| C2 · `DiscardStaysClosed` | Passed in `a4discard.log`. A discard deletes points, settings and the checkpoint together. The merge imports closed history and leaves the current checkpoint alone. `PreviousAlone` and `OlderCheckpoint` also cover a lone previous generation and a richer previous copy with a stale checkpoint. |
+| C1 · `PrunedDetailStaysAbsent`, `RangeBound` | Passed in `a4retention.log`. After merge the live database and its backup contained 31 summaries, 30 detailed trips in the complete-route case, or 40 cycles and their samples in the range case. `MixedHistory` checks the legacy route exception. |
+| C4 · `NoLostPoint` | Passed in `a4points.log`. A SQLite trigger aborted the second insert. Both points stayed buffered, neither committed, and a retry saved both. A delayed close must preserve the next trip's checkpoint. Failed batches remain in memory. Recovery after process death during persistent write failures is **not verified**. |
+| C4 · `EmptyKeepsBackup`, `ExceptionKeepsBackup` | Passed in `a4wal.log`. A cursor factory injected an empty result and an exception at the second checkpoint. The previous bytes were unchanged and the backup did not rotate. |
+| C10 · `ConsistentSnapshot` | Passed in `a4snapshot.log`. A real map update raced a split file read with WAL disabled. The writer completed and the copy matched the original. Removing the transaction produced bytes matching neither revision in `mutation-android.log`. Frequency on a vehicle is **not verified**. |
+| C5 · `NoNegativeAge`, `CallbackKeepsAge` | Passed in `a4gps.log`. Sampling rejects a negative age and a 5,001 ms delivery delay. A 4,000 ms delivery delay plus 1,000 ms before sampling passed. One more millisecond expired it. |
+| C3 · `CarPreserved`, `EmulatorPreserved` | Passed in `install/after.log`. Before the fix, `install/before.log` recorded both uninstall commands followed by simulated transfer or replacement failures. The helpers now stop on an incompatible signature, including during the car's package manager fallback. The watcher stops polling on that error. |
+
+PowerShell 7.7.1 (`install/powershell.txt`) ran the actual install functions
+with a simulated ADB command. The [installer test](../scripts/test-install-update.ps1) covers 13
+fixed cases plus 32 seeded attempts per target, tracking the installed version
+after every update. A separate case runs the watcher with simulated discovery.
+The suite failed against the original scripts and when each of the five guards
+was removed separately in `install/check-*.log`. A separate executable wrote
+the mismatch to stderr with exit codes 0 and 1. All 12 combinations of
+three install paths, two exit codes and two native error preferences stopped
+without an uninstall in `install/standin.log` and `install/standin-traces/`.
+No deployment ran. Device
+package manager behavior and private data on a physical device are **not verified**.
+
+Two further failure paths surfaced while testing the changes.
+`LegacyPair` lost a summary when two version 3 databases held distinct
+trips. `LegacyPrevious` left restoration unarmed when only the richer
+previous generation was version 3. Both failed in `a4legacyred.log` and
+passed in `a4legacy.log` after migrating older sources in private copies.
+Both original files stayed byte-identical. `RetryClosure` first refused
+an insert into the point table, then refused the summary on retry. The
+exception in `a4retryred.log` escaped the callback. In `a4retry.log` the
+second retry kept exactly one copy of the point, stored one summary and
+preserved the next trip's buffer and checkpoint. This test controls callback
+delivery. The 15-second wall-clock interval is **not verified**.
+
+The new seeded tests check each step of 3,000 parking and navigation events,
+1,500 driving and finish events, 1,000 GPS samples, 2,000 climate events,
+1,200 session events and 100 renderer histories with 64 selections or
+responses followed by draining remaining work. The host compiles the actual
+dispatch and completion methods with simulated callbacks and GPU installation.
+On Android the suite checks 160 history operations and 201 point-buffer steps.
+The eight isolated controls in `controls/` each failed an assertion when a
+clock, guidance, distance, delivery, ownership or session check was weakened.
+
+The updated critical search visited 105,434 Java prefixes and 376 graph
+states across separate searches. The bounds are in the
+[model descriptions](engineering/state-machines.md#critical-models).
+The recovery graph has 55 states, history 72, point flushing 10, copying
+25, GPS 12, installation 11, climate 113 and environment 78. Before the
+installer fix, `critical-final/results.json` showed the two remaining C3
+violations. The new graph terminates on signature mismatch and retains the
+car's transfer and reconnect paths. Both searches passed in `install/critical.log`
+and `install/repeat.log` with byte-identical JSON summaries.
+
+```text
+105434 Java prefixes, 376 graph states, 0 counterexamples
+```
+
+The 20 persistence cases passed on the debug and optimized previews in
+`a4retry.log` and `bench4retry.log`. A temporary debug runner also ran the
+existing close and rollback test with those cases in `previous-recovery.log`.
+The standard host run in `host-final.log` passed 915 JVM
+tests in 116 suites, 14 Python tests, the public debug APK check and
+577,987 Java prefixes with 96 lifecycle states. Node passed 37 contracts
+without the private assets and skipped four. All 41 passed with assets
+in `node-final.log`. The host and Node reruns after the installer change
+matched those counts in `install/host.log` and `install/node.log`.
+Android lint reported zero errors and 152 warnings
+in `lint-results-debug.xml`, the same counts as the baseline.
+Android tests reopen SQLite files and simulate grants. A full process kill,
+physical storage failure, real GPS delivery and head-unit performance are
+**not verified**.

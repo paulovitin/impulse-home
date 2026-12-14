@@ -357,12 +357,11 @@ when installing some other way:
 adb shell cmd notification allow_listener com.havalh6.viewer/com.havalh6.viewer.MediaNotificationListener
 ```
 
-**The grant is keyed on the component and an uninstall drops it**, and
-`Install-CarApk` uninstalls whenever the signature does not match. That is the
-whole failure mode behind “the media widget stopped showing anything”: MediaCenter
-still covers Android Auto and USB, so Android Auto keeps working while every app
-with a real `MediaSession` — YouTube, Spotify, a browser — goes blank. Check it
-with:
+**The grant is keyed on the component and an uninstall drops it.**
+The deploy helpers stop on a signature mismatch and preserve the existing
+installation. After a manual reinstall, a missing grant can leave apps with
+a real `MediaSession` blank while MediaCenter still covers Android Auto and
+USB. Check the grant with the following command.
 
 ```bash
 adb shell settings get secure enabled_notification_listeners

@@ -293,6 +293,63 @@ class Contract {
         void postDelayed(Runnable task,long ms) {assert (task==expireWrites || task instanceof StagedWrite) && ms>0;}
         void post(Runnable task) {callbacks.add(task);}
         void drain() {callbacks.forEach(Runnable::run);callbacks.clear();}
+        void randomizedWrites() {
+            Random random=new Random(0x4ac);
+            String key=NativePanelClimate.FAN, sent=null, draft=null;
+            boolean local=false, cancelled=false, retried=false, retryQueued=false;
+            long at=0;
+            int[] delays={1,259,260,320,1999,2000,2001,3999,4000};
+            SystemClock.now=0;
+            for(int step=0;step<2000;step++) {
+                String value=Integer.toString(1+random.nextInt(7));
+                int event=random.nextInt(8);
+                deliveries.clear();
+                String expected=null;
+                if(event==0) {
+                    stageWrite(key,value);
+                    draft=value;
+                    cancelled=true;
+                    retryQueued=false;
+                } else if((event==1 && draft!=null) || event==2) {
+                    local=event==2 && random.nextBoolean();
+                    sent=event==1 ? draft : value;
+                    if(event==1) staged.get(key).run();
+                    else {
+                        demo=local;
+                        assert write(key,value);
+                        demo=false;
+                    }
+                    draft=null;
+                    at=SystemClock.now;
+                    retried=cancelled=retryQueued=false;
+                    if(!local) expected=sent;
+                } else if(event==3) {
+                    SystemClock.now+=delays[random.nextInt(delays.length)];
+                } else if(event==4 || event==5) {
+                    expireWrites();
+                    long age=SystemClock.now-at;
+                    if(sent!=null && age >= (local ? 260 : 4000)) {
+                        sent=null;
+                        retryQueued=false;
+                    } else if(sent!=null && age>=2000 && !retried) {
+                        retried=true;
+                        retryQueued=!cancelled;
+                    }
+                } else if(event==6 && sent!=null) {
+                    assert confirmWrite(key,sent)==!local;
+                    if(!local) {sent=null; retryQueued=false;}
+                } else {
+                    drain();
+                    if(retryQueued && SystemClock.now-at<4000) expected=sent;
+                    retryQueued=false;
+                }
+                assert deliveries.equals(expected==null ? List.of() : List.of(key+"="+expected)) : step;
+                assert staged.containsKey(key)==(draft!=null) : step;
+                assert pending.containsKey(key)==(sent!=null) : step;
+                if(sent!=null) assert pending.get(key).value.equals(sent) : step;
+            }
+            SystemClock.now=0;
+        }
         void seatLimitChanged() {
             String left=NativePanelClimatePending.DRIVER_SEAT, right=NativePanelClimatePending.PASSENGER_SEAT;
             SystemClock.now=0;
@@ -549,6 +606,28 @@ class Contract {
         defer=false;
         queued.forEach(Runnable::run);
         queued.clear();
+    }
+    void randomizedSessions() {
+        Random random=new Random(0x51a7);
+        List<String> pending=new ArrayList<>(), expected=new ArrayList<>();
+        defer=true;
+        for(int step=0;step<1200;step++) {
+            int event=random.nextInt(6);
+            if(event<4) {
+                String key=event==0 ? "car.basic.outside_temp" : event==1 ? NativePanelClimate.FAN : "sample";
+                receiveSignal(key,Integer.toString(step));
+                pending.add(key+"="+step);
+            } else if(event==4) {
+                refreshVehicleChannels(true,true);
+                pending.removeIf(entry->entry.startsWith("car."));
+            } else {
+                flushSession();
+                defer=true;
+            }
+            if(event==1 || event>=4) {expected.addAll(pending); pending.clear();}
+            assert events.equals(expected) : "delivery order at "+step;
+            assert queued.size()==(pending.isEmpty() ? 0 : 1) : "flush count at "+step;
+        }
     }
     void run(String[] samples) {
         assert vehicleAccess == ImpulseViewerAccess.ALLOWED : "compatible client not registered " + viewer;
@@ -933,6 +1012,8 @@ class Contract {
         assert sent.isEmpty() : "released bridge still writable";
     }
     public static void main(String[] args) {
+        new ClimateWatch().randomizedWrites();
+        new Contract("com.havalh6.viewer").randomizedSessions();
         for (String viewer : List.of("com.havalh6.viewer","com.havalh6.impulsenative")) {
             ${publisher ? 'new Contract(viewer).startWithoutSnapshot();' : ''}
             new Contract(viewer).run(args);

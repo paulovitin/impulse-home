@@ -5,6 +5,40 @@
     void saveCheckpoint(java.lang.String,long);
     com.havalh6.viewer.TripState loadCheckpoint();
     void insertTrip(com.havalh6.viewer.TripSummary);
+    void discardTrip(long);
+    boolean appendPoints(long,java.util.List);
+    void setTripPlaces(long,java.lang.String,java.lang.String);
+    void pruneCycles(int);
+}
+-keep,allowoptimization class com.havalh6.viewer.PersistBackup {
+    static boolean armed(...);
+    static void restoreIfFresh(android.content.Context,java.io.File);
+    static void backupTrips(android.content.Context,android.database.sqlite.SQLiteDatabase,java.io.File);
+    static boolean checkpoint(...);
+    static byte[] snapshot(...);
+}
+-keep,allowoptimization class com.havalh6.viewer.TripRecorder {
+    static void closeBatch(...);
+    static boolean flushPoints(...);
+    static void recordFix(...);
+}
+-keep,allowoptimization class com.havalh6.viewer.TripEngine {
+    <init>(...);
+    void onSignal(...);
+    void tick(long);
+    void restore(...);
+    void finishNow(long);
+    boolean isOpen();
+    java.lang.String checkpoint();
+    com.havalh6.viewer.TripSummary live(long);
+}
+-keep,allowoptimization interface com.havalh6.viewer.TripEngine$Listener { *; }
+-keep,allowoptimization class com.havalh6.viewer.TripStop
+-keep,allowoptimization class com.havalh6.viewer.TripSetting
+-keep,allowoptimization class com.havalh6.viewer.TripPoint {
+    <init>(...);
+    long t;
+    boolean hasFix();
 }
 -keep,allowoptimization class com.havalh6.viewer.TripState {
     <init>();
@@ -14,6 +48,7 @@
 }
 -keep,allowoptimization class com.havalh6.viewer.TripSummary {
     <init>(com.havalh6.viewer.TripState,long,double);
+    long startMs;
 }
 -keep,allowoptimization class com.havalh6.viewer.NativeEnvironmentSelection {
     java.lang.String imported();
@@ -122,6 +157,7 @@
 -keep,allowoptimization class com.havalh6.viewer.NativePanelClimate$Climate { !private *; }
 -keep,allowoptimization class com.havalh6.viewer.NativePanelClimateFan { !private *; }
 -keep,allowoptimization class com.havalh6.viewer.NativePanelClimatePending$Phase { *; }
+-keep,allowoptimization class com.havalh6.viewer.NativePanelClimatePulse { !private *; }
 -keep,allowoptimization class com.havalh6.viewer.NativePanels$Panel { !private *; }
 -keep,allowoptimization class com.havalh6.viewer.NativePanelPower$Snapshot { !private *; }
 -keep,allowoptimization class com.havalh6.viewer.NativePanelPower$History { int count; }

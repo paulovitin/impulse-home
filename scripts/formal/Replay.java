@@ -16,6 +16,11 @@ public final class Replay {
             case "Rail" -> rail(events);
             case "Setup" -> setup(events);
             case "Queue" -> queue(events);
+            case "Session" -> session(events);
+            case "Guidance" -> guidance(events);
+            case "Closure" -> closure(events);
+            case "Deadline" -> deadline(events);
+            case "Fix" -> fix(events);
             case "Trip" -> trip(events);
             case "Restore" -> restore(events);
             case "Import" -> environment(events);
@@ -127,14 +132,112 @@ public final class Replay {
         return out(posted, order);
     }
 
+    // Exercise the batch and the real vehicle key classifier. The caller
+    // supplies the main-looper dispatch points from MainActivity.
+    private static int[] session(String[] trace) {
+        TelemetryBatch batch = new TelemetryBatch();
+        int[] seen = {0, 0, 0};
+        TelemetryBatch.Sink deliver = (key, value) -> seen[1] = 7 * seen[1] + Integer.parseInt(value);
+        for (String event : trace) {
+            switch (event) {
+                case "reset" -> batch.drain((key, value) -> {
+                    if (!NativePanels.vehicleSignal(key)) deliver.accept(key, value);
+                });
+                case "flush" -> batch.drain(deliver);
+                case "direct" -> {
+                    batch.add("car.hvac.fan_speed", "6");
+                    batch.drain(deliver);
+                }
+                case "car" -> seen[0] += bit(batch.add(TripEngine.KEY_SPEED, "1"));
+                case "app" -> seen[0] += bit(batch.add("app.impulse.test", "2"));
+                case "flow" -> seen[0] += bit(batch.add("haval.power.flow", "3"));
+                case "media" -> seen[0] += bit(batch.add(NativePanels.MEDIA_KEY, "4"));
+                case "nav" -> seen[0] += bit(batch.add(NativePanelNavigation.NAV, "5"));
+                default -> throw new IllegalArgumentException(event);
+            }
+        }
+        batch.drain((key, value) -> seen[2] = 7 * seen[2] + Integer.parseInt(value));
+        return seen;
+    }
+
+    private static int[] deadline(String[] input) {
+        long age = Long.parseLong(input[1]);
+        boolean demo = input[0].equals("demo");
+        var phase = NativePanelClimatePending.phase(age, input[0].equals("stage"), demo);
+        int delay = input[0].equals("stage") ? 0
+                : Math.toIntExact(NativePanelClimatePending.nextChange(age, demo, phase));
+        return out(phase.ordinal(), delay);
+    }
+
     private static final class Trips implements TripEngine.Listener {
-        int started, ended;
+        int started, ended, discarded;
+        int fix = -1;
         public void onTripOpened(long startMs) { started++; }
-        public void onPoint(long startMs, TripPoint point) {}
+        public void onPoint(long startMs, TripPoint point) { fix = bit(point.hasFix()); }
         public void onTripClosed(TripSummary summary) { ended++; }
-        public void onTripDiscarded(long startMs) { ended++; }
+        public void onTripDiscarded(long startMs) { ended++; discarded++; }
         public void onStop(long startMs, TripStop stop) {}
         public void onSetting(long startMs, TripSetting setting) {}
+    }
+
+    private static int[] fix(String[] input) {
+        Trips events = new Trips();
+        TripEngine engine = new TripEngine(events);
+        long captured = Long.parseLong(input[0]);
+        long received = Long.parseLong(input[1]);
+        long sampled = Long.parseLong(input[2]);
+        engine.onSignal(TripEngine.KEY_READY, "1", captured);
+        // Simulate monotonic delivery age without constructing an Android Location.
+        engine.onLocation(1, 2, 3, 1, received, (received - captured) * 1_000_000L);
+        engine.tick(sampled);
+        return out(events.fix);
+    }
+
+    private static int[] guidance(String[] trace) {
+        Trips events = new Trips();
+        TripEngine engine = new TripEngine(events);
+        long now = 10000;
+        engine.onSignal(TripEngine.KEY_READY, "1", now);
+        for (String event : trace) {
+            switch (event) {
+                case "on", "off" -> engine.onSignal(TripEngine.KEY_READY, event.equals("on") ? "1" : "0", now);
+                case "far", "near" -> engine.onNavigation(true, event.equals("far") ? 301 : 300, 60, false, now);
+                case "cancel" -> engine.onNavigation(false, 0, 0, false, now);
+                case "tick" -> engine.tick(++now);
+                case "before" -> engine.tick(now += 599999);
+                case "gap" -> engine.tick(now += 600000);
+                case "hour" -> engine.tick(now += 3600000);
+                default -> throw new IllegalArgumentException(event);
+            }
+        }
+        long parked = TripState.decode(engine.checkpoint()).readyOffAt;
+        return out(bit(engine.isOpen()), Math.toIntExact(parked), events.started, events.ended);
+    }
+
+    private static int[] closure(String[] trace) {
+        Trips events = new Trips();
+        TripEngine engine = new TripEngine(events);
+        long now = 10000;
+        engine.onSignal(TripEngine.KEY_READY, "1", now);
+        for (String event : trace) {
+            if (event.equals("finish")) {
+                engine.finishNow(now);
+                continue;
+            }
+            int duration = switch (event) {
+                case "second" -> 1000;
+                case "minuteLessOne" -> 59000;
+                case "short" -> 9999;
+                case "edge", "idle" -> 10000;
+                default -> throw new IllegalArgumentException(event);
+            };
+            String speed = event.equals("idle") ? "0" : event.equals("edge") || event.equals("short") ? "72" : "1";
+            engine.onSignal(TripEngine.KEY_SPEED, speed, now);
+            // Samples more than ten seconds apart are excluded by the integrator.
+            long end = now + duration;
+            while (now < end) engine.tick(now = Math.min(end, now + 10000));
+        }
+        return out(events.ended - events.discarded, events.discarded, events.started);
     }
 
     private static int[] trip(String[] trace) {
