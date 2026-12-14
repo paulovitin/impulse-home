@@ -146,6 +146,7 @@ final class CloudCopy {
     /** The recorder's state carries these. Read every 500 ms: memory only. */
     void putState(JSONObject o) throws JSONException {
         String phase = phase();
+        o.put("cloudGoogleCan", can("gdrive")).put("cloudDropboxCan", can("dropbox"));
         o.put("cloud", phase).put("cloudError", error).put("cloudAuto", autoFrom > 0);
         if (refresh != null || !login.isEmpty()) o.put("cloudProvider", provider);
         if (refresh != null) o.put("cloudOn", true).put("cloudAccount", account);
@@ -309,6 +310,13 @@ final class CloudCopy {
             Log.w(TAG, "tick", e);
             later();
         }
+    }
+
+    /** This build has the keys to sign in there (local.properties; see trips-and-recordings.md, step 11). */
+    private static boolean can(String who) {
+        if ("gdrive".equals(who) && !BuildConfig.DRIVE_TV_CLIENT_ID.isEmpty()) return true;
+        return !BuildConfig.CLOUD_RELAY_URL.isEmpty()
+                && !("dropbox".equals(who) ? BuildConfig.DROPBOX_APP_KEY : BuildConfig.DRIVE_CLIENT_ID).isEmpty();
     }
 
     private void startLogin(String who) {

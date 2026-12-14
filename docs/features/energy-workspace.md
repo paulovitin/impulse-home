@@ -387,7 +387,7 @@ are detected. DADOS, the list row and the header repaint each second.
 
 ## Exporting the trips
 
-EXPORTAR TUDO, in the popup's settings sheet (gear in the header), writes every
+On head units without a recorder (the others lost it on 2026-12-14), EXPORTAR TUDO, in the popup's settings sheet (gear in the header), writes every
 saved trip to shared storage, so the history can leave the head unit (a USB stick,
 a file manager, `adb pull`). The section only shows when `window.TripBridge` has
 `exportTrips`.

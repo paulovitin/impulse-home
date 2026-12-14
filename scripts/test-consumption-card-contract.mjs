@@ -265,6 +265,13 @@ const CHECKS = {
     && (method(html, '_energyExportCanDrive') || '').includes('(this.state.energyExportStarts || []).length > 0')
     && html.split('{{ focusedConsumptionDriveOpen }}').length === 2
     && html.indexOf('{{ focusedConsumptionDriveOpen }}') > html.indexOf('data-export-dialog="1"'),
+  // Without an account nothing offers to send; with one, only finished trips never sent count as old.
+  'sending needs a connected account': ({ html }) => {
+    const old = (st) => new Function(`return ({ ${method(html, '_cloudOldTrips')} });`)()._cloudOldTrips.call({
+      _recorderState: () => st, _recordings: { trips: [{ start: 1 }, { start: 2 }, { start: 3, open: true }] } });
+    return old({ cloudOn: true, cloudTrips: { 1: 'sent' } }).join() === '2' && old({}).length === 0
+      && (method(html, '_energyRecActions') || '').includes('!!this._recorderState().cloudOn');
+  },
   // One place for trips and video: every way in opens the trip manager, and Dados is gone. Consumo
   // only links to it: no recording controls, no delete, no export there.
   'recordings live with the trips, once': ({ html }) =>
@@ -361,6 +368,8 @@ const MUTANTS = {
     "    try { if (b && typeof b.stopExportLink === 'function') b.stopExportLink(); } catch (e) {}\n", '') }),
   'the cloud copy is asked for, trip by trip': (s) => ({ ...s, html: s.html.replace(
     'return this._tripGroupOn() && !!b && typeof b.sendTripsToCloud', 'return !!b && typeof b.sendTripsToCloud') }),
+  'sending needs a connected account': (s) => ({ ...s, html: s.html.replace(
+    'this._energyCanCloud() && !!this._recorderState().cloudOn,', 'this._energyCanCloud(),') }),
   'recordings live with the trips, once': (s) => ({ ...s, html: s.html.replace(
     'desksShowData: (!this._energyRecOn() && (', 'desksShowData: ((') }),
   'the timelapse does not commit': (s) => ({ ...s, html: s.html.replace(
