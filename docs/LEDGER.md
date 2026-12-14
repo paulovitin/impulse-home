@@ -14,6 +14,8 @@ The [phase 7 results](#phase-7--measured-optimizations) compare desktop,
 trip, frame, export and import workloads against phase 6.
 The [phase 8 checks](#phase-8--ci-regression-checks) enforce coverage
 and performance limits in CI.
+The [phase 9 audit](#phase-9--repeat-audit) documents the new findings,
+the corrected property thresholds and the repeat checks.
 See [local checks](AGENTS.md#local-checks) for the short commands.
 
 The [six review passes](#module-verdicts) originally produced **36 findings** across
@@ -987,3 +989,131 @@ prefixes and 96 lifecycle states, then 105,434 critical prefixes and
 376 graph states with zero counterexamples. All seven benchmarks passed.
 All 44 Node contracts passed with the local bundle (`node-full.log`).
 The hosted Ubuntu runner and actual vehicle performance are **not verified**.
+
+## Phase 9 · Repeat audit
+
+**Result.** The first pass after phase 8 found one new medium issue and
+three low ones. Independent review of both patches and the ledger found
+a second medium issue in the CI checks. Both medium issues and two low
+issues are fixed. A full pass after the last change found no further
+issues of medium severity or higher. The earlier findings retain their recorded
+status. In particular, sender compatibility (S4), large entry points
+(M1) and page timing on real hardware (P7) remain open.
+
+Each pass covered 701 files in 29 areas. The table records new findings
+relative to phase 8 for correctness, security, excess, abstractions,
+performance and maintainability, in that order. A dash means no additional
+finding in scope. The review combined file inventories, six sets of line
+matches, inspection of changes and follow-up on candidates. Binary review
+covered packaging and references. Binary internals are **not verified**.
+
+| Area (files) | C | S | E | A | P | M | Focus |
+|---|---|---|---|---|---|---|---|
+| Shell (16) | — | — | — | — | — | — | Activity lifecycle, callbacks and launcher state |
+| Launch (9) | — | — | — | — | — | — | Startup, cache ownership and setup |
+| Bridge (3) | — | — | — | — | — | — | Telemetry delivery and commands |
+| Audio (15) | — | — | — | — | — | — | Projections, artwork, lyrics and log fields |
+| Backup (3) | — | — | — | — | — | — | Restore, pruning, durability and legacy inputs |
+| Desktop (19) | — | — | — | — | — | — | Editing, placement, subscriptions and snapshots |
+| Panels (6) | — | — | — | — | — | — | Visibility and pending writes |
+| Controls (22) | — | — | — | — | — | — | Confirmation, motion and timeouts |
+| Energy (30) | — | — | — | — | — | — | History, totals and range inputs |
+| Routes (12) | — | — | — | — | — | — | GPS sampling, geocoding and tile reads |
+| Trips (10) | C12 | — | — | — | — | — | Numeric fields, recorder queue and persistence |
+| Export (4) | — | — | — | — | — | — | Selection, file lifecycle and QR sessions |
+| QR (4) | — | — | — | — | — | — | Encoder capacity, bit buffers and segments |
+| Render (18) | C13 | — | — | — | — | — | Import bounds, frame timing and ownership |
+| Effects (30) | — | — | — | — | — | — | Material updates and effect state |
+| Wheels (17) | — | — | — | — | — | — | Buffer lengths and native handoff |
+| Resources (98) | — | — | — | — | — | — | References, manifest inputs and packaged resources |
+| Build (14) | — | — | — | — | — | — | Build variants, lockfiles and dependencies |
+| Release (9) | — | — | — | — | — | M8 | Versions, assets and signing tool selection |
+| Generate (12) | — | — | — | — | — | — | Generator inputs and output consistency |
+| Author (43) | — | — | — | A5 | — | — | Mesh loading, conversion and texture scripts |
+| Vendor (4) | — | — | — | — | — | — | Packaging, references and licenses |
+| Deploy (9) | — | — | — | — | — | — | Update policy, watcher and destination handling |
+| JVM (125) | — | — | — | — | — | — | Replay cases, assertions and suite selection |
+| Device (49) | — | — | — | — | — | — | Fixture lifecycle, signals and timing |
+| Contracts (52) | — | — | — | — | — | — | Workflow, data and skip checks |
+| Harness (18) | — | — | — | — | — | M9 | APK checks, timing budgets and report handling |
+| Formal (17) | — | — | — | — | — | M9 | Model bounds, replay and source digests |
+| Docs (33) | — | — | — | — | — | — | Instructions, links and examples |
+
+### New findings and checks
+
+Locations refer to the phase 8 tree. Evidence is local under
+`build/prove-and-prune-00c7158/phase9/`.
+
+- **C12 · Medium severity, high confidence, fixed.** The split at
+  `TripSignals.java:58–60` discarded trailing empty fields. In the speed
+  path at `TripEngine.java:210`, `{,}` could throw and `{7,}` became 7.
+  Keeping the second slot preserves the previous speed until valid input.
+  Two tests failed before the fix. The 69 focused tests passed afterwards,
+  including a replay ending at 0.05 km. A separate delimiter scanner
+  matched 50,000 generated inputs and a 65,536-character record
+  (`trip-red.log`, `slots-before.log`, `command-tripGreen9.log`, `slot-check.log`).
+  This raises the CI floor from 97 to 99 properties.
+- **M9 · Medium severity, high confidence, fixed.** The check at
+  `scripts/check-regressions.py:52–53` counted 12 invariant searches but missed
+  temporal checks selected at `scripts/formal/check.py:134–138`.
+  Removing `Settles` from `InstallUpdate` left all 376 graph states
+  reachable. The old gate accepted the run. Both reports now include
+  the configuration files supplied to TLC. The new gate rejected the
+  same omission by name after a fresh critical run. It also detected
+  all 54 individual clause removals in copies of the reports, including
+  nine temporal properties. The 19 earlier controls passed again with
+  the new thresholds. See `model-control/mutation.patch`,
+  `model-control/before.log`, `model-control/after.log`,
+  `model-control/config-controls.log` and `controls.log`.
+- **C13 · Low severity, high confidence, fixed.** A provider returning
+  zero repeatedly for a nonempty read at `NativeSceneAssets.java:256–259`
+  could keep the worker in the loop. A bounded test caught the retry
+  after one byte. The reader now fails with an I/O error. All 26 focused
+  tests passed (`asset-red.log`, `asset-green.log`). Occurrence on a real
+  provider is **not verified**.
+- **M8 · Low severity, high confidence, fixed.** The two selections at
+  `.github/workflows/release.yml:92,104` could pick incomplete tool
+  installations. ShellCheck flagged both uses of `ls`. The workflow now
+  uses the newest directory with both executables. The new test failed
+  before the change and passed with partial installs, a path with spaces,
+  numeric version ordering and no complete set. Both workflows passed
+  `actionlint` (`tools-red.log`, `tools-green.log`, `actionlint.log`).
+- **A5 · Low severity, high confidence, open.** The file reader shims at
+  `scripts/dump-fbx-meshes.mjs:37–43`, `scripts/extract-hev-rim.mjs:15–21`
+  and `scripts/extract-phev-wheel.mjs:53–59` share setup. Their MIME
+  handling differs. Keep the scripts separate until equivalent output
+  can be checked with the authoring inputs (`repeat/clones.tsv`).
+
+### Repeat evidence
+
+The inventories in `first/`, `repeat/` and `review/` cover the initial
+tree, the first fixes and the independent review changes. The last
+one covers 610 source files and 133,359 lines.
+Each of the six `sites-*.tsv` files accounts for all 701 paths. These
+are search results. For example, the 129 single-use candidates include
+entry points and callbacks. A single reference alone cannot establish
+dead code. The review included 95 split sites across 49 files and 33
+numeric signal calls across ten files. The configured marker scan found
+no matches in 658 text files. The npm audit reported zero advisories
+(`review/markers.log`, `review/dependencies.json`, `command-review9.log`).
+
+The extracted CI commands passed locally. The public run passed 40 Node
+checks and skipped four asset checks. All 44 passed with the local bundle.
+The debug run passed 939 JVM tests including the 99 properties, plus
+three isolated indicators. All 14 Python tests, APK inspection and the
+77 installer, one watcher and six destination cases passed. Both TLC
+runs reached the phase 8 counts with zero counterexamples within their
+bounds. All seven benchmarks passed. Android lint reported the same
+151 warnings and zero errors. Instrumentation compiled. See `ci.log`,
+`node-full.log`, `jvm-counts.log` and `lint-results.log`.
+
+The extra host comparisons used 40 pairs per trip workload and 32 per
+import size. Allocation counts were unchanged. Timing ratios ranged
+from 0.975× to 1.011×. Both readers matched the expected bytes on 400
+streams (`signal-comparison.log`, `import-comparison.log`). These runs
+establish no speedup. Hosted CI, release signing and vehicle behavior
+are **not verified**.
+
+Three phase 8 patches and five phase 9 patches reproduce the final tree
+in a separate Git index. Reversing the two combined patches recovered
+the phase 7 tree (`patch-validation.log`, `series.log`).

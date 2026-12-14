@@ -255,6 +255,7 @@ final class NativeSceneAssets {
         while (true) {
             int n = source.read(chunk, used, chunk.length - used);
             if (n < 0) break;
+            if (n == 0) throw new IOException("Stalled asset import");
             if (n > limit - total) throw new IOException("Imported asset exceeds 48 MB");
             total += n;
             used += n;

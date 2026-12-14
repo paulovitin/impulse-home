@@ -5,6 +5,14 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class TripInputPropertyTest {
+    @Test public void emptyNumericSlotsNeverSubstituteTheMetric() {
+        for (String raw : new String[]{"{,}", "{,,}", "{7,}", "{7,,}", "{0,  }", "{,,2}", "{,"}) {
+            assertTrue(raw, Double.isNaN(TripSignals.parseNumber(raw)));
+        }
+        assertEquals(7, TripSignals.parseNumber("{7}"), 0);
+        assertEquals(2.5, TripSignals.parseNumber("{,2.5,9}"), 0);
+    }
+
     @Test public void theFirstSlotControlsReadyWhileTheSecondCarriesTheMeasurement() {
         assertNull(TripSignals.parseReady(null));
         assertNull(TripSignals.parseFlowIce(null));

@@ -52,6 +52,10 @@ pushes. `CODEOWNERS` then makes you the required reviewer.
 
 ## The key-rotation lineage
 
+The release workflow selects the newest installed Android build tools
+directory containing executable copies of both `zipalign` and `apksigner`.
+It uses that directory for alignment, signing and verification.
+
 The first builds of this app were signed with a debug key. `release/signing-lineage.bin` proves to
 Android that the release key is that key's successor, so a device that still has the old build
 updates in place and keeps its data (settings, trip history) instead of having to uninstall.

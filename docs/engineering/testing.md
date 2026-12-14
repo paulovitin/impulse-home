@@ -799,9 +799,11 @@ Use the [host command](../AGENTS.md#local-checks) for a clean run.
 The Gradle init script adds the isolated `indicatorTest` task. PIT runs
 only on request. The [regression checker](../../scripts/check-regressions.py)
 requires at least the reviewed number of distinct passing tests in each
-of eight property suites (97 total) and three indicator tests, with no
-skips. It checks both model reports against the current sources, minimum
-coverage and zero critical violations. A missing report fails the job.
+of eight property suites (99 total) and three indicator tests, with no
+skips. Both model reports must match the current sources, reach the minimum
+coverage and show no critical violations. CI checks the TLC configurations
+for all nine temporal properties, the 12 individual invariant searches and
+the baseline invariants. Missing reports or required checks fail the job.
 
 The [benchmark](../../scripts/benchmarks/ViewerBenchmark.java) uses JDK 21
 and the model checker's compiled debug classes. Each operation has its

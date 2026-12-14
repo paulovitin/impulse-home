@@ -1,6 +1,6 @@
 // Exercise only the local validation steps. No download, release or deployment.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -44,6 +44,21 @@ try {
       {GH_TOKEN: token, STUB_EXIT: String(exit)});
     if (status !== expected || text !== (token ? 'scripts/fetch-assets.mjs\n' : '')) failures.push('fetch ' + exit);
   }
+  const tools = step('release', 'Locate Android build tools');
+  const sdk = join(dir, 'test sdk');
+  const install = (version, names) => {
+    const folder = join(sdk, 'build-tools', version);
+    mkdirSync(folder, {recursive: true});
+    for (const name of names) writeFileSync(join(folder, name), '', {mode: 0o755});
+    return folder;
+  };
+  const locate = () => run(tools, {ANDROID_HOME: sdk, GITHUB_ENV: output});
+  install('37.0.0', ['apksigner']);
+  install('38.0.0', ['zipalign']);
+  assert.notEqual(locate()[0], 0);
+  install('35.0.9', ['zipalign', 'apksigner']);
+  const expected = install('35.0.10', ['zipalign', 'apksigner']);
+  assert.deepEqual(locate(), [0, 'ANDROID_BT=' + expected + '/\n']);
   assert.deepEqual(failures, []);
 } finally {
   rmSync(dir, {recursive: true, force: true});

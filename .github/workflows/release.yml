@@ -77,6 +77,17 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --console=plain             -PappVersionName="${{ steps.v.outputs.version }}"             -PappVersionCode="${{ steps.v.outputs.code }}"
 
+      - name: Locate Android build tools
+        run: |
+          while IFS= read -r dir; do
+            if [[ -x "${dir}zipalign" && -x "${dir}apksigner" ]]; then
+              echo "ANDROID_BT=$dir" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done < <(printf '%s\n' "$ANDROID_HOME"/build-tools/*/ | sort -Vr)
+          echo "::error::No Android build tools directory contains both zipalign and apksigner"
+          exit 1
+
       - name: Sign with the release key and the rotation lineage
         # The first builds of this app were signed with a debug key. release/signing-lineage.bin
         # proves to Android that the release key is that key's successor, so a device that still
@@ -89,9 +100,8 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
-          "${BT}zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-          "${BT}apksigner" sign \
+          "${ANDROID_BT}zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "${ANDROID_BT}apksigner" sign \
             --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$SIGNING_KEY_ALIAS" \
             --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
             --lineage release/signing-lineage.bin --rotation-min-sdk-version 28 \
@@ -101,7 +111,7 @@ jobs:
       - name: Verify the signature
         id: sig
         run: |
-          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          APKSIGNER="${ANDROID_BT}apksigner"
           "$APKSIGNER" verify --verbose --min-sdk-version 28 impulse-home.apk
           SIGNER=$("$APKSIGNER" verify --print-certs --min-sdk-version 28 impulse-home.apk \
             | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')

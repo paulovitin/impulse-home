@@ -15,8 +15,8 @@ RESULTS = ROOT / "app/build/test-results"
 PROPERTIES = {
     "FrameAndGesturePropertyTest": 5, "HandoffPropertyTest": 12,
     "NativePresentationPropertyTest": 12, "RangeLedgerPropertyTest": 8,
-    "TripCheckpointPropertyTest": 4, "TripEnginePropertyTest": 50,
-    "TripExportPropertyTest": 3, "TripInputPropertyTest": 3,
+    "TripCheckpointPropertyTest": 4, "TripEnginePropertyTest": 51,
+    "TripExportPropertyTest": 3, "TripInputPropertyTest": 4,
 }
 
 
@@ -36,6 +36,13 @@ def suite_count(folder, name, minimum):
     return len(cases)
 
 
+def require_checks(report, model, *clauses):
+    actual = report.get("configs", {}).get(model, [])
+    missing = set(clauses) - {" ".join(line.split()) for line in actual}
+    if missing:
+        raise ValueError(f"{model} missing TLC checks: {', '.join(sorted(missing))}")
+
+
 def check_models(folder, digest):
     standard = json.loads((folder / "verified.json").read_text())
     critical = json.loads((folder / "critical/results.json").read_text())
@@ -49,8 +56,24 @@ def check_models(folder, digest):
             raise ValueError(f"Expected at least {minimum} states across {domains} models")
     if standard["lifecycle"] < 96 or critical["violations"] != {}:
         raise ValueError("Incomplete lifecycle or a critical counterexample")
-    if sum(len(obligations) for _, _, obligations in check.CRITICAL_GRAPHS.values()) < 12:
-        raise ValueError("Expected at least 12 independent invariant checks")
+
+    # Removing a property can leave every state count unchanged.
+    for report in (standard, critical):
+        for domain in report["prefixes"]:
+            require_checks(report, domain, "INVARIANT Matches")
+    require_checks(standard, "RestoreLifecycle", "INVARIANT WellFormed",
+                   "PROPERTY ReleaseIsFinal", "PROPERTY PausedBudget", "PROPERTY Settles")
+    for model in critical["states"]:
+        require_checks(critical, model, "INVARIANT Safety")
+    require_checks(critical, "ClimateWrites", "INVARIANT ClockMatches")
+    for model in ("ClimateWrites", "EnvironmentLoad"):
+        require_checks(critical, model, "PROPERTY Ownership", "PROPERTY Settles")
+    for model in ("BackupCopy", "InstallUpdate"):
+        require_checks(critical, model, "PROPERTY Settles")
+    for name in ("DiscardStaysClosed", "FirstTripSurvives", "PrunedDetailStaysAbsent", "RangeBound",
+                 "NoLostPoint", "ExceptionKeepsBackup", "EmptyKeepsBackup", "ConsistentSnapshot",
+                 "CarPreserved", "EmulatorPreserved", "NoNegativeAge", "CallbackKeepsAge"):
+        require_checks(critical, name, "INVARIANT " + name)
 
 
 def benchmarks():

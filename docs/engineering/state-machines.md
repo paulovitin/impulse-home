@@ -23,6 +23,9 @@ Both summaries record a `source_sha256` for the production Java files, the
 app build script, the checker and its Gradle, Java and TLA+ inputs. The
 runner checks that digest again before writing results. It does not cover
 SDKs, dependency artifacts or the host environment.
+Both summaries include `configs` with the lines of each TLC configuration
+used in that run. CI checks the named invariants and temporal properties
+even when removing one would leave the number of reachable states unchanged.
 
 The verifier does not install an APK, open a device connection or send vehicle commands.
 Generated reports stay under `build/formal/`. The APK contains none of the verifier classes.

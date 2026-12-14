@@ -19,6 +19,18 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class NativeSceneAssetsTest {
+    @Test public void aStalledImportFailsInsteadOfSpinningOrReturningPartialData() {
+        ByteArrayInputStream stalled = new ByteArrayInputStream(new byte[2]) {
+            private int reads;
+            @Override public int read(byte[] dst, int off, int len) {
+                if (++reads == 1) return super.read(dst, off, 1);
+                if (reads == 2) return 0;
+                throw new AssertionError("import retried an empty read");
+            }
+        };
+        org.junit.Assert.assertThrows(IOException.class, () -> NativeSceneAssets.readImported(stalled));
+    }
+
     @Test public void fragmentedImportsPreserveEveryByteAroundChunkBoundaries() throws IOException {
         java.util.Random random = new java.util.Random(184);
         for (int size : new int[]{0, 1, 65535, 65536, 65537, 131072, 131073, 300000}) {

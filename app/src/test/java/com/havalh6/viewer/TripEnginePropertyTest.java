@@ -40,6 +40,16 @@ public class TripEnginePropertyTest {
         TripState saved() { return TripState.decode(engine.checkpoint()); }
     }
 
+    @Test public void missingSpeedInAPairPreservesTheLastReadingUntilTheNextValidOne() {
+        Drive drive = new Drive();
+        drive.go(36);
+        drive.signal(KEY_SPEED, "{7,}", 1000);
+        drive.signal(KEY_SPEED, "{,}", 2000);
+        drive.signal(KEY_SPEED, "{1,72}", 3000);
+        drive.tick(4000);
+        assertEquals(0.05, drive.engine.live(START + 4000).km, EPS);
+    }
+
     @Test public void integralsTrackElapsedTimeAcrossReplaysGapsAndClockReversals() {
         Random r = new Random(0x7234234);
         long[] steps = {-1100, 0, 1, 399, 400, 1000, 3000, 9999, 10000, 10001};

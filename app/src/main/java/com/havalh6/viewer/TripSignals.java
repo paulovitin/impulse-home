@@ -55,7 +55,8 @@ final class TripSignals {
         if (raw == null) return Double.NaN;
         String s = raw.trim();
         if (s.startsWith("{")) {
-            String[] parts = stripBraces(s).split(",");
+            // Keep an empty second slot so the metric cannot become a reading.
+            String[] parts = stripBraces(s).split(",", 3);
             s = (parts.length > 1 ? parts[1] : parts[0]).trim();
         }
         // Short decimal readings fit in an int. Both operands of the final

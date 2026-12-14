@@ -117,9 +117,11 @@ def source_digest():
     return digest.hexdigest()
 
 
-def write_summary(path, inputs, results):
+def write_summary(path, inputs, results, folder):
     if source_digest() != inputs:
         raise RuntimeError("Sources changed during verification. Run the check again.")
+    # Each run starts in a fresh directory. Record the inputs actually passed to TLC.
+    results["configs"] = {cfg.stem: cfg.read_text().splitlines() for cfg in sorted(folder.glob("*.cfg"))}
     path.write_text(json.dumps({"source_sha256": inputs, **results}, indent=2) + "\n")
 
 
@@ -156,7 +158,7 @@ def critical(folder, cp, summary, inputs):
             print(f"  {prop} violated: {' -> '.join(trace)}", flush=True)
     print(f"{sum(prefixes.values())} Java prefixes, {sum(states.values())} graph states, "
           f"{len(violations)} counterexamples")
-    write_summary(summary, inputs, {"prefixes": prefixes, "states": states, "violations": violations})
+    write_summary(summary, inputs, {"prefixes": prefixes, "states": states, "violations": violations}, folder)
     if violations:
         raise SystemExit(1)
 
@@ -197,7 +199,7 @@ def main():
         results = {name: check(name, folder, cp) for name in BOUNDS}
         temporal = check("RestoreLifecycle", folder, cp)
         print(f"{sum(results.values())} prefixes checked against Java, {temporal} lifecycle states")
-        write_summary(summary, inputs, {"prefixes": results, "lifecycle": temporal})
+        write_summary(summary, inputs, {"prefixes": results, "lifecycle": temporal}, folder)
 
 
 if __name__ == "__main__":
