@@ -58,6 +58,29 @@ final class TripSignals {
             String[] parts = stripBraces(s).split(",");
             s = (parts.length > 1 ? parts[1] : parts[0]).trim();
         }
+        // Short decimal readings fit in an int. Both operands of the final
+        // division are exact doubles, including the sign of a negative zero.
+        if (!s.isEmpty() && s.length() <= 9) {
+            boolean negative = s.charAt(0) == '-';
+            int start = negative ? 1 : 0;
+            int n = 0, scale = 0;
+            for (int i = start; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c >= '0' && c <= '9') {
+                    n = n * 10 + (c - '0');
+                    scale *= 10;
+                } else if (scale == 0 && (c == '.' || c == ',')) {
+                    scale = 1;
+                } else {
+                    scale = -1;
+                    break;
+                }
+            }
+            if (scale >= 0 && s.length() > start + (scale > 0 ? 1 : 0)) {
+                double number = negative ? -(double) n : n;
+                return scale == 0 ? number : number / scale;
+            }
+        }
         try {
             double n = Double.parseDouble(s.replace(',', '.'));
             return Double.isInfinite(n) ? Double.NaN : n;

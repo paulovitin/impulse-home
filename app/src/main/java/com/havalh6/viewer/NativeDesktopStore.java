@@ -755,7 +755,39 @@ final class NativeDesktopStore {
     }
 
     static JSONObject copy(JSONObject source) {
-        return source == null ? new JSONObject() : parse(source.toString());
+        JSONObject result = (JSONObject) copyValue(source);
+        return result == null ? new JSONObject() : result;
+    }
+
+    // Layouts mostly contain strings, flags, small integers and nested containers.
+    // Keep the JSON round trip for values that change type during serialization.
+    private static Object copyValue(Object value) {
+        if (value instanceof String || value instanceof Boolean || value instanceof Integer
+                || value == JSONObject.NULL) return value;
+        if (value instanceof JSONObject) {
+            JSONObject input = (JSONObject) value;
+            JSONObject result = new JSONObject();
+            for (java.util.Iterator<String> it = input.keys(); it.hasNext(); ) {
+                String key = it.next();
+                Object item = copyValue(input.opt(key));
+                if (item == null) {
+                    // Normalize just this object (for example, a camera pose).
+                    String raw = input.toString();
+                    return raw == null ? null : parse(raw);
+                }
+                put(result, key, item);
+            }
+            return result;
+        }
+        if (!(value instanceof JSONArray)) return null;
+        JSONArray input = (JSONArray) value;
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < input.length(); i++) {
+            Object item = copyValue(input.opt(i));
+            if (item == null) return null;
+            result.put(item);
+        }
+        return result;
     }
 
     static JSONObject object(JSONObject source) {

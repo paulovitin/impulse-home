@@ -88,6 +88,7 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
         run(context, report, "ImageLimits", test -> imageLimits());
         run(context, report, "MediaThumbnails", test -> mediaThumbnails());
         run(context, report, "ExportFiles", NativeTripPersistenceCheck::exportFiles);
+        run(context, report, "SelectedExport", NativeTripPersistenceCheck::selectedExport);
         run(context, report, "LegacyBlock", test -> legacyBlock());
         for (String name : report.keySet()) check("PASS".equals(report.getString(name)), name);
     }
@@ -202,6 +203,43 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
         byte[] copy = {6, 4, 'a', 'b', 1, 2};
         check(Arrays.equals(new byte[]{'a','b','a','b','a','b'}, LegacyLevelDb.decodeSnappy(copy, 0, 6, 6)),
                 "overlapping legacy copy");
+    }
+
+    private void selectedExport() throws Exception {
+        store = open(local);
+        for (long id : new long[]{10, 20, 30}) closeTrip(store, id);
+        java.util.Set<Long> ids = new java.util.LinkedHashSet<>(Arrays.asList(30L, 40L, 10L));
+        java.io.StringWriter json = new java.io.StringWriter() {
+            @Override public void write(String text) {
+                if (getBuffer().length() == 0) closeTrip(store, 40);
+                super.write(text);
+            }
+        };
+        java.io.StringWriter csv = new java.io.StringWriter();
+        TripStore.ExportCount count = store.exportTrips(json, csv, 100, ids);
+        check(count(store.getReadableDatabase(), "trips WHERE start_ms = 40") == 1, "concurrent closure missing");
+        org.json.JSONObject root = new org.json.JSONObject(json.toString());
+        org.json.JSONArray trips = root.getJSONArray("trips");
+        check(count.trips == 2 && count.points == 2 && trips.length() == 2, "selection changed while writing");
+        check(trips.getJSONObject(0).getLong("startMs") == 10
+                && trips.getJSONObject(1).getLong("startMs") == 30, "selection order");
+        for (int i = 0; i < trips.length(); i++) {
+            org.json.JSONObject trip = trips.getJSONObject(i);
+            org.json.JSONArray points = trip.getJSONArray("points");
+            check(points.length() == 1 && points.getJSONArray(0).getLong(0) == trip.getLong("startMs") + 1,
+                    "selection sample");
+        }
+        check("selection".equals(root.getString("scope")) && !root.has("totals") && !root.has("days")
+                && csv.toString().split("\n").length == 3, "selection scope");
+
+        ids.remove(40L);
+        for (long id = 100; id < 140; id++) ids.add(id);
+        java.io.StringWriter large = new java.io.StringWriter(), rows = new java.io.StringWriter();
+        store.exportTrips(large, rows, 100, ids);
+        check(json.toString().equals(large.toString()) && csv.toString().equals(rows.toString()), "large selection");
+        ids.clear();
+        count = store.exportTrips(new java.io.StringWriter(), new java.io.StringWriter(), 100, ids);
+        check(count.trips == 0 && count.points == 0, "empty selection");
     }
 
     private void exportFiles() throws IOException {

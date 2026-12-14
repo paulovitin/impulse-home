@@ -14,6 +14,29 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class NativeDesktopStorePersistenceTest {
+    @Test public void copiesIsolateNestedArraysAndKeepJsonNumberNormalization() throws Exception {
+        JSONObject item = new JSONObject().put("key", "á\n\"").put("enabled", true);
+        JSONArray cards = new JSONArray().put(item).put(JSONObject.NULL).put(3);
+        JSONObject source = new JSONObject().put("pages", new JSONArray().put(cards));
+        JSONObject copy = NativeDesktopStore.copy(source);
+        JSONArray cloned = copy.getJSONArray("pages").getJSONArray(0);
+        assertEquals(cards.toString(), cloned.toString());
+        cloned.getJSONObject(0).put("enabled", false);
+        cards.put("extra");
+        assertTrue(item.getBoolean("enabled"));
+        assertEquals(3, cloned.length());
+
+        for (Number number : new Number[]{1L, 2.0, -0.0, 0.125, Long.MAX_VALUE}) {
+            item.put("value", number);
+            JSONObject parsed = new JSONObject(source.toString());
+            assertEquals(firstCard(parsed).get("value"), firstCard(NativeDesktopStore.copy(source)).get("value"));
+        }
+    }
+
+    private static JSONObject firstCard(JSONObject snapshot) throws Exception {
+        return snapshot.getJSONArray("pages").getJSONArray(0).getJSONObject(0);
+    }
+
     @Test public void widgetOnlyMigrationUsesSavedThemeAndGlobalCameraOnNewBoards() throws Exception {
         JSONObject pose = new JSONObject().put("f", -.23).put("r", .62).put("y", .17);
         JSONObject settings = new JSONObject().put("centerFill", "mixed").put("widgetThemeMode", "light")

@@ -12,7 +12,9 @@
     double[][] fixes(long,int);
     java.lang.String tripJson(long,int);
     java.lang.String livePointsJson(long,long,int,java.util.List);
+    com.havalh6.viewer.TripStore$ExportCount exportTrips(java.io.Writer,java.io.Writer,long,java.util.Set);
 }
+-keep,allowoptimization class com.havalh6.viewer.TripStore$ExportCount { !private *; }
 -keep,allowoptimization class com.havalh6.viewer.NetworkInput {
     static android.graphics.Bitmap image(byte[],int);
 }

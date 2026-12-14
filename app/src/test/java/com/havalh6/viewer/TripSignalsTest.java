@@ -8,6 +8,31 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public class TripSignalsTest {
+    @Test public void decimalSignalsMatchJavaParsingBitForBit() {
+        for (String s : new String[]{"-0", "-0.0", "-.0", "0,5", "5.", "999999999", "1000000000",
+                ".00000001", "1e309", "0x1.0p5", "+3", "-.2F", "1,2.3", ".", "-.", "", "NaN"}) {
+            checkDecimal(s);
+        }
+        java.util.Random random = new java.util.Random(72401841);
+        for (int i = 0; i < 10000; i++) {
+            String digits = Integer.toString(random.nextInt(1000000000));
+            int split = random.nextInt(digits.length() + 1);
+            checkDecimal((random.nextBoolean() ? "-" : "") + digits.substring(0, split)
+                    + (random.nextBoolean() ? "." : ",") + digits.substring(split));
+        }
+    }
+
+    private static void checkDecimal(String raw) {
+        double expected;
+        try {
+            expected = Double.parseDouble(raw.replace(',', '.'));
+            if (Double.isInfinite(expected)) expected = Double.NaN;
+        } catch (NumberFormatException e) {
+            expected = Double.NaN;
+        }
+        assertEquals(raw, Double.doubleToLongBits(expected), Double.doubleToLongBits(TripSignals.parseNumber(raw)));
+    }
+
     @Test
     public void fuelInstFollowsTheClusterThemeParser() {
         TripSignals.FuelRate running = TripSignals.parseFuelInst("{1,6.2}");

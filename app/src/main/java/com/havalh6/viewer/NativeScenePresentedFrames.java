@@ -30,14 +30,16 @@ final class NativeScenePresentedFrames {
         restoreRequests[next] = restoreRequest;
         desktopFlights[next] = desktopFlight;
         if (hasModel) System.arraycopy(pose, 0, poses, next * VALUES, VALUES);
-        next = (next + 1) % CAPACITY;
-        count = Math.min(CAPACITY, count + 1);
+        if (++next == CAPACITY) next = 0;
+        if (count < CAPACITY) count++;
     }
 
     private int find(long timestamp) {
         if (timestamp <= 0) return -1;
-        for (int offset = 1; offset <= count; offset++) {
-            int slot = (next - offset + CAPACITY) % CAPACITY;
+        int slot = next;
+        for (int remaining = count; remaining > 0; remaining--) {
+            if (slot == 0) slot = CAPACITY;
+            slot--;
             if (timestamps[slot] != timestamp) continue;
             return complete[slot] ? slot : -1;
         }

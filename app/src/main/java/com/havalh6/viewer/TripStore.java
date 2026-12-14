@@ -850,7 +850,20 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             throws java.io.IOException {
         ExportCount n = new ExportCount();
         java.util.ArrayList<Long> starts = new java.util.ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT start_ms FROM trips ORDER BY start_ms", null)) {
+        // Seek small selections by primary key. Keep one ordered snapshot of
+        // the IDs before writing, even if another trip closes during the export.
+        String query = "SELECT start_ms FROM trips";
+        String[] args = null;
+        if (only != null && only.isEmpty()) {
+            query += " WHERE 0";
+        } else if (only != null && only.size() <= DETAIL_TRIPS) {
+            args = new String[only.size()];
+            int index = 0;
+            for (Long id : only) args[index++] = String.valueOf(id);
+            query += " WHERE start_ms IN (" + android.text.TextUtils.join(",",
+                    java.util.Collections.nCopies(args.length, "?")) + ")";
+        }
+        try (Cursor c = getReadableDatabase().rawQuery(query + " ORDER BY start_ms", args)) {
             while (c.moveToNext()) {
                 if (only == null || only.contains(c.getLong(0))) starts.add(c.getLong(0));
             }

@@ -17,6 +17,7 @@ import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -246,16 +247,26 @@ final class NativeSceneAssets {
     static ByteBuffer readImported(InputStream source) throws IOException {
         if (source == null) throw new IOException("Cannot open imported asset");
         final int limit = 48 * 1024 * 1024;
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        // Provider and network streams have no reliable length. Keep complete
+        // chunks until EOF and copy them once into the exact-size direct buffer.
+        ArrayList<byte[]> full = new ArrayList<>();
         byte[] chunk = new byte[64 * 1024];
-        int count;
-        while ((count = source.read(chunk)) != -1) {
-            if (count > limit - bytes.size()) throw new IOException("Imported asset exceeds 48 MB");
-            bytes.write(chunk, 0, count);
+        int used = 0, total = 0;
+        while (true) {
+            int n = source.read(chunk, used, chunk.length - used);
+            if (n < 0) break;
+            if (n > limit - total) throw new IOException("Imported asset exceeds 48 MB");
+            total += n;
+            used += n;
+            if (used == chunk.length) {
+                full.add(chunk);
+                chunk = new byte[chunk.length];
+                used = 0;
+            }
         }
-        byte[] loaded = bytes.toByteArray();
-        ByteBuffer direct = ByteBuffer.allocateDirect(loaded.length);
-        direct.put(loaded).flip();
+        ByteBuffer direct = ByteBuffer.allocateDirect(total);
+        for (byte[] page : full) direct.put(page);
+        direct.put(chunk, 0, used).flip();
         return direct;
     }
 

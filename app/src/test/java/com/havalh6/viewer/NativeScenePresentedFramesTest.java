@@ -7,6 +7,23 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class NativeScenePresentedFramesTest {
+    @Test public void wrapKeepsExactly48FramesAndTheNewestDuplicateWins() {
+        NativeScenePresentedFrames frames = new NativeScenePresentedFrames();
+        float[] pose = new float[NativeSceneCameraPose.FRAME_VALUES];
+        for (int i = 1; i <= 150; i++) {
+            frames.record(i, i, true, false, pose);
+            if (i >= 48) {
+                assertEquals(i - 47, frames.copyPose(i - 47, pose));
+                assertEquals(-1, frames.copyPose(i - 48, pose));
+            }
+        }
+        frames.record(150, 151, false, true, pose);
+        assertEquals(-1, frames.copyPose(150, pose));
+        assertFalse(frames.displays(150, false));
+        frames.record(150, 152, true, true, pose);
+        assertEquals(152, frames.copyPose(150, pose));
+    }
+
     @Test public void desktopDissolveWaitsForTheCompletedFlightOnTheDisplayedBuffer() {
         NativeScenePresentedFrames frames = new NativeScenePresentedFrames();
         float[] pose = new float[NativeSceneCameraPose.FRAME_VALUES];

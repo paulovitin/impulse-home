@@ -10,6 +10,8 @@ The [phase 5 results](#phase-5--explicit-transitions) cover the five
 cross-module transition rules.
 The [phase 6 results](#phase-6--fixes-and-removals) cover the remaining
 correctness findings, privacy, dependencies and verified removals.
+The [phase 7 results](#phase-7--measured-optimizations) compare desktop,
+trip, frame, export and import workloads against phase 6.
 See [local checks](AGENTS.md#local-checks) for the short commands.
 
 The [six review passes](#module-verdicts) originally produced **36 findings** across
@@ -719,3 +721,212 @@ checks reproduced the first two findings before correction. The final
 counts use the phase 5 tree. Nine local patches reproduce the phase 6
 tree in a separate Git index. Reversing the combined patch recovered
 the phase 5 tree (`patch-validation.log`).
+
+## Phase 7 · Measured optimizations
+
+**The three phase 0 host workloads improved by 1.18–2.26×. All fell
+short of 10×.** The comparisons below use the phase 6 tree as A and the
+optimized code as B, timed together. The original phase 0 numbers above
+are historical. Local inputs, harnesses and reports are under
+`build/prove-and-prune-00c7158/phase7/`.
+
+### Host workloads
+
+Before changing code, the original harness measured 144.636, 12.832 and
+5.140 µs respectively (`entry.log`). A separate JDK Flight Recorder run
+sampled the three workloads and three variants at 2 ms intervals
+(`entry.jfr`, `samples.log`). Of 1,458 desktop execution samples, 60.5%
+included `NativeDesktopStore.copy`. Of 1,277 trip samples, 59.3% included
+`TripSignals.parseNumber`. Of 1,241 samples attributed to frame history,
+99.9% included `find`. Stack samples can overlap and include inlined code.
+These percentages describe the host workloads only.
+
+`Compare.java` ran `ViewerPaths.java` in separate class loaders in each of
+four JDK 21 processes with 512 MiB heaps. Each process discarded four pairs
+per workload, then ran five A/B/B/A blocks, reversing the order in alternate
+processes. Each pair consumed matching checksums. Times and cumulative
+thread heap bytes per operation are medians of 40 batches per arm
+(`final-*.tsv`, `summarize.py`, `bench-results.log`). B won all 40 pairs
+on each row.
+
+| Operation | Batch | A µs | B µs | A/B | A → B heap bytes |
+|---|---:|---:|---:|---:|---:|
+| Default desktop round trip, 2,776 characters | 500 | 142.783 | 63.163 | 2.26× | 354,335 → 172,088 |
+| 600 speed updates and ticks plus checkpoint | 500 | 13.150 | 8.792 | 1.50× | 41,856 → 8,256 |
+| 480 pose submissions and lookups two frames behind | 2,000 | 4.094 | 3.459 | 1.18× | 0 → 0 |
+| Saved layouts with 4–6 desktops, 8,351–12,577 characters | 180 | 282.198 | 159.542 | 1.77× | 626,344 → 335,599 |
+| Stop-and-go drive with voltage, signed current and engine updates | 250 | 49.131 | 27.221 | 1.80× | 107,360 → 8,384 |
+| Varying presentation delay, incomplete frames and misses | 2,000 | 6.211 | 5.127 | 1.21× | 0 → 0 |
+
+The second profile (`after.jfr`, `after-samples.log`) shows the remaining work.
+
+- Desktop copies isolate nested arrays and objects directly. Values subject
+  to JSON normalization still round-trip inside the containing object.
+  Falling back on the entire document took 94.839 µs on the default layout
+  (`trial-whole/bench-results.log`). Parsing input and writing the final
+  snapshot remain necessary. In the final run 43.8% of desktop samples
+  included parsing and 43.1% included JSON serialization.
+- Short decimal readings use exact integer operands for one division.
+  Other forms still go through the platform parser. Signal dispatch,
+  integration, ticks and checkpoint encoding remain. Parsing occurs in
+  33.1% of trip samples. A further trial that changed dispatch along with
+  other small optimizations improved the speed-only case by 1.09× but
+  slowed the mixed drive by about 4% (`trial-B-summary.log`). It was dropped.
+- The frame ring wraps without a remainder operation. It still searches
+  newest first, under synchronization, and copies completed poses. Its
+  48-slot horizon, incomplete duplicates and timestamp misses rule out
+  indexing by a presumed constant frame interval. The profile still places
+  99.9% of attributed samples in stacks containing the lookup.
+
+`CheckPaths.java` used the previous implementations as oracles. With a fixed
+seed, the old and final digests matched for 1,800 layouts and mutations,
+180,000 numeric inputs (including exceptions), 180,000 trip events with
+checkpoint samples and 260,000 frame iterations (`oracle-old.log`,
+`oracle-final.log`). These are generated inputs. Real vehicle telemetry
+and numerical equivalence across all Android runtimes are **not verified**.
+
+### Selected exports and imported files
+
+**P5, partial.** After profiling the old selector (`p5Profile7.log`), small
+selections now use a parameterized primary-key query up to 30 IDs. The
+ordered list of existing IDs is still captured before writing. Large
+selections and full exports retain the original scan. The per-trip queries
+and the consistency of full-export totals during concurrent recording
+remain open. P1–P4 received no performance changes in this phase.
+
+Android 9 debug instrumentation used SQLite with synthetic history, 60
+points each on the latest 30 trips. Selections included one additional
+missing ID. Each call wrote JSON and CSV to memory. Two runs reversed the
+order, discarding two warm-up blocks per run and measuring eight blocks
+per run. The table gives median milliseconds over 32 calls per arm
+(`p5Compare7.log`, `p5Repeat7.log`, `export-results.log`). It excludes
+file compression, disk writes and sharing.
+
+| Stored trips | Select one, A → B | B wins | Select ten, A → B | B wins |
+|---:|---:|---:|---:|---:|
+| 100 | 0.240 → 0.246 | 13/32 | 2.498 → 2.442 | 16/32 |
+| 1,000 | 0.367 → 0.252 | 29/32 | 2.737 → 2.508 | 17/32 |
+| 10,000 | 3.391 → 0.301 | 32/32 | 5.646 → 3.009 | 26/32 |
+
+At 100 rows a single selection cost about 6 µs more. At 10,000 it ran
+11.26× faster. Counts and both output strings matched the old exporter on
+80 seeded selections covering empty, missing, out-of-order and over-limit
+sets. `timeExports.java` was the A/A probe. `export-source.sh` reconstructs
+the A/B fixtures, `export-commands.txt` records the invocation and
+`exports.py` reduces the 384 timing records. The permanent Android test
+closes a trip during the first write and
+checks the original selection, order, scope, points and large-set fallback.
+
+**P6, measured for stream ingestion.** The reader retains fixed-size chunks
+and copies them once into an exact-size direct buffer. The 48 MiB cap
+remains. The baseline allocation profile is in `asset.jfr` and
+`asset-before.log`. The final comparison used Gradle debug classes on
+both sides. Two host processes timed opposite block orders, with
+eight warm-up and 32 measured batches per process. GC was requested
+outside timing. Real local GLB bytes and a synthetic 24 MiB input were
+already in memory (`Assets.java`, `CompareAssets.java`, `asset-results.log`).
+
+| Input | Batch | A → B median ms | A → B cumulative heap bytes |
+|---|---:|---:|---:|
+| 22,344-byte wheel | 128 | 0.0064 → 0.0035 | 110,512 → 65,776 |
+| 13,543,316-byte HEV body | 1 | 2.261 → 1.555 | 47,098,168 → 13,572,528 |
+| 6,966,928-byte GT body | 1 | 0.926 → 0.580 | 23,744,544 → 7,015,664 |
+| 24 MiB stress input | 1 | 3.581 → 2.110 | 92,275,120 → 25,244,448 |
+
+Both readers matched the expected bytes and direct buffer properties or
+size rejection on 400 fragmented streams, including exactly 48 MiB and
+one byte above, plus the four workload inputs (`assets-verify.tsv`).
+The direct output still requires the input size. Peak memory, provider
+latency, decoding and GPU upload are **not verified** by this test.
+
+### Android 9 timing
+
+Two A/B/B/A blocks ran on a dedicated Android 9 arm64 emulator with host
+graphics, four virtual CPUs, 4 GiB RAM, 1920×720 at 160 dpi, DEMO signals
+and the same local PHEV 34 model. Each install of the R8 preview and test
+APK was followed by a launch and four seconds of warm-up. Each visit
+measured two saved-state process restarts and separate ten-second page
+and panel sequences. `scripts/native-perf.mjs` recorded the runs in
+`pair-*.json`. `device-report.py` produced `device-results.log`.
+
+| Saved launch, median of eight | A ms | B ms |
+|---|---:|---:|
+| Dashboard first draw | 154.5 | 153.0 |
+| Preview first draw | 177.0 | 189.5 |
+| Model ready | 305.0 | 305.0 |
+| First model frame | 324.0 | 310.5 |
+| Restored model displayed | 1,464.5 | 1,446.0 |
+
+First dashboard draws ranged from 138 to 165 ms on A and 112 to 197 ms
+on B. The median interval from buffer timestamp to restore match was still
+1,133 ms on A and 1,131 ms on B (`transfer.log`). Faster ring operations
+alone cannot remove the wait for a matching complete frame. The saved
+preview drew 12.5 ms later at the median. These samples do not establish
+a repeatable startup improvement.
+
+Each row below covers four windows. FPS counts native render submissions.
+A static model can sleep during Android panel animations. CPU uses one
+core as 100%. PSS is measured after each window. FPS, CPU, PSS and the
+window p90 are medians. Counts sum Android frame deadlines and separate
+window callbacks over 16.67 ms. No window callbacks were dropped.
+
+| Motion and build | FPS | CPU | PSS MiB | Missed deadlines | Over budget | p90 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Pages A | 15.20 | 23.61% | 140.77 | 21/1,221 | 221/1,221 | 17.14 |
+| Pages B | 15.10 | 23.45% | 141.81 | 20/1,193 | 149/1,193 | 12.56 |
+| Panels A | 0.00 | 10.50% | 143.19 | 30/722 | 156/722 | 21.96 |
+| Panels B | 0.00 | 10.25% | 143.38 | 31/758 | 216/758 | 22.59 |
+
+**P7 remains open.** The page over-budget fraction fell from 18.1% to
+12.5%. The panel fraction rose from 21.6% to 28.5%, a possible regression.
+All three page windows above 20 ms p90 had swap p90 above 16 ms.
+The other five had swap p90 below 4.2 ms. Panel swap p90 medians were
+15.81 and 16.77 ms. Stage percentiles cannot be added. These short runs
+cannot isolate an application cause or support a general smoothness claim.
+Head-unit startup, memory, frame presentation and UX are **not verified**.
+
+The panel increase did not repeat in a separate B/A/A/B block. Each
+install ran two consecutive ten-second panel windows without the preceding
+boot and page tests (`panel-*.json`, `panel-report.py`, `panel-results.log`).
+Over-budget counts were 105/804 on A (13.1%) and 99/803 on B (12.3%).
+Missed deadlines were 12 and 13 respectively. Median CPU was 10.2% and
+8.1%, PSS 146.72 and 146.64 MiB, and native FPS zero for both. Individual
+B windows ranged from 1/202 to 79/192 over budget. This different sequence
+does not rule out a regression after page switching.
+
+### Phase 7 checks
+
+The public host run passed 40 Node checks with four asset skips, 936 JVM
+tests across 118 suites, 14 Python tests and debug APK inspection. All
+44 Node checks passed with the local bundle (`ci.log`, `jvm-counts.log`,
+`node-assets.log`). Lint found no errors and the same 151 warnings as in
+phase 6 (`lint-compare.log`). The standard verifier checked 577,987 Java
+prefixes and 96 lifecycle states. The critical run checked 105,434 Java
+prefixes and 376 graph states with zero counterexamples within the bounds.
+Both source digests matched. Coverage matched phase 6
+(`formal-comparison.log`).
+
+All 72 focused JVM tests passed. Four deliberate faults made the new
+assertions fail for a shallow array copy, a skipped ring slot, lost signs
+and an omitted import tail (`focused.log`, `mutants.log`).
+The local `replay.sh` checked the captured inputs against 1,225 hashes
+and reproduced the oracle matches. A second timing run measured 2.26×,
+1.42× and 1.17× on the three original workloads
+(`replay/bench-results.log`). Both import runs agreed on the heap counts.
+
+The Android 9 preview passed transitions, desktop camera, wallpaper and
+editor gallery with assets (`ui.json`). Independent review identified a
+missing A/B generator in the local evidence and gaps in the export test.
+Reconstruction from the original commands reproduced the production
+selector and the analysis matched the logged results. The expanded test
+checks that the late trip exists, the scope is a selection and each JSON
+sample belongs to its trip. Reversing the order, skipping the closure,
+expecting full scope or shifting the sample time failed the check
+(`negativeExport.log`, `check-late.log`, `check-scope.log`,
+`check-points.log`). All 29 persistence scenarios passed in debug and R8
+(`check-clean.log`, `check-r8.log`). The complete device suite and
+API 23 are **not verified** in this phase.
+
+Six local patches reproduce the phase 7 tree in a separate index.
+Reversing the combined patch recovered the phase 6 tree
+(`patch-validation.log`).

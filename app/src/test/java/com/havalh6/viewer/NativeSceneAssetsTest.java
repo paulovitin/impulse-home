@@ -19,6 +19,25 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class NativeSceneAssetsTest {
+    @Test public void fragmentedImportsPreserveEveryByteAroundChunkBoundaries() throws IOException {
+        java.util.Random random = new java.util.Random(184);
+        for (int size : new int[]{0, 1, 65535, 65536, 65537, 131072, 131073, 300000}) {
+            byte[] bytes = new byte[size];
+            random.nextBytes(bytes);
+            ByteBuffer data = NativeSceneAssets.readImported(new ByteArrayInputStream(bytes) {
+                @Override public int available() { throw new AssertionError("length unknown"); }
+                @Override public int read(byte[] dst, int off, int len) {
+                    return super.read(dst, off, Math.min(len, 1 + random.nextInt(500)));
+                }
+            });
+            assertTrue(data.isDirect());
+            assertEquals(ByteOrder.BIG_ENDIAN, data.order());
+            assertEquals(size, data.capacity());
+            assertEquals(0, data.position());
+            assertEquals(ByteBuffer.wrap(bytes), data);
+        }
+    }
+
     @Test public void plateFramesKeepFrontAndRearInSupportCoordinates() throws IOException {
         ByteBuffer bytes = ByteBuffer.allocate(128);
         bytes.putFloat(12 * 4, -2f).putFloat(15 * 4, 1f);
