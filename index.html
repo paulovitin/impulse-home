@@ -48369,8 +48369,8 @@ class Component extends DCLogic {
     this._tmWant = ids;
     if (!all[ids]) {
       const b = this._recorderBridge();
-      if (!b || typeof b.recordingFrames !== 'function') return { state: 'done', frames: [] };
-      all[ids] = { state: 'busy', frames: [] };
+      if (!b || typeof b.recordingFrames !== 'function') return { state: 'done', frames: [], at: [] };
+      all[ids] = { state: 'busy', frames: [], at: [] };
       setTimeout(() => this._loadTripFrames(ids), 0);
     } else if (all[ids].frames.length > 1) {
       this._playTripFrames();
@@ -48386,7 +48386,16 @@ class Component extends DCLogic {
     const had = set.frames.length;
     let r = null;
     try { r = JSON.parse(this._recorderBridge().recordingFrames(ids, had)); } catch (e) {}
-    if (r && Array.isArray(r.frames)) set.frames.push(...r.frames);
+    // They come every fourth first, then the ones between: each goes to its place in the trip.
+    if (r && Array.isArray(r.frames)) {
+      r.frames.forEach((f, n) => {
+        const at = r.at[n];
+        let i = set.at.findIndex((x) => x > at);
+        if (i < 0) i = set.at.length;
+        set.at.splice(i, 0, at);
+        set.frames.splice(i, 0, f);
+      });
+    }
     if (r && r.state === 'busy') {
       setTimeout(() => this._loadTripFrames(ids), 350);
     } else {
@@ -48402,7 +48411,7 @@ class Component extends DCLogic {
   /** Steps the picture in place, without a commit; stops by itself when the picture is gone. */
   _playTripFrames() {
     if (this._tmTimer) return;
-    let i = 0;
+    let shown = 0;
     this._tmTimer = setInterval(() => {
       const img = this._tripMgrOn() ? document.querySelector('.hv-tm-lapse > img') : null;
       const set = this._tmFrames[this._tmWant];
@@ -48411,7 +48420,8 @@ class Component extends DCLogic {
         this._tmTimer = null;
         return;
       }
-      i = (i + 1) % set.frames.length;
+      const i = Math.max(0, set.at.findIndex((x) => x > shown));
+      shown = set.at[i];
       img.src = set.frames[i];
     }, 250);
   }

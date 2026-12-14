@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.media.MediaMetadataRetriever;
 import android.os.Build;
+import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
 
@@ -22,10 +23,16 @@ import java.util.concurrent.Executors;
  */
 final class RecordingFrames {
     private static final String TAG = "RecordingFrames";
-    static final int COUNT = 12;
+    /** At most this many stills, and none closer than the recorder's key frames: closer ones repeat. */
+    static final int COUNT = 48;
+    static final long EVERY_MS = CameraRecorder.IFRAME_INTERVAL_S * 1000L;
+    /** Every fourth still first: the whole trip plays at once, then fills in. */
+    private static final int STEP = 4;
+    /** The page polls every 350 ms while it wants them; after this long without a poll, stop reading. */
+    private static final long IDLE_MS = 3000;
     private static final int WIDTH = 720;
     private static final int HEIGHT = 296;
-    private static final int KEEP = 8;
+    private static final int KEEP = 3;
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor((r) -> {
         Thread t = new Thread(() -> {
@@ -35,9 +42,11 @@ final class RecordingFrames {
         t.setDaemon(true);
         return t;
     });
-    /** One request's frames, filled in trip order while it is read. Guarded by SETS. */
+    /** One request's frames and their place in the trip, in the order they are read. Guarded by SETS. */
     private static final class Frames {
         final List<String> urls = new ArrayList<>();
+        final List<Integer> at = new ArrayList<>();
+        long polled = SystemClock.elapsedRealtime();
         boolean done;
     }
 
@@ -71,7 +80,7 @@ final class RecordingFrames {
     }
 
     /**
-     * {"state":"busy"|"done","frames":["data:…"]}: the frames read so far, leaving out the first
+     * {"state":"busy"|"done","at":[0],"frames":["data:…"]}: the frames read so far and their places, leaving out the first
      * {@code have}, which the page already holds. {@code ids}: recordings, comma separated.
      */
     static String json(Context app, String ids, int have) {
@@ -79,14 +88,17 @@ final class RecordingFrames {
         synchronized (SETS) {
             newest = ids;
             set = SETS.get(ids);
-            if (set != null) return page(set.done, set.urls, have);
+            if (set != null) {
+                set.polled = SystemClock.elapsedRealtime();
+                return page(set.done, set.urls, set.at, have);
+            }
             set = new Frames();
             SETS.put(ids, set);
         }
         Frames mine = set;
         WORKER.execute(() -> {
             if (!wanted(ids, mine)) return;
-            read(app, ids, mine);
+            if (!read(app, ids, mine)) return;
             synchronized (SETS) {
                 mine.done = true;
                 java.util.Iterator<String> it = SETS.keySet().iterator();
@@ -95,22 +107,39 @@ final class RecordingFrames {
                 }
             }
         });
-        return "{\"state\":\"busy\",\"frames\":[]}";
+        return "{\"state\":\"busy\",\"at\":[],\"frames\":[]}";
     }
 
     /** Pure. The frames are base64 data URLs, so they need no escaping. */
-    static String page(boolean done, List<String> urls, int have) {
-        StringBuilder b = new StringBuilder("{\"state\":\"").append(done ? "done" : "busy").append("\",\"frames\":[");
+    static String page(boolean done, List<String> urls, List<Integer> at, int have) {
+        StringBuilder b = new StringBuilder("{\"state\":\"").append(done ? "done" : "busy").append("\",\"at\":[");
         int from = Math.max(0, have);
+        for (int i = from; i < at.size(); i++) b.append(i > from ? "," : "").append(at.get(i));
+        b.append("],\"frames\":[");
         for (int i = from; i < urls.size(); i++) b.append(i > from ? ",\"" : "\"").append(urls.get(i)).append('"');
         return b.append("]}").toString();
     }
 
-    /** False when the driver moved on or the frames were cleared; an unfinished set is then dropped. */
+    /** How many stills a video this long is worth. Pure. */
+    static int count(long totalMs) {
+        return (int) Math.max(1, Math.min(COUNT, totalMs / EVERY_MS));
+    }
+
+    /** The order to read {@code n} stills in: every fourth, then the ones between. Pure. */
+    static int[] order(int n) {
+        int[] out = new int[n];
+        int k = 0;
+        for (int first : new int[]{0, 2, 1, 3}) {
+            for (int i = first; i < n; i += STEP) out[k++] = i;
+        }
+        return out;
+    }
+
+    /** False when the driver moved on, closed the trip manager, or the frames were cleared; an unfinished set is then dropped. */
     private static boolean wanted(String ids, Frames set) {
         synchronized (SETS) {
             if (SETS.get(ids) != set) return false;
-            if (ids.equals(newest)) return true;
+            if (ids.equals(newest) && SystemClock.elapsedRealtime() - set.polled < IDLE_MS) return true;
             SETS.remove(ids);
             return false;
         }
@@ -124,19 +153,26 @@ final class RecordingFrames {
         }
     }
 
-    private static void read(Context app, String ids, Frames into) {
+    /** False when it stopped early. */
+    private static boolean read(Context app, String ids, Frames into) {
         List<RecordingGroups.Clip> clips = new ArrayList<>();
         for (String id : ids.split(",")) {
             RecordingGroups.Group g = CameraRecorder.get(app).recording(id);
             if (g != null) clips.addAll(g.clips);
         }
         long[] lengths = new long[clips.size()];
-        for (int i = 0; i < lengths.length; i++) lengths[i] = clips.get(i).end - clips.get(i).start;
+        long total = 0;
+        for (int i = 0; i < lengths.length; i++) {
+            lengths[i] = clips.get(i).end - clips.get(i).start;
+            total += Math.max(0, lengths[i]);
+        }
+        List<long[]> places = spread(lengths, count(total));
         MediaMetadataRetriever r = null;
         int open = -1;
         try {
-            for (long[] f : spread(lengths, COUNT)) {
-                if (!wanted(ids, into)) return;
+            for (int at : order(places.size())) {
+                long[] f = places.get(at);
+                if (!wanted(ids, into)) return false;
                 if (f[0] != open) {
                     if (r != null) r.release();
                     r = new MediaMetadataRetriever();
@@ -153,6 +189,7 @@ final class RecordingFrames {
                 if (url == null) continue;
                 synchronized (SETS) {
                     into.urls.add(url);
+                    into.at.add(at);
                 }
             }
         } catch (Exception e) {
@@ -162,6 +199,7 @@ final class RecordingFrames {
                 try { r.release(); } catch (Exception ignored) {}
             }
         }
+        return true;
     }
 
     private static String frame(MediaMetadataRetriever r, long us) {

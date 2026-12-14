@@ -88,7 +88,7 @@ final class CameraRecorder {
     }
     static final long SEGMENT_MS = 60_000L;
     /** 5 s, was 2: a key frame is most of a still scene's bytes, and a 60 s clip seeks fine on 5. */
-    private static final int IFRAME_INTERVAL_S = 5;
+    static final int IFRAME_INTERVAL_S = 5;
     /** Never fill the card: below this much free space the oldest clips go regardless of policy. */
     private static final long MIN_FREE_BYTES = 400L * 1024 * 1024;
     private static final long TRIP_CHECK_MS = 5_000L;

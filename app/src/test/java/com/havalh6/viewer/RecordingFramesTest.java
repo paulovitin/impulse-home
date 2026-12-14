@@ -22,9 +22,24 @@ public class RecordingFramesTest {
     @Test
     public void aPageHoldsOnlyTheFramesNotSentYet() {
         List<String> urls = java.util.Arrays.asList("a", "b", "c");
-        assertEquals("{\"state\":\"busy\",\"frames\":[\"a\",\"b\",\"c\"]}", RecordingFrames.page(false, urls, 0));
-        assertEquals("{\"state\":\"busy\",\"frames\":[\"c\"]}", RecordingFrames.page(false, urls, 2));
-        assertEquals("{\"state\":\"done\",\"frames\":[]}", RecordingFrames.page(true, urls, 3));
+        List<Integer> at = java.util.Arrays.asList(0, 4, 2);
+        assertEquals("{\"state\":\"busy\",\"at\":[0,4,2],\"frames\":[\"a\",\"b\",\"c\"]}", RecordingFrames.page(false, urls, at, 0));
+        assertEquals("{\"state\":\"busy\",\"at\":[2],\"frames\":[\"c\"]}", RecordingFrames.page(false, urls, at, 2));
+        assertEquals("{\"state\":\"done\",\"at\":[],\"frames\":[]}", RecordingFrames.page(true, urls, at, 3));
+    }
+
+    @Test
+    public void everyFourthFrameIsReadFirstAndEachOnce() {
+        assertArrayEquals(new int[]{0, 4, 8, 2, 6, 1, 5, 9, 3, 7}, RecordingFrames.order(10));
+        assertArrayEquals(new int[]{0}, RecordingFrames.order(1));
+        assertEquals(0, RecordingFrames.order(0).length);
+    }
+
+    @Test
+    public void aShortVideoHasFewerFrames() {
+        assertEquals(1, RecordingFrames.count(500));
+        assertEquals(4, RecordingFrames.count(20_000));
+        assertEquals(48, RecordingFrames.count(1_800_000));
     }
 
     @Test
