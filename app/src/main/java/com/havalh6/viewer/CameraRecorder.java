@@ -36,8 +36,9 @@ import java.util.regex.Pattern;
 import br.com.redesurftank.havalshisuku.streams.StreamProtocol;
 
 /**
- * Camera recording, kept on this car only (docs: recordings are never ours; a cloud copy, when
- * there is one, goes to the driver's own account).
+ * Camera recording, kept on this car. A cloud copy, when the driver connects one, is a later
+ * copy of finished clips into their own account ({@link RecordingCloudSync}), never the
+ * encoder's destination.
  *
  * <p>The picture comes from Impulse like any widget's: the hub draws the camera into a Surface we
  * hand it, and here that Surface is a hardware H.264 encoder's input. So nothing in Impulse is
@@ -185,6 +186,10 @@ final class CameraRecorder {
         rec = new Handler(t.getLooper());
         rec.post(this::removeParts);
         main.postDelayed(tripCheck, TRIP_CHECK_MS);
+        RecordingCloudSync.start(app, new RecordingCloudSync.Host() {
+            @Override public boolean recording() { return session != null; }
+            @Override public List<File> clips() { return finishedClips(); }
+        });
     }
 
     /** Main thread. The hub becomes available after construction (MainActivity.ensureImpulseHub). */
@@ -308,6 +313,23 @@ final class CameraRecorder {
     private File targetDir() {
         File u = usb;
         return DEST_USB.equals(dest) && u != null ? u : carDir();
+    }
+
+    /** Finished clips on every disk, oldest names mixed in. The open {@code .part} is not here. */
+    List<File> finishedClips() {
+        List<File> all = new ArrayList<>();
+        for (File root : roots()) all.addAll(RecordingCloud.clips(root));
+        return all;
+    }
+
+    void cloud(String action) {
+        RecordingCloudSync s = RecordingCloudSync.get();
+        if (s != null) s.act(action);
+    }
+
+    void cloudCode(String code) {
+        RecordingCloudSync s = RecordingCloudSync.get();
+        if (s != null) s.code(code);
     }
 
     /** The car's folder, plus the USB stick's when one is in. */
@@ -502,6 +524,7 @@ final class CameraRecorder {
             rec.postDelayed(s::finish, 3_000L);
         });
         Log.w(TAG, "recording stopped");
+        RecordingCloudSync.kick();
     }
 
     /** Impulse went away or came back; MainActivity forwards its hub callbacks here. */
@@ -522,7 +545,7 @@ final class CameraRecorder {
             Session s = session;
             String state = s != null ? (s.handle > 0 ? "recording" : "starting")
                     : (wanted() && !error.isEmpty() ? "blocked" : "idle");
-            return new JSONObject()
+            JSONObject o = new JSONObject()
                     .put("mode", mode)
                     .put("state", state)
                     .put("error", error)
@@ -536,8 +559,10 @@ final class CameraRecorder {
                     .put("usb", usb != null)
                     .put("move", moveState)
                     .put("moveDone", moveDone)
-                    .put("moveTotal", moveTotal)
-                    .toString();
+                    .put("moveTotal", moveTotal);
+            RecordingCloudSync cloud = RecordingCloudSync.get();
+            if (cloud != null) cloud.fill(o);
+            return o.toString();
         } catch (JSONException e) {
             return "{}";
         }
@@ -588,8 +613,11 @@ final class CameraRecorder {
             long used = 0;
             for (File f : clips(targetDir())) used += f.length();
             List<RecordingGroups.Group> all = groups();
+            RecordingCloudSync sync = RecordingCloudSync.get();
             for (int i = all.size() - 1; i >= 0; i--) {
                 RecordingGroups.Group g = all.get(i);
+                List<String> names = new ArrayList<>();
+                for (RecordingGroups.Clip c : g.clips) names.add(c.name);
                 list.put(new JSONObject()
                         .put("id", g.id())
                         .put("start", g.start())
@@ -597,7 +625,8 @@ final class CameraRecorder {
                         .put("bytes", g.bytes())
                         .put("kept", g.kept())
                         .put("usb", u != null && g.clips.get(0).file.getPath().startsWith(u.getPath()))
-                        .put("live", isLive(g, all)));
+                        .put("live", isLive(g, all))
+                        .put("cloud", sync == null ? "" : sync.status(names)));
             }
             JSONObject o = new JSONObject()
                     .put("recordings", list)
@@ -809,6 +838,7 @@ final class CameraRecorder {
                 ClipTelemetry.get(app).close(null);
             }
             prune();
+            RecordingCloudSync.kick();
         }
 
         /** Rec thread, once: the end of the stream, or the timeout after asking for it. */

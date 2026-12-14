@@ -1821,60 +1821,15 @@ window.HavalSplash = (function () {
             <div class="hv-studio-label">DESTINO</div>
             <div class="hv-studio-chip-row hv-rec-dests">
               <sc-for list="{{ recDestItems }}" as="rt" hint-placeholder-count="2"><button type="button" class="hv-rec-dest {{ rt.cls }}" onClick="{{ rt.onClick }}" disabled="{{ rt.disabled }}"><strong>{{ rt.label }}</strong><small>{{ rt.sub }}</small></button></sc-for>
-              <button type="button" class="hv-rec-dest hv-rec-cloud" onClick="{{ recCloudOpen }}" aria-label="{{ recCloudAria }}">
-                <span class="hv-rec-cloud-marks" aria-hidden="true">
-                  <sc-if value="{{ recCloudDriveIcon }}" hint-placeholder-val="{{ true }}"><svg class="hv-rec-ico" viewBox="0 0 24 24"><path d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg></sc-if>
-                  <sc-if value="{{ recCloudDropIcon }}" hint-placeholder-val="{{ true }}"><svg class="hv-rec-ico" viewBox="0 0 24 24"><path d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg></sc-if>
-                </span>
-                <span class="hv-rec-cloud-copy"><strong>{{ recCloudLabel }}</strong><small>{{ recCloudSub }}</small></span>
+              <button type="button" class="hv-rec-dest" onClick="{{ recCloudOpen }}" aria-label="{{ recCloudAria }}">
+                <strong>{{ recCloudLabel }}</strong>
+                <small class="hv-rec-cloud-marks">
+                  <sc-if value="{{ recCloudDriveIcon }}" hint-placeholder-val="{{ true }}"><svg class="hv-rec-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg></sc-if>
+                  <sc-if value="{{ recCloudDropIcon }}" hint-placeholder-val="{{ true }}"><svg class="hv-rec-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg></sc-if>
+                  <sc-if value="{{ recCloudStatus }}" hint-placeholder-val="{{ false }}">{{ recCloudStatus }}</sc-if>
+                </small>
               </button>
             </div>
-            <sc-if value="{{ recCloudShow }}" hint-placeholder-val="{{ false }}">
-              <div class="hv-rec-cloud-banner {{ recCloudWarnClass }}" lang="pt-BR" role="status">
-                <sc-if value="{{ recCloudError }}" hint-placeholder-val="{{ false }}"><div>{{ recCloudError }}</div></sc-if>
-                <sc-if value="{{ recCloudPick }}" hint-placeholder-val="{{ false }}">
-                  <div>A cópia inclui o vídeo e a telemetria. A gravação continua no destino marcado.</div>
-                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudGoogle }}">Google Drive</button><button type="button" onClick="{{ recCloudDropbox }}">Dropbox</button><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
-                </sc-if>
-                <sc-if value="{{ recCloudGoogleOn }}" hint-placeholder-val="{{ false }}">
-                  <div class="hv-rec-cloud-code">{{ recCloudCode }}</div>
-                  <div>No celular, abra {{ recCloudHost }} e digite este código.</div>
-                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
-                </sc-if>
-                <sc-if value="{{ recCloudDropboxOn }}" hint-placeholder-val="{{ false }}">
-                  <sc-if value="{{ recCloudQrShow }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-cloud-qr" viewBox="0 0 100 100" role="img" aria-label="Código para o celular"><rect width="100" height="100" fill="#fff"></rect><g transform="{{ recCloudQrTransform }}"><path d="{{ recCloudQr }}" fill="#000"></path></g></svg></sc-if>
-                  <div>No celular, leia o código. O Dropbox mostra um código de autorização: digite-o aqui.</div>
-                  <input class="hv-rec-cloud-entry" type="text" value="{{ recCloudPaste }}" onInput="{{ recCloudPasteInput }}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Código do Dropbox">
-                  <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recCloudSubmit }}">Confirmar</button><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
-                </sc-if>
-                <sc-if value="{{ recCloudWifi }}" hint-placeholder-val="{{ false }}">
-                  <div>Enviar as cópias com o carro parado nesta rede?</div>
-                  <strong>Outra rede Wi-Fi</strong>
-                  <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recCloudWifiSave }}">Lembrar esta rede</button><button type="button" onClick="{{ recCloudWifiOnce }}">Só desta vez</button><button type="button" onClick="{{ recCloudWifiNever }}">Agora não</button></div>
-                </sc-if>
-                <sc-if value="{{ recCloudReady }}" hint-placeholder-val="{{ false }}">
-                  <div>{{ recCloudReadyText }}</div>
-                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudDisconnect }}">Desconectar</button></div>
-                </sc-if>
-                <sc-if value="{{ recCloudSending }}" hint-placeholder-val="{{ false }}">
-                  <div class="hv-rec-cloud-send">{{ recCloudSendText }}</div>
-                  <div class="hv-rec-space"><i class="ours hv-rec-cloud-fill" style="{{ recCloudSendStyle }}"></i></div>
-                  <div>O vídeo no carro permanece.</div>
-                </sc-if>
-                <sc-if value="{{ recCloudNowifi }}" hint-placeholder-val="{{ false }}">
-                  <div>{{ recCloudNowifiText }}</div>
-                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudDisconnect }}">Desconectar</button></div>
-                </sc-if>
-                <sc-if value="{{ recCloudExpired }}" hint-placeholder-val="{{ false }}">
-                  <div>O acesso expirou. Conecte de novo para continuar a cópia.</div>
-                  <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recCloudRetry }}">Conectar de novo</button><button type="button" onClick="{{ recCloudDisconnect }}">Desconectar</button></div>
-                </sc-if>
-                <sc-if value="{{ recCloudFull }}" hint-placeholder-val="{{ false }}">
-                  <div>A conta está cheia. A cópia parou. As gravações continuam no carro.</div>
-                  <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recCloudOpen }}">Tentar de novo</button><button type="button" onClick="{{ recCloudDisconnect }}">Desconectar</button></div>
-                </sc-if>
-              </div>
-            </sc-if>
             <sc-if value="{{ recMoveShow }}" hint-placeholder-val="{{ false }}">
               <div class="hv-rec-move" lang="pt-BR" role="status">
                 <div class="hv-rec-move-text">{{ recMoveText }}</div>
@@ -2048,6 +2003,78 @@ window.HavalSplash = (function () {
       <button type="button" class="{{ studioTabCardsClass }}" onClick="{{ setStudioCards }}">Barra</button>
       <button type="button" class="{{ studioTabWidgetsClass }}" onClick="{{ setStudioWidgets }}">Widgets</button>
     </nav>
+    <sc-if value="{{ recCloudPopup }}" hint-placeholder-val="{{ false }}">
+      <div class="hv-rec-cloud-pop" role="dialog" aria-label="Cópia na nuvem">
+        <div class="hv-rec-cloud-sheet {{ recCloudWarnClass }}" lang="pt-BR">
+          <div class="hv-rec-cloud-head">
+            <button type="button" class="hv-studio-close" onClick="{{ recCloudClose }}" aria-label="Fechar">×</button>
+            <strong>Cópia na nuvem</strong>
+          </div>
+          <sc-if value="{{ recCloudError }}" hint-placeholder-val="{{ false }}"><p class="hv-studio-note">{{ recCloudError }}</p></sc-if>
+          <sc-if value="{{ recCloudPick }}" hint-placeholder-val="{{ false }}">
+            <p class="hv-studio-note">A cópia inclui o vídeo e a telemetria. A gravação continua no destino marcado.</p>
+            <div class="hv-rec-cloud-choices">
+              <button type="button" onClick="{{ recCloudGoogle }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg><span>Google Drive</span></button>
+              <button type="button" onClick="{{ recCloudDropbox }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg><span>Dropbox</span></button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ recCloudGoogleOn }}" hint-placeholder-val="{{ false }}">
+            <div class="hv-rec-cloud-row">
+              <sc-if value="{{ recCloudQrShow }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-cloud-qr" viewBox="0 0 100 100" role="img" aria-label="Código para o celular"><rect width="100" height="100" fill="#fff"></rect><g transform="{{ recCloudQrTransform }}"><path d="{{ recCloudQr }}" fill="#000"></path></g></svg></sc-if>
+              <div>
+                <div class="hv-rec-cloud-code">{{ recCloudCode }}</div>
+                <p class="hv-studio-note">Leia o código no celular e permita o acesso. Se a página abrir em branco, digite o código acima.</p>
+                <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
+              </div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ recCloudDropboxOn }}" hint-placeholder-val="{{ false }}">
+            <div class="hv-rec-cloud-row">
+              <sc-if value="{{ recCloudQrShow }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-cloud-qr" viewBox="0 0 100 100" role="img" aria-label="Código para o celular"><rect width="100" height="100" fill="#fff"></rect><g transform="{{ recCloudQrTransform }}"><path d="{{ recCloudQr }}" fill="#000"></path></g></svg></sc-if>
+              <div>
+                <p class="hv-studio-note">{{ recCloudDropboxNote }}</p>
+                <sc-if value="{{ recCloudTypeCode }}" hint-placeholder-val="{{ false }}">
+                  <input class="hv-rec-cloud-entry" type="text" value="{{ recCloudPaste }}" onInput="{{ recCloudPasteInput }}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Código do Dropbox">
+                  <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recCloudSubmit }}">Confirmar</button><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
+                </sc-if>
+                <sc-if value="{{ recCloudPhone }}" hint-placeholder-val="{{ false }}">
+                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
+                </sc-if>
+              </div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ recCloudManage }}" hint-placeholder-val="{{ false }}">
+            <div class="hv-rec-cloud-account">
+              <sc-if value="{{ recCloudDriveIcon }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg></sc-if>
+              <sc-if value="{{ recCloudDropIcon }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg></sc-if>
+              <div>
+                <strong>{{ recCloudWho }}</strong>
+                <p class="hv-studio-note">{{ recCloudAccount }}</p>
+                <p class="hv-studio-note">{{ recCloudNet }}</p>
+                <p class="hv-studio-note">{{ recCloudCount }}</p>
+              </div>
+            </div>
+            <div class="hv-studio-label">SINCRONIZAR</div>
+            <div class="hv-studio-chip-row">
+              <button type="button" class="{{ recCloudSyncAlways }}" onClick="{{ recCloudSetAlways }}">Sempre</button>
+              <button type="button" class="{{ recCloudSyncWifi }}" onClick="{{ recCloudSetWifi }}">Só no Wi-Fi</button>
+              <button type="button" class="{{ recCloudSyncNet }}" onClick="{{ recCloudSetNet }}">Só nesta rede</button>
+            </div>
+            <p class="hv-studio-note">{{ recCloudSyncNote }}</p>
+            <sc-if value="{{ recCloudSending }}" hint-placeholder-val="{{ false }}">
+              <p class="hv-rec-cloud-send">{{ recCloudSendText }}</p>
+              <div class="hv-rec-space"><i class="ours hv-rec-cloud-fill" style="{{ recCloudSendStyle }}"></i></div>
+            </sc-if>
+            <p class="hv-studio-note">{{ recCloudManageNote }}</p>
+            <div class="hv-studio-actions">
+              <sc-if value="{{ recCloudExpired }}" hint-placeholder-val="{{ false }}"><button type="button" class="on" onClick="{{ recCloudRetry }}">Conectar de novo</button></sc-if>
+              <sc-if value="{{ recCloudFull }}" hint-placeholder-val="{{ false }}"><button type="button" class="on" onClick="{{ recCloudRetrySend }}">Tentar de novo</button></sc-if>
+              <button type="button" onClick="{{ recCloudDisconnect }}">Desconectar</button>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </sc-if>
   </section>
 </template>
 <template id="hv-wallpaperPanelView-template">
@@ -3771,19 +3798,28 @@ window.HavalSplash = (function () {
     .hv-studio-chip-row button.hv-rec-dest { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; min-height: 56px; padding: 6px 14px; text-align: left; }
     .hv-studio-chip-row button.hv-rec-dest small { font-size: var(--hv-fp-label); font-weight: 400; color: var(--hv-text-secondary); }
     .hv-studio-chip-row button.hv-rec-dest:disabled { cursor: default; opacity: .55; }
-    .hv-studio-chip-row.hv-rec-dests { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .hv-rec-dests button.hv-rec-dest { width: 100%; min-width: 0; white-space: normal; }
-    .hv-rec-cloud { flex-direction: row; align-items: center; gap: 8px; }
-    .hv-rec-cloud-marks { display: flex; flex: none; gap: 4px; }
-    .hv-rec-ico { width: 22px; height: 22px; fill: currentColor; }
-    .hv-rec-cloud-copy { display: flex; flex-direction: column; min-width: 0; }
-    .hv-rec-cloud-copy strong, .hv-rec-cloud-copy small { overflow: hidden; text-overflow: ellipsis; }
-    .hv-rec-cloud-code { margin: 2px 0 8px; font-family: ui-monospace, monospace; font-size: 28px; font-weight: 600; letter-spacing: .08em; }
+    .hv-studio-chip-row.hv-rec-dests { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+    .hv-rec-dests button.hv-rec-dest { width: 100%; height: 100%; min-width: 0; box-sizing: border-box; white-space: normal; }
+    .hv-rec-cloud-marks { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+    .hv-rec-ico { width: 28px; height: 28px; flex: none; }
+    .hv-rec-cloud-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .hv-rec-cloud-choices button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 120px; border-radius: 16px; border: 1px solid var(--hv-frost-edge); background: var(--hv-control-fill, rgba(255,255,255,.06)); color: inherit; font-weight: 600; cursor: pointer; }
+    .hv-rec-brand { width: 56px; height: 56px; }
+    .hv-rec-cloud-pop { position: absolute; inset: 0; z-index: 6; display: flex; align-items: stretch; justify-content: center; padding: 12px; background: rgba(2, 6, 10, .55); }
+    .hv-rec-cloud-sheet { width: min(720px, 100%); max-height: 100%; min-height: 0; margin: auto; overflow: auto; box-sizing: border-box; padding: 10px 14px 12px; border-radius: 18px; border: 1px solid var(--hv-frost-edge); background: var(--hv-frost-fill-strong, #141b22); color: inherit; }
+    .hv-rec-cloud-sheet.warn { border-color: var(--hv-text-danger, #ff6b76); }
+    .hv-rec-cloud-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .hv-rec-cloud-row { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; align-items: center; }
+    .hv-rec-cloud-row .hv-rec-cloud-qr { width: 128px; height: 128px; margin: 0; }
+    .hv-rec-cloud-row .hv-studio-note { margin: 0 0 8px; }
+    .hv-rec-cloud-row .hv-studio-actions { margin: 8px 0 0; }
+    .hv-rec-cloud-account { display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; }
+    .hv-rec-cloud-account .hv-rec-brand { width: 48px; height: 48px; flex: none; }
+    .hv-rec-cloud-account strong { display: block; }
+    .hv-rec-cloud-account .hv-studio-note { margin: 2px 0 0; }
+    .hv-rec-cloud-code { margin: 0 0 6px; font-family: ui-monospace, monospace; font-size: 22px; font-weight: 600; letter-spacing: .06em; }
     .hv-rec-cloud-qr { display: block; width: 148px; height: 148px; margin: 4px 0 8px; background: #fff; border-radius: 8px; }
     .hv-rec-cloud-entry { box-sizing: border-box; width: 100%; min-height: 44px; margin: 8px 0 0; padding: 0 12px; border: 1px solid var(--hv-frost-edge); border-radius: 12px; background: var(--hv-control-fill, rgba(255,255,255,.06)); color: inherit; font: 600 var(--hv-fp-body)/1.2 var(--hv-font); }
-    .hv-rec-cloud-banner { margin: 0 0 10px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--hv-accent); font-size: var(--hv-fp-body); line-height: 1.4; }
-    .hv-rec-cloud-banner.warn { border-color: var(--hv-text-danger, #ff6b76); }
-    .hv-rec-cloud-banner .hv-studio-actions { margin: 10px 0 0; }
     .hv-rec-cloud-mark { color: var(--hv-accent); font-size: var(--hv-fp-label); font-weight: 600; white-space: nowrap; }
     .hv-rec-cloud-mark:empty { display: none; }
     .hv-rec-space { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: rgba(127,127,127,.22); margin: 8px 0 4px; }
@@ -44829,11 +44865,13 @@ class Component extends DCLogic {
       if (quiet(next) === quiet(before)) {
         const fill = document.querySelector('.hv-rec-cloud-fill');
         const text = document.querySelector('.hv-rec-cloud-send');
-        if (fill) fill.style.width = this._recCloudPct(next) + '%';
-        let node = text;
-        while (node && node.firstChild) node = node.firstChild;
-        if (node && node.nodeType === 3) node.nodeValue = this._recCloudSendText(next);
-        return;
+        if (fill) {
+          fill.style.width = this._recCloudPct(next) + '%';
+          let node = text;
+          while (node && node.firstChild) node = node.firstChild;
+          if (node && node.nodeType === 3) node.nodeValue = this._recCloudSendText(next);
+          return;
+        }
       }
     }
     if (next.move === 'running' && rest(next) === rest(before)) {
@@ -44994,6 +45032,15 @@ class Component extends DCLogic {
       + this._fmtBytes(st.cloudDone) + ' de ' + this._fmtBytes(st.cloudTotal) + ').';
   }
 
+  _recCloudCount(st) {
+    const sent = Number(st.cloudSynced) || 0;
+    const left = Number(st.cloudPending) || 0;
+    if (!sent && !left) return 'Nenhum vídeo para sincronizar';
+    const enviado = sent === 1 ? '1 enviado' : sent + ' enviados';
+    const falta = left === 1 ? '1 por enviar' : left + ' por enviar';
+    return enviado + ' · ' + falta;
+  }
+
   _recCloudErrorText(key) {
     if (key === 'nokey-gdrive') return 'O Google Drive ainda não está configurado nesta versão.';
     if (key === 'nokey-dropbox') return 'O Dropbox ainda não está configurado nesta versão.';
@@ -45012,22 +45059,22 @@ class Component extends DCLogic {
     const pending = Number(st.cloudPending) || 0;
     const fila = pending === 1 ? '1 na fila' : pending + ' na fila';
     let label = 'Conectar nuvem';
-    let sub = 'Drive e Dropbox';
+    let status = '';
     let driveIcon = true;
     let dropIcon = true;
     if (who) {
       label = who;
       driveIcon = provider !== 'dropbox';
       dropIcon = provider === 'dropbox';
-      if (phase === 'sending') sub = this._recCloudPct(st) + ' %';
-      else if (phase === 'expired') sub = 'Conectar de novo';
-      else if (phase === 'full') sub = 'Conta cheia';
-      else if (phase === 'nowifi') sub = 'À espera da rede';
-      else if (phase === 'wifi') sub = 'Confirmar rede';
-      else if (phase === 'google') sub = 'Digite o código';
-      else if (phase === 'dropbox') sub = 'Código no celular';
-      else sub = pending ? fila : 'em dia';
-    } else if (phase === 'pick') sub = 'Escolha a conta';
+      if (phase === 'sending') status = this._recCloudPct(st) + ' %';
+      else if (phase === 'expired') status = 'Conectar de novo';
+      else if (phase === 'full') status = 'Conta cheia';
+      else if (phase === 'nowifi') status = 'À espera da rede';
+      else if (phase === 'wifi') status = 'Confirmar rede';
+      else if (phase === 'google') status = 'Digite o código';
+      else if (phase === 'dropbox') status = 'Código no celular';
+      else status = pending ? fila : 'em dia';
+    }
     const errOn = phase === 'pick' || phase === 'google' || phase === 'dropbox';
     const size = Number(st.cloudQrSize) || 0;
     let ready = 'Em dia. O vídeo no carro permanece.';
@@ -45039,15 +45086,39 @@ class Component extends DCLogic {
         + 'O vídeo no carro permanece.';
     }
     return {
-      recCloudOpen: (ev) => this._cloudAct('connect', ev),
+      recCloudOpen: (ev) => {
+        this._cardControlEvent(ev);
+        this._cloudPop = true;
+        const phaseNow = (this._recorderState().cloud) || 'off';
+        if (phaseNow === 'off') {
+          const b = this._recorderBridge();
+          if (b && typeof b.cloudRecorder === 'function') { try { b.cloudRecorder('connect'); } catch (e) {} }
+          this._recorderJson = null;
+          setTimeout(() => this._pollRecorder(), 200);
+        }
+        this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
+      },
+      recCloudClose: (ev) => {
+        this._cardControlEvent(ev);
+        this._cloudPop = false;
+        const phaseNow = (this._recorderState().cloud) || 'off';
+        if (phaseNow === 'pick' || phaseNow === 'google' || phaseNow === 'dropbox') {
+          const b = this._recorderBridge();
+          if (b && typeof b.cloudRecorder === 'function') { try { b.cloudRecorder('cancel'); } catch (e) {} }
+          this._recorderJson = null;
+          setTimeout(() => this._pollRecorder(), 200);
+        }
+        this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
+      },
       recCloudCancel: (ev) => this._cloudAct('cancel', ev),
       recCloudGoogle: (ev) => this._cloudAct('google', ev),
       recCloudDropbox: (ev) => this._cloudAct('dropbox', ev),
       recCloudDisconnect: (ev) => this._cloudAct('disconnect', ev),
-      recCloudWifiSave: (ev) => this._cloudAct('wifi-save', ev),
-      recCloudWifiOnce: (ev) => this._cloudAct('wifi-once', ev),
-      recCloudWifiNever: (ev) => this._cloudAct('wifi-never', ev),
+      recCloudSetAlways: (ev) => this._cloudAct('sync-always', ev),
+      recCloudSetWifi: (ev) => this._cloudAct('sync-wifi', ev),
+      recCloudSetNet: (ev) => this._cloudAct('sync-network', ev),
       recCloudRetry: (ev) => this._cloudAct(this._recorderState().cloudProvider === 'dropbox' ? 'dropbox' : 'google', ev),
+      recCloudRetrySend: (ev) => this._cloudAct('connect', ev),
       recCloudSubmit: (ev) => {
         this._cardControlEvent(ev);
         const code = (this._cloudPaste || '').trim();
@@ -45060,32 +45131,52 @@ class Component extends DCLogic {
       },
       recCloudPasteInput: (e) => { this._cloudPaste = e && e.target ? e.target.value : ''; },
       recCloudPaste: this._cloudPaste || '',
-      recCloudAria: label + ', ' + sub,
+      recCloudAria: label + (status ? ', ' + status : ', Google Drive e Dropbox'),
       recCloudLabel: label,
-      recCloudSub: sub,
+      recCloudStatus: status,
       recCloudDriveIcon: driveIcon,
       recCloudDropIcon: dropIcon,
-      recCloudShow: phase !== 'off',
+      recCloudPopup: !!this._cloudPop,
       recCloudWarnClass: (phase === 'expired' || phase === 'full') ? 'warn' : '',
       recCloudError: errOn ? this._recCloudErrorText(st.cloudError) : '',
-      recCloudPick: phase === 'pick',
+      recCloudPick: !who && (phase === 'pick' || phase === 'off'),
+      recCloudManage: !!who && phase !== 'google' && phase !== 'dropbox',
+      recCloudWho: who || 'Conta',
+      recCloudAccount: st.cloudAccount || 'Conta conectada',
+      recCloudNet: st.cloudNet ? ('Rede: ' + st.cloudNet) : 'Nenhuma rede conectada',
+      recCloudCount: this._recCloudCount(st),
+      recCloudSyncAlways: (st.cloudSync === 'always') ? 'on' : '',
+      recCloudSyncWifi: (st.cloudSync === 'network' || st.cloudSync === 'always') ? '' : 'on',
+      recCloudSyncNet: st.cloudSync === 'network' ? 'on' : '',
+      recCloudSyncNote: st.cloudSync === 'always'
+        ? 'Sempre que houver conexão, com o carro parado e sem gravar.'
+        : (st.cloudSync === 'network'
+          ? 'Só a rede em que o carro está ao tocar nesta opção.'
+          : 'Qualquer Wi-Fi, com o carro parado e sem gravar.'),
+      recCloudManageNote: phase === 'expired'
+        ? 'O acesso expirou. Conecte de novo.'
+        : (phase === 'full'
+          ? 'A conta está cheia. A cópia parou. As gravações continuam no carro.'
+          : (st.cloudWait === 'recording'
+            ? 'Envia quando a gravação parar. O vídeo no carro permanece.'
+            : (st.cloudWait === 'wifi'
+              ? (st.cloudSync === 'network' ? 'Fora da rede escolhida. A cópia espera.' : 'Sem Wi-Fi. A cópia espera.')
+              : (phase === 'sending' ? 'O vídeo no carro permanece.' : 'Em dia. O vídeo no carro permanece.')))),
       recCloudGoogleOn: phase === 'google',
       recCloudDropboxOn: phase === 'dropbox',
+      recCloudPhone: st.cloudHandoff === 'relay',
+      recCloudTypeCode: phase === 'dropbox' && st.cloudHandoff !== 'relay',
+      recCloudDropboxNote: st.cloudHandoff === 'relay'
+        ? 'No celular, com a internet dele. Abra o Dropbox, copie o código e cole na página. O carro busca sozinho.'
+        : 'Leia o código no celular, com a internet dele. O Dropbox mostra um código: digite-o aqui.',
       recCloudCode: st.cloudCode || '…',
       recCloudHost: st.cloudHost || 'a página indicada',
-      recCloudQrShow: phase === 'dropbox' && !!st.cloudQr && size > 0,
+      recCloudQrShow: (phase === 'dropbox' || phase === 'google') && !!st.cloudQr && size > 0,
       recCloudQr: st.cloudQr || '',
       recCloudQrTransform: 'scale(' + (size ? (100 / size).toFixed(4) : '1') + ')',
-      recCloudWifi: phase === 'wifi',
-      recCloudReady: phase === 'ready',
-      recCloudReadyText: ready,
       recCloudSending: phase === 'sending',
       recCloudSendText: this._recCloudSendText(st),
       recCloudSendStyle: 'width:' + this._recCloudPct(st) + '%',
-      recCloudNowifi: phase === 'nowifi',
-      recCloudNowifiText: (pending
-        ? (pending === 1 ? '1 gravação por enviar. ' : pending + ' gravações por enviar. ')
-        : '') + 'Sem a rede escolhida. A cópia espera o carro parar nela.',
       recCloudExpired: phase === 'expired',
       recCloudFull: phase === 'full',
     };
