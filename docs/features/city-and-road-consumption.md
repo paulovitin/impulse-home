@@ -51,7 +51,7 @@ a restart, begins in the city.
 - **Bridge and export.** `getTrip`, the live trip, `getDays`, `getMonths` and the JSON export
   carry `city` and `road`; trips also carry `speedBins`, and `getSpeedBins(fromDay)` adds them up
   for a period. The CSV does not carry them yet.
-- **Class along the route.** `saveRoute` replays the classifier over every sample and keeps it as
+- **Class along the route.** `TripStore.compactRoute` replays the classifier over every sample and keeps it as
   the route point's last field, so the page never classifies. The trip being recorded, and trips
   saved before, have no class on the map or graph ("sem dados de via").
 

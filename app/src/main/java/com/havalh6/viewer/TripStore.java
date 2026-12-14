@@ -34,7 +34,12 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
     private static final int DB_VERSION = 7;
 
     TripStore(Context context) {
-        super(context.getApplicationContext(), DB_NAME, null, DB_VERSION);
+        this(context, DB_NAME);
+    }
+
+    /** A file of its own: a shared copy being migrated (PersistBackup), or a test's. */
+    TripStore(Context context, String name) {
+        super(context.getApplicationContext(), name, null, DB_VERSION);
     }
 
     @Override
@@ -210,6 +215,36 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
 
     // ── Checkpoint ─────────────────────────────────────────────────────────
 
+    /** The open_trip row. Its absence is a decision too: a discarded trip leaves no summary to know it by. */
+    static final class Checkpoint {
+        enum Event { CLOSE, DISCARD, ALREADY_COUNTED }
+        static final Checkpoint EMPTY = new Checkpoint(null, 0);
+        final String encoded;
+        final long updatedMs;
+
+        Checkpoint(String encoded, long updatedMs) {
+            this.encoded = encoded;
+            this.updatedMs = updatedMs;
+        }
+
+        static Checkpoint read(SQLiteDatabase db) {
+            try (Cursor c = db.rawQuery("SELECT state,updated_ms FROM main.open_trip WHERE id=1", null)) {
+                return c.moveToFirst() ? new Checkpoint(c.getString(0), c.getLong(1)) : EMPTY;
+            }
+        }
+
+        Checkpoint transition(Event event, long startMs) {
+            if (this == EMPTY) {
+                assert event != Event.ALREADY_COUNTED;
+                return EMPTY;
+            }
+            // A close can be retried after the next trip started: that trip's row is not its to clear.
+            if (event == Event.CLOSE) return TripState.decode(encoded).startMs == startMs ? EMPTY : this;
+            assert TripState.decode(encoded).startMs == startMs : "clearing another trip's checkpoint";
+            return EMPTY;
+        }
+    }
+
     void saveCheckpoint(String state, long now) {
         ContentValues v = new ContentValues();
         v.put("id", 1);
@@ -218,20 +253,35 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         getWritableDatabase().insertWithOnConflict("open_trip", null, v, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
-    String loadCheckpoint() {
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT state FROM open_trip WHERE id = 1", null)) {
-            return c.moveToFirst() ? c.getString(0) : null;
-        }
+    private static void finishCheckpoint(SQLiteDatabase db, Checkpoint.Event event, long startMs) {
+        Checkpoint current = Checkpoint.read(db);
+        if (current.transition(event, startMs) != current) db.delete("open_trip", null, null);
     }
 
-    void clearCheckpoint() {
-        getWritableDatabase().delete("open_trip", null, null);
+    /** The open trip left by the last run, or null. */
+    TripState loadCheckpoint() {
+        SQLiteDatabase db = getReadableDatabase();
+        Checkpoint row = Checkpoint.read(db);
+        if (row == Checkpoint.EMPTY) return null;
+        TripState saved = TripState.decode(row.encoded);
+        // Older builds committed the summary before the route and the checkpoint's
+        // removal. Never reopen a trip already counted before a power cut.
+        boolean needsRoute;
+        try (Cursor c = db.rawQuery("SELECT route IS NULL FROM trips WHERE start_ms = ?",
+                new String[]{String.valueOf(saved.startMs)})) {
+            if (!c.moveToFirst()) return saved;
+            needsRoute = c.getInt(0) != 0;
+        }
+        if (needsRoute) saveRoute(saved.startMs, ROUTE_POINTS);
+        finishCheckpoint(getWritableDatabase(), Checkpoint.Event.ALREADY_COUNTED, saved.startMs);
+        return null;
     }
 
     // ── Writes ─────────────────────────────────────────────────────────────
 
-    void appendPoints(long startMs, List<TripPoint> points) {
-        if (points.isEmpty()) return;
+    /** All of {@code points} or none: false when one was refused, and the caller still owns them. */
+    boolean appendPoints(long startMs, List<TripPoint> points) {
+        if (points.isEmpty()) return true;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -249,16 +299,28 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 putReal(v, "fuel_rate", p.fuelRate);
                 v.put("ice", p.ice);
                 putReal(v, "km", p.km);
-                db.insert("trip_points", null, v);
+                if (db.insert("trip_points", null, v) == -1) return false;
             }
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
+        return true;
     }
 
-    void deletePoints(long startMs) {
-        getWritableDatabase().delete("trip_points", "start_ms = ?", new String[]{String.valueOf(startMs)});
+    /** A discarded trip takes its samples, its settings and its checkpoint with it, all at once. */
+    void discardTrip(long startMs) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            String[] args = {String.valueOf(startMs)};
+            db.delete("trip_points", "start_ms = ?", args);
+            db.delete("trip_settings", "start_ms = ?", args);
+            finishCheckpoint(db, Checkpoint.Event.DISCARD, startMs);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     void insertSetting(long startMs, TripSetting s) {
@@ -277,11 +339,6 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         v.put("drive_ms", s.driveMs);
         v.put("idle_ms", s.idleMs);
         getWritableDatabase().insert("trip_settings", null, v);
-    }
-
-    /** A discarded trip takes its settings with it. */
-    void deleteSettings(long startMs) {
-        getWritableDatabase().delete("trip_settings", "start_ms = ?", new String[]{String.valueOf(startMs)});
     }
 
     List<TripSetting> settings(long startMs) {
@@ -360,9 +417,15 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         return o;
     }
 
-    /** Stores a closed trip, adds it to its day, and applies the detail retention. */
+    /**
+     * Stores a closed trip with its route and classes, adds it to its day, applies the
+     * detail retention and clears its checkpoint, in one transaction. Closing a trip
+     * again (a retry, a power cut) changes nothing.
+     */
     void insertTrip(TripSummary s) {
         String day = dayKey(s.startMs);
+        // The samples are saved by now. Build the route before taking the write lock.
+        String route = compactRoute(s.startMs, ROUTE_POINTS);
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -403,46 +466,41 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 putReal(v, "guided_km", s.guidedKm);
                 v.put("guided_s", s.guidedS);
             }
-            db.insertWithOnConflict("trips", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+            v.put("route", route);
+            if (db.insertWithOnConflict("trips", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1) {
+                ContentValues classes = new ContentValues();
+                classes.put("start_ms", s.startMs);
+                putClass(classes, "city_", s.city);
+                putClass(classes, "road_", s.road);
+                try {
+                    classes.put("speed_bins", binsJson(s.speedBins).toString());
+                } catch (JSONException ignored) {
+                    // The split is still stored; only the speed curve is lost.
+                }
+                db.insertWithOnConflict("trip_classes", null, classes, SQLiteDatabase.CONFLICT_REPLACE);
 
-            ContentValues classes = new ContentValues();
-            classes.put("start_ms", s.startMs);
-            putClass(classes, "city_", s.city);
-            putClass(classes, "road_", s.road);
-            try {
-                classes.put("speed_bins", binsJson(s.speedBins).toString());
-            } catch (JSONException ignored) {
-                // The split is still stored; only the speed curve is lost.
+                db.execSQL("INSERT OR IGNORE INTO days(day) VALUES (?)", new Object[]{day});
+                db.execSQL("UPDATE days SET trips = trips + 1, km = km + ?, drive_ms = drive_ms + ?,"
+                                + " fuel_l = fuel_l + ?, kwh_out = kwh_out + ?, kwh_in = kwh_in + ?,"
+                                + " ev_km = ev_km + ? WHERE day = ?",
+                        new Object[]{zero(s.km), s.driveMs, zero(s.fuelL), zero(s.kwhOut),
+                                zero(s.kwhIn), zero(s.evKm), day});
             }
-            db.insertWithOnConflict("trip_classes", null, classes, SQLiteDatabase.CONFLICT_REPLACE);
-
-            db.execSQL("INSERT OR IGNORE INTO days(day) VALUES (?)", new Object[]{day});
-            db.execSQL("UPDATE days SET trips = trips + 1, km = km + ?, drive_ms = drive_ms + ?,"
-                            + " fuel_l = fuel_l + ?, kwh_out = kwh_out + ?, kwh_in = kwh_in + ?,"
-                            + " ev_km = ev_km + ? WHERE day = ?",
-                    new Object[]{zero(s.km), s.driveMs, zero(s.fuelL), zero(s.kwhOut),
-                            zero(s.kwhIn), zero(s.evKm), day});
-
-            String keep = "SELECT start_ms FROM trips ORDER BY start_ms DESC LIMIT " + DETAIL_TRIPS;
-            db.execSQL("DELETE FROM trip_points WHERE start_ms IN (SELECT start_ms FROM trips)"
-                    + " AND start_ms NOT IN (" + keep + ")");
-            db.execSQL("UPDATE trips SET detail_kept = 0 WHERE detail_kept = 1"
-                    + " AND start_ms NOT IN (" + keep + ")");
+            pruneDetails(db);
+            finishCheckpoint(db, Checkpoint.Event.CLOSE, s.startMs);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
     }
 
-    /**
-     * Drops samples that belong to no stored trip and are not the open one --
-     * left behind by a trip that was discarded while its points were buffered.
-     */
-    void deleteOrphanPoints(long openStartMs) {
-        getWritableDatabase().execSQL("DELETE FROM trip_points WHERE start_ms NOT IN"
-                + " (SELECT start_ms FROM trips) AND start_ms != ?", new Object[]{openStartMs});
-        getWritableDatabase().execSQL("DELETE FROM trip_settings WHERE start_ms NOT IN"
-                + " (SELECT start_ms FROM trips) AND start_ms != ?", new Object[]{openStartMs});
+    /** Keeps the samples of the newest {@link #DETAIL_TRIPS} trips, and of any trip whose route is still to be built from them. */
+    static void pruneDetails(SQLiteDatabase db) {
+        String keep = "SELECT start_ms FROM trips ORDER BY start_ms DESC LIMIT " + DETAIL_TRIPS;
+        db.execSQL("DELETE FROM trip_points WHERE start_ms IN (SELECT start_ms FROM trips WHERE route IS NOT NULL)"
+                + " AND start_ms NOT IN (" + keep + ")");
+        db.execSQL("UPDATE trips SET detail_kept = 0 WHERE detail_kept = 1 AND route IS NOT NULL"
+                + " AND start_ms NOT IN (" + keep + ")");
     }
 
     // ── Map snapshot and place names (TripMapWorker) ─────────────────────────
@@ -614,7 +672,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
      * route by speed, electric, fuel, altitude or road class (replayed over every sample), and to plot it against time. "[]" for a trip with no fix, so the
      * sweep does not retry it.
      */
-    void saveRoute(long startMs, int max) {
+    private String compactRoute(long startMs, int max) {
         JSONArray route = new JSONArray();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT lat, lon, kmh, kw, fuel_mode, fuel_rate, alt, t FROM trip_points"
@@ -649,11 +707,18 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 route.put(p);
             }
         } catch (JSONException e) {
-            return;
+            return null;
         }
+        return route.toString();
+    }
+
+    /** Builds a stored trip's missing route; one already there stays. */
+    void saveRoute(long startMs, int max) {
+        String route = compactRoute(startMs, max);
+        if (route == null) return;
         ContentValues v = new ContentValues();
-        v.put("route", route.toString());
-        getWritableDatabase().update("trips", v, "start_ms = ?", new String[]{String.valueOf(startMs)});
+        v.put("route", route);
+        getWritableDatabase().update("trips", v, "start_ms = ? AND route IS NULL", new String[]{String.valueOf(startMs)});
     }
 
     /** Trips still holding their samples but no compact route (recorded before routes were kept). */
@@ -1302,7 +1367,10 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
 
     @Override
     public void pruneCycles(int keep) {
-        SQLiteDatabase db = getWritableDatabase();
+        pruneCycles(getWritableDatabase(), keep);
+    }
+
+    static void pruneCycles(SQLiteDatabase db, int keep) {
         String cut = "(SELECT id FROM range_cycles ORDER BY id DESC LIMIT -1 OFFSET " + keep + ")";
         db.execSQL("DELETE FROM range_samples WHERE cycle_id IN " + cut);
         db.execSQL("DELETE FROM range_cycles WHERE id IN " + cut);

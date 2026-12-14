@@ -20,6 +20,7 @@ const SOURCE = {
   renderer: read('app/src/main/java/com/havalh6/viewer/TripMapRenderer.java'),
   store: read('app/src/main/java/com/havalh6/viewer/TripStore.java'),
   recorder: read('app/src/main/java/com/havalh6/viewer/TripRecorder.java'),
+  files: read('app/src/main/java/com/havalh6/viewer/TripExport.java'),
   provider: read('app/src/main/java/com/havalh6/viewer/TripExportProvider.java'),
   manifest: read('app/src/main/AndroidManifest.xml'),
   hub: read('app/src/main/java/com/havalh6/viewer/ImpulseHubClient.java'),
@@ -146,12 +147,14 @@ const CHECKS = {
     return /FROM trip_points"\s*\+\s*" WHERE start_ms = \? ORDER BY t"/.test(body)
       && !/stride|% \w+ != 0/.test(body) && body.includes('tripWithRoute(startMs, true)');
   },
-  // Written to .tmp and renamed when complete: a power cut mid-export leaves no
-  // file that looks like a finished export.
-  'a half-written export never looks finished': ({ recorder }) => {
+  // All three files are complete in the staging directory before the first one is
+  // moved: a power cut mid-export leaves no file that looks like a finished export.
+  'a half-written export never looks finished': ({ recorder, files }) => {
     const body = javaMethod(recorder, 'private void runExport(') || '';
-    return body.includes('new java.io.FileOutputStream(jsonTmp)') && body.includes('new java.io.FileOutputStream(csvTmp)')
-      && body.includes('jsonTmp.renameTo(json)') && body.includes('csvTmp.renameTo(csv)');
+    const publish = javaMethod(files, 'void publish(') || '';
+    const zip = publish.indexOf('zip(zipTmp, jsonTmp, csvTmp)');
+    return body.includes('new java.io.FileOutputStream(files.jsonTmp)') && body.includes('new java.io.FileOutputStream(files.csvTmp)')
+      && body.includes('files.publish()') && zip >= 0 && publish.indexOf('.renameTo(target)') > zip;
   },
   'export note states what was written and where': ({ html }) => {
     const text = pure(html, '_energyExportText');
@@ -281,7 +284,7 @@ const MUTANTS = {
     '                    while (c.moveToNext()) {\n                        if (n.points > before)',
     '                    int stride = 2, i = 0;\n                    while (c.moveToNext()) {\n                        if (i++ % stride != 0) continue;\n                        if (n.points > before)') }),
   'a half-written export never looks finished': (s) => ({ ...s, recorder: s.recorder.replace(
-    'new java.io.FileOutputStream(jsonTmp)', 'new java.io.FileOutputStream(json)') }),
+    'new java.io.FileOutputStream(files.jsonTmp)', 'new java.io.FileOutputStream(json)') }),
   'export note states what was written and where': (s) => ({ ...s, html: s.html.replace(
     "(trips === 1 ? '1 viagem' : trips + ' viagens')", "(trips === 1 ? '1 viagem' : points + ' viagens')") }),
   'export provider serves only export zips, read-only': (s) => ({ ...s, provider: s.provider.replace(

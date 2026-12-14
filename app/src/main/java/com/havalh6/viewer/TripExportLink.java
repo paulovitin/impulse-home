@@ -3,14 +3,14 @@ package com.havalh6.viewer;
 import android.content.Context;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
+import android.os.SystemClock;
 import android.util.Log;
 
-import java.io.BufferedReader;
+import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -24,6 +24,10 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * QR CODE: a phone on the same Wi-Fi as the head unit (its hotspot, or the
@@ -40,8 +44,46 @@ final class TripExportLink {
     static final long TTL_MS = 5 * 60_000L;
     private static final int READ_TIMEOUT_MS = 10_000;
 
-    private static ServerSocket server;
-    private static Thread thread;
+    private static Session current;
+
+    // A deadline check alone cannot wake a thread blocked in a socket write.
+    static final class Session implements AutoCloseable {
+        private final ServerSocket listener;
+        private final LongSupplier clock;
+        private final long until;
+        private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        private Socket active;
+
+        Session(ServerSocket listener, LongSupplier clock, long duration) {
+            this.listener = listener;
+            this.clock = clock;
+            until = clock.getAsLong() + duration;
+            timer.schedule(this::close, duration, TimeUnit.MILLISECONDS);
+        }
+
+        synchronized void attach(Socket client) throws IOException {
+            check();
+            active = client;
+        }
+
+        synchronized void detach() { active = null; }
+
+        void check() throws IOException {
+            if (listener.isClosed() || clock.getAsLong() >= until) {
+                close();
+                throw new IOException("expired export");
+            }
+        }
+
+        @Override public synchronized void close() {
+            timer.shutdownNow();
+            try { listener.close(); } catch (IOException ignored) {}
+            if (active != null) {
+                try { active.close(); } catch (IOException ignored) {}
+                active = null;
+            }
+        }
+    }
 
     private TripExportLink() {}
 
@@ -80,31 +122,26 @@ final class TripExportLink {
         }
         // The car's own hotspot first: a phone in the car is most likely on it.
         Collections.sort(links, (x, y) -> Boolean.compare(!x.label.startsWith("Wi-Fi"), !y.label.startsWith("Wi-Fi")));
-        long until = System.currentTimeMillis() + TTL_MS;
-        server = s;
-        thread = new Thread(() -> serve(s, dir, stem, token, until), "h6-trip-link");
+        Session session = new Session(s, SystemClock::elapsedRealtime, TTL_MS);
+        current = session;
+        Thread thread = new Thread(() -> serve(session, dir, stem, token), "h6-trip-link");
         thread.setPriority(Thread.MIN_PRIORITY);
         thread.start();
-        Log.w(TAG, "export link on port " + s.getLocalPort() + " for " + stem);
         return links;
     }
 
     static synchronized void stop() {
-        if (server != null) {
-            try {
-                server.close();
-            } catch (IOException ignored) {
-            }
-        }
-        server = null;
-        thread = null;
+        if (current != null) current.close();
+        current = null;
     }
 
-    private static void serve(ServerSocket s, File dir, String stem, String token, long until) {
+    private static void serve(Session session, File dir, String stem, String token) {
+        ServerSocket s = session.listener;
         try {
-            while (!s.isClosed() && System.currentTimeMillis() < until) {
+            while (!s.isClosed()) {
                 Socket client;
                 try {
+                    session.check();
                     client = s.accept();
                 } catch (SocketTimeoutException e) {
                     continue;
@@ -113,39 +150,53 @@ final class TripExportLink {
                     break;
                 }
                 try (Socket conn = client) {
+                    session.attach(conn);
                     // Only a peer on a Wi-Fi network this unit is on; never the car's internal VLANs.
                     if (!onWifi(conn.getLocalAddress())) continue;
                     conn.setSoTimeout(READ_TIMEOUT_MS);
-                    answer(conn, dir, stem, token);
+                    answer(session, conn, dir, stem, token);
                 } catch (IOException e) {
-                    Log.w(TAG, "export link request failed: " + e.getMessage());
+                    if (!s.isClosed()) Log.w(TAG, "export link request failed");
+                } finally {
+                    session.detach();
                 }
             }
         } finally {
-            try {
-                s.close();
-            } catch (IOException ignored) {
-            }
+            session.close();
             synchronized (TripExportLink.class) {
-                if (server == s) {
-                    server = null;
-                    thread = null;
-                }
+                if (current == session) current = null;
             }
             Log.w(TAG, "export link closed");
         }
     }
 
-    private static void answer(Socket conn, File dir, String stem, String token) throws IOException {
-        BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.US_ASCII));
-        String line = in.readLine();
-        // Drain the headers; nothing in them changes the answer.
-        String h;
-        do {
-            h = in.readLine();
-        } while (h != null && !h.isEmpty());
+    // Bound the complete metadata, including all ignored fields and line breaks.
+    static String requestLine(InputStream in) throws IOException {
+        StringBuilder first = new StringBuilder();
+        boolean headers = false, empty = true;
+        for (int count = 0; count < 16 * 1024; count++) {
+            int ch = in.read();
+            if (ch < 0) throw new IOException("incomplete request");
+            if (ch == '\n') {
+                if (headers && empty) return first.toString();
+                headers = true;
+                empty = true;
+            } else if (ch != '\r') {
+                empty = false;
+                if (!headers) {
+                    if (first.length() == 2048) throw new IOException("request line too long");
+                    first.append((char) ch);
+                }
+            }
+        }
+        throw new IOException("request headers too long");
+    }
+
+    private static void answer(Session session, Socket conn, File dir, String stem, String token) throws IOException {
+        String line = requestLine(new BufferedInputStream(conn.getInputStream()));
+        session.check();
         OutputStream out = conn.getOutputStream();
-        String[] parts = line == null ? new String[0] : line.split(" ");
+        String[] parts = line.split(" ", 3);
         String name = parts.length >= 2 && "GET".equals(parts[0]) ? TripExport.linkRoute(parts[1], token, stem) : null;
         if (name == null) {
             head(out, "404 Not Found", "text/plain; charset=utf-8", 9, null);
@@ -163,7 +214,10 @@ final class TripExportLink {
                 head(out, "200 OK", TripExport.linkType(name), f.length(), name);
                 byte[] buf = new byte[64 * 1024];
                 try (InputStream fin = new FileInputStream(f)) {
-                    for (int n; (n = fin.read(buf)) > 0; ) out.write(buf, 0, n);
+                    for (int n; (n = fin.read(buf)) > 0; ) {
+                        session.check();
+                        out.write(buf, 0, n);
+                    }
                 }
             }
         }
