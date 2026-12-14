@@ -66,7 +66,7 @@ const bridge = containing(activity, 'new Intent(ACTION_VEHICLE_COMMAND)');
 const identity = containing(activity, 'PendingIntent.getBroadcast(');
 const snapshot = containing(activity, 'new Intent(ACTION_REQUEST_SNAPSHOT)');
 assert.match(containing(activity, 'super.onDestroy();'), /releaseVehicleBridge\(\);\s*if \(home != null\) home.release\(\);/);
-const receive = containing(activity, 'String key = intent.getStringExtra("key")');
+const receive = containing(activity, 'key = intent.getStringExtra("key")');
 const route = containing(home, 'vehicle.');
 const gate = containing(home, 'demo || activity.vehicleAccess()');
 const panels = read('NativePanels');
@@ -125,7 +125,12 @@ class Contract {
         vehicleAccess=ImpulseViewerAccess.check(viewer,true,1,true);
     }
     static class Log {
-        static void w(Object... args) {}
+        static final List<String> calibration = new ArrayList<>();
+        static void w(Object... args) {
+            if (args.length > 1 && String.valueOf(args[1]).startsWith("CarSignal ")) {
+                calibration.add(String.valueOf(args[1]));
+            }
+        }
         static void e(Object... args) { throw new AssertionError(Arrays.toString(args)); }
     }
     static class Intent {
@@ -473,7 +478,8 @@ class Contract {
     final List<Runnable> queued = new ArrayList<>();
     boolean defer;
     void post(Runnable task) { if(defer) queued.add(task); else task.run(); }
-    boolean isDebuggableBuild() { return false; }
+    boolean debug;
+    boolean isDebuggableBuild() { return debug; }
     Contract activity=this, mainHandler=this, home=this, controls=this, climatePulse=this;
     boolean released, demo;
     int vehicleSession;
@@ -939,6 +945,27 @@ class Contract {
             listener.onReceive(null,new Intent("com.haval.vehicle.EVENT_CHANGED").putExtra("key",reserved).putExtra("value","1"));
         }
         assert events.equals(List.of("sample=1","sample=1")) : events;
+        String broadcast="com.haval.vehicle.EVENT_CHANGED";
+        events.clear();
+        Log.calibration.clear();
+        debug=true;
+        for (String key:List.of("app.navigation.directions","app.location.place","app.media.title",
+                "car.basic.door_status","car.fake")) {
+            listener.onReceive(null,new Intent(broadcast).putExtra("key",key).putExtra("value","private"));
+        }
+        listener.onReceive(null,new Intent(broadcast).putExtra("key","car.basic.door_status").putExtra("value","3"));
+        assert events.size()==6 : "lost valid event";
+        assert Log.calibration.size()==1 && Log.calibration.get(0).endsWith("key=car.basic.door_status value=3")
+                : "sensitive telemetry logged or calibration lost";
+        debug=false;
+        events.clear();
+        listener.onReceive(null,new Intent(broadcast).putExtra("key","k".repeat(257)).putExtra("value","1"));
+        listener.onReceive(null,new Intent(broadcast).putExtra("key","sample").putExtra("value","x".repeat(65537)));
+        listener.onReceive(null,new Intent(broadcast).putExtra("key","sample").putExtra("value",2));
+        assert events.isEmpty() : "bad telemetry accepted";
+        listener.onReceive(null,new Intent(broadcast).putExtra("key","k".repeat(256)).putExtra("value","x".repeat(65536)));
+        assert events.size()==1 : "boundary telemetry dropped";
+        events.clear();
 
         Set<String> climateInputs=new HashSet<>(declared);
         climateInputs.removeIf(key -> !NativePanelClimatePending.supports(key));

@@ -204,19 +204,11 @@ final class NativeWeather {
         return "cloudy";
     }
 
-    private static String title(String icon) {
-        switch (icon) {
-            case "sunny": return "Ensolarado";
-            case "night": return "Céu limpo";
-            case "partly-cloudy": return "Parcialmente nublado";
-            case "fog": return "Neblina";
-            case "lightning": return "Trovoadas";
-            case "snowy": return "Neve";
-            case "pouring": return "Pancadas de chuva";
-            case "rainy": return "Chuva";
-            default: return "Nublado";
-        }
+    static String title(String icon) {
+        String caption = NativePanelClimateData.weatherCondition(icon);
+        return caption.isEmpty() ? "Nublado" : caption;
     }
+
     void release() {
         closed = true;
         main.removeCallbacksAndMessages(null);

@@ -231,7 +231,7 @@ dependencies {
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"
     // Only the JVM fixture writer opens databases. Android reads the old files in place.
     testImplementation "org.iq80.leveldb:leveldb:0.12"
-    implementation "org.iq80.snappy:snappy:0.4"
+    testImplementation "org.iq80.snappy:snappy:0.5"
     def filament = "1.56.0"
     implementation "com.google.android.filament:filament-android:$filament"
     implementation "com.google.android.filament:gltfio-android:$filament"

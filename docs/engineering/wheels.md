@@ -139,6 +139,14 @@ Use the [tyre size checks](testing.md#tyre-size-checks) for the size transitions
 Run `npm run verify:wheel-thumbnails` with the asset bundle to check every factory
 and aftermarket thumbnail listed in `NativeControls.WHEELS`.
 
+To regenerate the three factory thumbnails, use a disposable checkout with
+the assets in `assets/` and a static server serving the repository root.
+Playwright is optional. Install it there with
+`npm install --no-save --package-lock=false playwright`, then run
+`npx playwright install chromium` and
+`node scripts/render-wheel-thumbs-pw.mjs <server-url>`. This writes into
+`assets/wheel-thumbnails/`. Review the files before updating the bundle.
+
 The offline script `scripts/analyze-rim-symmetry.mjs` measures rotational symmetry
 and first-harmonic runout. Keep the original catalog measurements as a baseline.
 Measured tilt, bbox axle vs true axis: under 0.5 deg for most of the catalogue,

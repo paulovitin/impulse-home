@@ -10,6 +10,18 @@ import android.os.SystemClock;
  * track per source and picks a winner instead of letting them fight.
  */
 final class MediaTrack {
+    /** 120x90 gray frame YouTube returns when a quality doesn't exist; tiny square = app icon. */
+    static Bitmap usableArt(Bitmap bmp) {
+        if (bmp == null || bmp.isRecycled()) return null;
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        int max = Math.max(w, h);
+        if (max < 48) return null;
+        if (w <= 120 && h <= 90) return null;
+        if (max < 96 && Math.abs(w - h) < 8) return null;
+        return bmp;
+    }
+
     /** Apps that publish a MediaSession (Spotify, YouTube, browsers…). */
     static final int SRC_SESSION = 1;
     /** com.beantechs.mediacenter — Android Auto audio and USB media. */
@@ -69,10 +81,6 @@ final class MediaTrack {
 
     static float playbackSpeed(float value) {
         return value > 0 && !Float.isInfinite(value) ? value : 1f;
-    }
-
-    boolean hasArtSource() {
-        return art != null || !remoteArtUrl.isEmpty() || !artSearchQuery.isEmpty();
     }
 
     /** Position advanced to now, so the progress bar keeps moving between updates. */

@@ -1,7 +1,5 @@
 package com.havalh6.viewer;
 
-import org.iq80.snappy.Snappy;
-
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.File;
@@ -189,6 +187,55 @@ final class LegacyLevelDb {
         block(data,footer,true);
     }
 
+    // LevelDB uses raw Snappy blocks. The JVM fixture library relies on Unsafe fields
+    // absent on Android 9. Confine this reader to the verified block, excluding its trailer.
+    static byte[] decodeSnappy(byte[] file, int start, int size, int budget) throws IOException {
+        check(start >= 0 && size >= 0 && start <= file.length - size);
+        ByteBuffer input = ByteBuffer.wrap(file, start, size);
+        try {
+            long length = number(input);
+            check(input.position() - start <= 5 && length >= 4 && length <= MAX_BLOCK && length <= budget);
+            byte[] output = new byte[(int) length];
+            int written = 0;
+            while (input.hasRemaining()) {
+                int tag = input.get() & 255;
+                int kind = tag & 3;
+                int count = (tag >>> 2) + 1;
+                if (kind == 0) {
+                    if (count > 60) {
+                        long extended = littleEndian(input, count - 60) + 1;
+                        check(extended <= output.length - written);
+                        count = (int) extended;
+                    }
+                    check(count <= output.length - written);
+                    input.get(output, written, count);
+                } else {
+                    long distance;
+                    if (kind == 1) {
+                        count = 4 + ((tag >>> 2) & 7);
+                        distance = ((tag & 0xe0) << 3) | (input.get() & 255);
+                    } else {
+                        distance = littleEndian(input, kind == 2 ? 2 : 4);
+                    }
+                    check(distance > 0 && distance <= written && count <= output.length - written);
+                    // Repetitions can refer to bytes produced earlier by this same copy.
+                    for (int i = 0; i < count; i++) output[written + i] = output[written + i - (int) distance];
+                }
+                written += count;
+            }
+            check(written == output.length);
+            return output;
+        } catch (BufferUnderflowException truncated) {
+            throw new IOException("Truncated preference block", truncated);
+        }
+    }
+
+    private static long littleEndian(ByteBuffer input, int bytes) {
+        long value = 0;
+        for (int i = 0; i < bytes; i++) value |= (input.get() & 255L) << (8 * i);
+        return value;
+    }
+
     private void block(byte[] file,ByteBuffer handle,boolean index) throws IOException {
         long offset = number(handle), size = number(handle);
         check(size<=MAX_BLOCK && offset<=file.length-size-5);
@@ -196,9 +243,7 @@ final class LegacyLevelDb {
         verify(file,start,(int)size+1,buffer(file).getInt(end+1));
         byte[] block;
         if (file[end]==1) {
-            int n = Snappy.getUncompressedLength(file,start);
-            check(n>=4 && n<=MAX_BLOCK && n<=inflated);
-            block = Snappy.uncompress(file,start,(int)size);
+            block = decodeSnappy(file, start, (int) size, inflated);
         } else {
             check(file[end]==0 && size>=4 && size<=inflated);
             block = Arrays.copyOfRange(file,start,end);

@@ -21,23 +21,13 @@ import android.widget.ImageView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
 import java.util.function.BooleanSupplier;
 
 /** Exercises Android paging with an isolated, offline desktop fixture. */
-final class NativeDesktopTransitionCheck implements NativeDesktopView.Host {
+final class NativeDesktopTransitionCheck extends NativeDesktopFixture {
     private static final String WALLPAPER = "assets/backgrounds/wallhaven-3kkrj9.jpg";
     private static final String MISSING = "assets/backgrounds/transition-test-missing.jpg";
-    private final Instrumentation runner;
-    private final MainActivity activity;
-    private final String prefName = "desktop-transition-check-" + UUID.randomUUID();
-    private final SharedPreferences prefs;
-    private FrameLayout window;
     private FrameLayout popup;
-    private NativeDesktopView desktop;
     private ImageView wallpaper;
     private int hostAccent;
     private int commits;
@@ -57,9 +47,7 @@ final class NativeDesktopTransitionCheck implements NativeDesktopView.Host {
     private float startY;
 
     private NativeDesktopTransitionCheck(Instrumentation runner, MainActivity activity) {
-        this.runner = runner;
-        this.activity = activity;
-        prefs = activity.getSharedPreferences(prefName, Context.MODE_PRIVATE);
+        super(runner, activity, "desktop-transition-check-");
     }
 
     static void verify(Instrumentation runner, MainActivity activity, NativeHome home) throws Exception {
@@ -609,25 +597,6 @@ final class NativeDesktopTransitionCheck implements NativeDesktopView.Host {
         }
     }
 
-    private void close() {
-        try {
-            ui(() -> {
-                try {
-                    if (desktop != null) desktop.release();
-                } finally {
-                    if (window != null && window.getParent() instanceof ViewGroup) {
-                        ((ViewGroup) window.getParent()).removeView(window);
-                    }
-                }
-                return null;
-            });
-        } finally {
-            boolean flushed = prefs.edit().commit();
-            boolean removed = activity.deleteSharedPreferences(prefName);
-            require(flushed && removed, "Falha ao remover as preferências de teste");
-        }
-    }
-
     private void await(String message, BooleanSupplier condition) {
         long deadline = SystemClock.uptimeMillis() + 5000L;
         do {
@@ -635,27 +604,6 @@ final class NativeDesktopTransitionCheck implements NativeDesktopView.Host {
             SystemClock.sleep(35L);
         } while (SystemClock.uptimeMillis() < deadline);
         throw new AssertionError(message);
-    }
-
-    private <T> T ui(Callable<T> action) {
-        FutureTask<T> work = new FutureTask<>(action);
-        runner.runOnMainSync(work);
-        try {
-            return work.get();
-        } catch (ExecutionException error) {
-            throw new AssertionError(error.getCause());
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError(error);
-        }
-    }
-
-    private static FrameLayout.LayoutParams full() {
-        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-    }
-
-    private static void require(boolean condition, String message) {
-        if (!condition) throw new AssertionError(message);
     }
 
     @Override public void onCard(String type) {}

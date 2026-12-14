@@ -263,20 +263,20 @@ public class MainActivity extends Activity {
             String action = intent.getAction();
             if (!ACTION_VEHICLE_EVENT_CHANGED.equals(action)
                     && !ACTION_CAR_DATA_UPDATE.equals(action)) return;
-            String key = intent.getStringExtra("key");
-            String value = intent.getStringExtra("value");
-
-            // Raw capture point for calibrating value encodings (door bitmask,
-            // speed unit). Logged before the null guard so a publisher using
-            // different extra names is visible rather than silently dropped.
-            // Log.w, not Log.i: this ROM drops info-level output for this app
-            // (verified — zero I lines in logcat, while W and E come through).
-            if (isDebuggableBuild()) {
+            String key, value;
+            try {
+                key = intent.getStringExtra("key");
+                value = intent.getStringExtra("value");
+            } catch (RuntimeException malformedExtras) {
+                return;
+            }
+            if (!TelemetryBatch.acceptsBroadcast(key, value)) return;
+            // Only numeric calibration readings. The same bus also carries media and navigation.
+            if (isDebuggableBuild() && ("car.basic.door_status".equals(key)
+                    || "car.basic.vehicle_speed".equals(key) || "car.basic.window_status".equals(key))
+                    && value.length() <= 16 && value.matches("-?[0-9]+(?:[.][0-9]+)?")) {
                 Log.w(TAG, "CarSignal " + action + " key=" + key + " value=" + value);
             }
-            if (key == null || value == null || "app.viewer.demo".equals(key)
-                    || "app.viewer.climate_handoff".equals(key)) return;
-
             receiveSignal(key, value);
         }
     };
@@ -2472,7 +2472,7 @@ public class MainActivity extends Activity {
             String state = descriptor.state == null ? "" : descriptor.state;
             boolean idle = "idle".equals(state) || "unavailable".equals(state) || state.isEmpty();
             boolean showTurn = !idle && (("destination".equals(state) || "exit".equals(state)
-                    || tbtIconRes(state) != 0)
+                    || NativePanelNavigationView.iconFor(state) != 0)
                     || (descriptor.glyph != null && !descriptor.glyph.isEmpty()));
             String street = descriptor.primary == null ? "" : descriptor.primary;
             String maneuver = descriptor.metricA == null ? "" : descriptor.metricA;
@@ -2631,23 +2631,9 @@ public class MainActivity extends Activity {
             return total;
         }
 
-        private int tbtIconRes(String state) {
-            if (state == null) return 0;
-            switch (state) {
-                case "turn_right": return R.drawable.ic_tbt_turn_right;
-                case "turn_left": return R.drawable.ic_tbt_turn_left;
-                case "straight": return R.drawable.ic_tbt_straight;
-                case "uturn": return R.drawable.ic_tbt_uturn;
-                case "roundabout": return R.drawable.ic_tbt_roundabout;
-                case "fork": return R.drawable.ic_tbt_fork;
-                case "merge": return R.drawable.ic_tbt_merge;
-                default: return 0;
-            }
-        }
-
         private boolean drawTbtIcon(android.graphics.Canvas c, String state,
                 float cx, float cy, float size, int accent) {
-            int res = tbtIconRes(state);
+            int res = NativePanelNavigationView.iconFor(state);
             if (res == 0) return false;
             android.graphics.drawable.Drawable icon = getContext().getDrawable(res);
             if (icon == null) return false;
@@ -4028,16 +4014,6 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Bottom offset for FPS / SKIP / toasts (CSS --hv-launcher-bottom).
-     * Sits in the strip's lower padding above the OEM climate dock — same
-     * relationship as before: 20dp above the Impulse reserve.
-     */
-    private int chromeBottomGapPx() {
-        float density = getResources().getDisplayMetrics().density;
-        return Math.round(80f * density);
-    }
-
-    /**
      * Impulse's persistent bar runs {@code wm overscan 0,0,0,N}, which shortens our
      * window from the bottom. Gravity.BOTTOM chrome would ride that shrink and jump
      * up; subtract this from bottom margins so screen Y stays fixed.
@@ -4243,17 +4219,6 @@ public class MainActivity extends Activity {
     private int statusBarHeightPx() {
         int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
         return id > 0 ? getResources().getDimensionPixelSize(id) : 0;
-    }
-
-    /**
-     * Top margin the dashboard must keep clear. Zero when the window already starts
-     * below the header; the leftover header height when it floats over us.
-     * Measured the same way as {@link #pageSideInsetPx} so a freeform-driven
-     * re-frame cannot double-count the header.
-     */
-    private int pageTopInsetPx() {
-        if (!statusBarShown()) return 0;
-        return Math.max(0, statusBarHeightPx() - Math.max(0, pageOriginRect().top));
     }
 
     private void onAppLaunched() {

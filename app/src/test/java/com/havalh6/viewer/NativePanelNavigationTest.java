@@ -9,6 +9,18 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class NativePanelNavigationTest {
+    @Test public void shellAndPanelShareDirectionIcons() {
+        assertEquals(0, NativePanelNavigationView.iconFor(null));
+        assertEquals(0, NativePanelNavigationView.iconFor("unknown"));
+        assertEquals(R.drawable.ic_tbt_turn_left, NativePanelNavigationView.iconFor("turn_left"));
+        assertEquals(R.drawable.ic_tbt_turn_right, NativePanelNavigationView.iconFor("turn_right"));
+        assertEquals(R.drawable.ic_tbt_straight, NativePanelNavigationView.iconFor("straight"));
+        assertEquals(R.drawable.ic_tbt_uturn, NativePanelNavigationView.iconFor("uturn"));
+        assertEquals(R.drawable.ic_tbt_roundabout, NativePanelNavigationView.iconFor("roundabout"));
+        assertEquals(R.drawable.ic_tbt_fork, NativePanelNavigationView.iconFor("fork"));
+        assertEquals(R.drawable.ic_tbt_merge, NativePanelNavigationView.iconFor("merge"));
+    }
+
     private static final long NOW = 1_786_000_000_000L;
 
     @Test public void onlyWebGuidanceFlagsSelectProjectionWithoutAnActiveSession() {

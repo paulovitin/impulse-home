@@ -67,10 +67,15 @@ const BANNED = [
   [new RegExp('Drop' + 'box'), 'a personal cloud folder'],
   [new RegExp('\\.cod' + 'ex[\\\\/]work' + 'trees'), 'an AI-agent worktree path'],
   [new RegExp('CODEX_' + 'NODE_MODULES'), 'an AI-agent environment variable'],
-  [new RegExp('192\\.168\\.33\\.1' + '55'), 'a private LAN address'],
   [new RegExp('[A-Za-z0-9._%+-]+@(gmail|hotmail|outlook|yahoo)\\.com', 'i'), 'a personal e-mail address'],
 ];
 const SKIP_CONTENT = new Set(['scripts/test-docs.mjs']);
+// Machine-specific deployment targets belong in local configuration.
+const privateTarget = /\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}\b/;
+for (const prefix of ['10.0', '172.16', '192.168', '100.64', '100.127']) {
+  assert.match("$hostName = '" + prefix + ".0.1'", privateTarget);
+}
+assert.doesNotMatch('127.0.0.1', privateTarget);
 for (const f of tracked) {
   if (isVendor(f) || binary.test(f) || SKIP_CONTENT.has(f)) continue;
   let text;
@@ -79,6 +84,7 @@ for (const f of tracked) {
   } catch {
     continue;
   }
+  if (privateTarget.test(text)) fail(f + ': embedded private network target');
   for (const [re, what] of BANNED) {
     const m = re.exec(text);
     if (m) {

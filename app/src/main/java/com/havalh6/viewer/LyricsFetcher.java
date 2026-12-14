@@ -89,10 +89,10 @@ final class LyricsFetcher {
         } catch (java.io.IOException e) {
             // Offline or the server is down: say nothing is cached, so the next
             // open tries again instead of remembering a network error as a miss.
-            Log.w(TAG, "lookup failed: " + e);
+            Log.w(TAG, "lookup failed");
             reachable = false;
         } catch (Throwable t) {
-            Log.w(TAG, "lookup error", t);
+            Log.w(TAG, "lookup error");
         }
 
         if (!reachable) return new Result("", false);
@@ -106,8 +106,6 @@ final class LyricsFetcher {
         } catch (Throwable t) {
             Log.w(TAG, "cache write failed", t);
         }
-        Log.w(TAG, (lrc.isEmpty() ? "no synced lyrics: " : "lyrics " + lrc.length() + "B: ")
-                + artist + " - " + title);
         return new Result(lrc, true);
     }
 
@@ -181,7 +179,7 @@ final class LyricsFetcher {
                 return httpGetOnce(url);
             } catch (java.io.IOException e) {
                 last = e;
-                Log.w(TAG, "attempt " + (attempt + 1) + " failed: " + e);
+                Log.w(TAG, "attempt " + (attempt + 1) + " failed");
             }
         }
         throw last != null ? last : new java.io.IOException("interrupted");
@@ -200,14 +198,7 @@ final class LyricsFetcher {
             if (code == 404) return null;
             if (code < 200 || code >= 300) throw new java.io.IOException("HTTP " + code);
             try (InputStream is = conn.getInputStream()) {
-                ByteArrayOutputStream buf = new ByteArrayOutputStream();
-                byte[] tmp = new byte[8192];
-                int n;
-                while ((n = is.read(tmp)) != -1) {
-                    buf.write(tmp, 0, n);
-                    if (buf.size() > 2 * 1024 * 1024) break;
-                }
-                return new String(buf.toByteArray(), StandardCharsets.UTF_8);
+                return new String(NetworkInput.read(is, 2 * 1024 * 1024), StandardCharsets.UTF_8);
             }
         } finally {
             if (conn != null) conn.disconnect();

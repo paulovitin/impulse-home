@@ -88,6 +88,8 @@ git tag v1.2.0 && git push origin v1.2.0
 ```
 
 * `v1.2.0` is a stable release; `v1.2.0-preview.1` is a pre-release.
+* Use decimal components without leading zeros. Minor and patch each range from 0 to 99.
+  The computed code must be between 1 and 2,147,483,647 inclusive.
 * `versionCode` is `major*10000 + minor*100 + patch` (1.2.0 -> 10200). A preview
   and its stable release share a `versionCode`, so promoting `1.2.0-preview.3` to
   `1.2.0` is not an upgrade for Android: bump the patch number instead.

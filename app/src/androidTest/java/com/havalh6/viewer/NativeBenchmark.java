@@ -293,6 +293,14 @@ public final class NativeBenchmark extends Instrumentation {
             result = Activity.RESULT_OK;
         } catch (Throwable error) {
             report.putString("error",android.util.Log.getStackTraceString(error));
+            if (activity != null) {
+                // finish() can return focus to the launcher before adb sees the result.
+                try {
+                    report.putString("focus", focusedWindow(shell("window windows")));
+                } catch (Exception unavailable) {
+                    report.putString("focus", "unavailable");
+                }
+            }
         } finally {
             main.removeCallbacksAndMessages(null);
             if (home!=null) {
@@ -3809,6 +3817,16 @@ public final class NativeBenchmark extends Instrumentation {
             while ((line=in.readLine())!=null) text.append(line).append('\n');
         }
         return text.toString();
+    }
+
+    private static String focusedWindow(String windows) {
+        Matcher focus = Pattern.compile("(?m)^\\s*mCurrentFocus=(.*)$").matcher(windows);
+        if (!focus.find()) return "unknown";
+        if ("null".equals(focus.group(1))) return "none";
+        // Discard arbitrary window titles, which may contain user content.
+        Matcher window = Pattern.compile("Window\\{\\w+ u\\d+ (ImmersiveModeConfirmation|[\\w.]+/[\\w.$]+)\\}")
+                .matcher(focus.group(1));
+        return window.matches() ? window.group(1) : "unknown";
     }
 
     private static int capture(String source,String prefix) {

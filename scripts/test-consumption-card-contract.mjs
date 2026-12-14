@@ -10,6 +10,7 @@ const SOURCE = {
   renderer: read('app/src/main/java/com/havalh6/viewer/TripMapRenderer.java'),
   store: read('app/src/main/java/com/havalh6/viewer/TripStore.java'),
   recorder: read('app/src/main/java/com/havalh6/viewer/TripRecorder.java'),
+  files: read('app/src/main/java/com/havalh6/viewer/TripExport.java'),
   provider: read('app/src/main/java/com/havalh6/viewer/TripExportProvider.java'),
   manifest: read('app/src/main/AndroidManifest.xml'),
   gwm: read('app/src/main/java/com/havalh6/viewer/GwmRebootService.java'),
@@ -50,12 +51,13 @@ const CHECKS = {
     return /FROM trip_points"\s*\+\s*" WHERE start_ms = \? ORDER BY t"/.test(body)
       && !/stride|% \w+ != 0/.test(body) && body.includes('tripWithRoute(startMs, true)');
   },
-  // Written to .tmp and renamed when complete: a power cut mid-export leaves no
-  // file that looks like a finished export.
-  'a half-written export never looks finished': ({ recorder }) => {
+  // All three files are prepared before the first public move.
+  'a half-written export never looks finished': ({ recorder, files }) => {
     const body = javaMethod(recorder, 'private void runExport(') || '';
-    return body.includes('new java.io.FileOutputStream(jsonTmp)') && body.includes('new java.io.FileOutputStream(csvTmp)')
-      && body.includes('jsonTmp.renameTo(json)') && body.includes('csvTmp.renameTo(csv)');
+    const publish = javaMethod(files, 'void publish(') || '';
+    const zip = publish.indexOf('zip(zipTmp, jsonTmp, csvTmp)');
+    return body.includes('new java.io.FileOutputStream(files.jsonTmp)') && body.includes('new java.io.FileOutputStream(files.csvTmp)')
+      && body.includes('files.publish()') && zip >= 0 && publish.indexOf('.renameTo(target)') > zip;
   },
   'export provider serves only export zips, read-only': ({ provider, manifest }) => {
     const resolve = javaMethod(provider, 'private static File resolve(') || '';
@@ -110,7 +112,7 @@ const MUTANTS = {
     '                    while (c.moveToNext()) {\n                        if (n.points > before)',
     '                    int stride = 2, i = 0;\n                    while (c.moveToNext()) {\n                        if (i++ % stride != 0) continue;\n                        if (n.points > before)') }),
   'a half-written export never looks finished': (s) => ({ ...s, recorder: s.recorder.replace(
-    'new java.io.FileOutputStream(jsonTmp)', 'new java.io.FileOutputStream(json)') }),
+    'new java.io.FileOutputStream(files.jsonTmp)', 'new java.io.FileOutputStream(json)') }),
   'export provider serves only export zips, read-only': (s) => ({ ...s, provider: s.provider.replace(
     'if (!TripExport.isZipName(name) || uri.getPathSegments().size() != 1)', 'if (name == null)') }),
   'bluetooth send only where the head unit has it': (s) => ({ ...s, recorder: s.recorder.replace(

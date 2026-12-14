@@ -71,6 +71,7 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
         run(context, report, "EmptyKeepsBackup", test -> test.checkpointFailure(false));
         run(context, report, "ExceptionKeepsBackup", test -> test.checkpointFailure(true));
         run(context, report, "ConsistentSnapshot", NativeTripPersistenceCheck::concurrentMap);
+        run(context, report, "ShortSnapshot", NativeTripPersistenceCheck::shortSnapshot);
         run(context, report, "NoNegativeAge", test -> test.fix(0, -60000, false));
         run(context, report, "CallbackKeepsAge", test -> test.fix(5001, 0, false));
         run(context, report, "FreshFix", test -> test.fix(4000, 1000, true));
@@ -83,6 +84,11 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
         run(context, report, "RetryClosure", NativeTripPersistenceCheck::retryClosure);
         run(context, report, "MixedHistory", NativeTripPersistenceCheck::mixedHistory);
         run(context, report, "BatchRetries", NativeTripPersistenceCheck::batchRetries);
+        run(context, report, "PointLimits", NativeTripPersistenceCheck::pointLimits);
+        run(context, report, "ImageLimits", test -> imageLimits());
+        run(context, report, "MediaThumbnails", test -> mediaThumbnails());
+        run(context, report, "ExportFiles", NativeTripPersistenceCheck::exportFiles);
+        run(context, report, "LegacyBlock", test -> legacyBlock());
         for (String name : report.keySet()) check("PASS".equals(report.getString(name)), name);
     }
 
@@ -186,6 +192,97 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
         check(count(db, "open_trip WHERE updated_ms=101000") == 1
                 && localState.equals(DatabaseUtils.stringForQuery(db, "SELECT state FROM open_trip", null)),
                 "archive replaced the local checkpoint");
+    }
+
+    private static void legacyBlock() throws IOException {
+        // A four-byte literal block at a nonzero offset, as in the LevelDB reader.
+        byte[] block = {0, 4, 12, 't', 'e', 's', 't'};
+        check(Arrays.equals(new byte[]{'t', 'e', 's', 't'}, LegacyLevelDb.decodeSnappy(block, 1, 6, 4)),
+                "legacy bytes");
+        byte[] copy = {6, 4, 'a', 'b', 1, 2};
+        check(Arrays.equals(new byte[]{'a','b','a','b','a','b'}, LegacyLevelDb.decodeSnappy(copy, 0, 6, 6)),
+                "overlapping legacy copy");
+    }
+
+    private void exportFiles() throws IOException {
+        for (int n = 0; n < 3; n++) {
+            try (TripExport.Publication files = new TripExport.Publication(backups, 1000)) {
+                Files.write(files.jsonTmp.toPath(), new byte[]{1});
+                Files.write(files.csvTmp.toPath(), new byte[]{2});
+                if (n < 2) {
+                    files.publish();
+                    check(files.zip.length() > 0, "empty archive");
+                } else {
+                    Files.write(files.zip.toPath(), new byte[]{3});
+                    try {
+                        files.publish();
+                        throw new AssertionError("overwrote an existing export");
+                    } catch (IOException expected) {
+                        check(!files.json.exists() && !files.csv.exists(), "partial publication");
+                        check(Arrays.equals(Files.readAllBytes(files.zip.toPath()), new byte[]{3}), "occupied ZIP");
+                    }
+                }
+            }
+        }
+        check(backups.list().length == 7, "lost an earlier export or left temporary files");
+    }
+
+    private static void mediaThumbnails() {
+        int[][] cases = {{120, 90, 0}, {95, 95, 0}, {96, 96, 1}, {121, 68, 1}};
+        for (int[] size : cases) {
+            android.graphics.Bitmap art = android.graphics.Bitmap.createBitmap(size[0], size[1], android.graphics.Bitmap.Config.ARGB_8888);
+            check(MediaTrack.usableArt(art) == (size[2] == 1 ? art : null), "thumbnail dimensions");
+            art.recycle();
+            check(MediaTrack.usableArt(art) == null, "recycled thumbnail");
+        }
+    }
+
+    private static void imageLimits() {
+        android.graphics.Bitmap image = android.graphics.Bitmap.createBitmap(17, 11, android.graphics.Bitmap.Config.ARGB_8888);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out), "PNG fixture");
+        image.recycle();
+        byte[] bytes = out.toByteArray();
+        check(NetworkInput.image(bytes, 186) == null, "one pixel over");
+        android.graphics.Bitmap accepted = NetworkInput.image(bytes, 187);
+        check(accepted != null && accepted.getWidth() == 17 && accepted.getHeight() == 11, "exact image limit");
+        accepted.recycle();
+        check(NetworkInput.image(new byte[]{1,2}, 187) == null, "invalid image");
+    }
+
+    private void pointLimits() throws Exception {
+        store = open(local);
+        List<TripPoint> points = new ArrayList<>();
+        for (int i = 1; i <= 600; i++) {
+            points.add(new TripPoint(i, i / 1000.0, 2, 3, 0, 0, 0, 0, 0, 0));
+        }
+        check(store.appendPoints(1, points), "sample setup");
+        TripState state = new TripState();
+        state.startMs = 1;
+        store.insertTrip(new TripSummary(state, 600, 1));
+        String route = DatabaseUtils.stringForQuery(store.getReadableDatabase(), "SELECT route FROM trips", null);
+        check(new org.json.JSONArray(route).length() == 300, "compact route exceeded cap");
+        points = new ArrayList<>(points.subList(598, 600));
+        for (int i = 601; i <= 609; i++) points.add(new TripPoint(i, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+        for (int cap : new int[]{1, 2, 7, 300, 599, 600, 604, 800}) {
+            double[][] fixes = store.fixes(1, cap);
+            int count = Math.min(cap, 600);
+            check(fixes[0].length == count && fixes[0][count - 1] == 0.6, "GPS cap");
+            for (boolean live : new boolean[]{false, true}) {
+                String json = live ? store.livePointsJson(1, 0, cap, points) : store.tripJson(1, cap);
+                org.json.JSONArray rows = new org.json.JSONObject(json).getJSONArray("points");
+                int end = live ? 609 : 600;
+                check(rows.length() == Math.min(cap, end), "sample count");
+                if (cap > 1) check(rows.getJSONArray(0).getLong(0) == 1, "missing first");
+                long last = 0;
+                for (int i = 0; i < rows.length(); i++) {
+                    long t = rows.getJSONArray(i).getLong(0);
+                    check(t > last, "duplicate or reordered point");
+                    last = t;
+                }
+                check(last == end, "missing last");
+            }
+        }
     }
 
     private void previousAlone() {
@@ -432,6 +529,23 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
         check(calls[0] == 2, "missed checkpoint");
         check(Arrays.equals(before, Files.readAllBytes(shared.toPath())), "overwrote previous backup");
         check(!new File(backups, "trips.db.bak").exists(), "rotated without a checkpoint");
+    }
+
+    private void shortSnapshot() throws IOException {
+        store = open(local);
+        SQLiteDatabase db = store.getWritableDatabase();
+        closeTrip(store, 1);
+        try (FileInputStream in = new FileInputStream(local) {
+            @Override public int read(byte[] bytes, int offset, int length) { return -1; }
+        }) {
+            try {
+                PersistBackup.snapshot(db, in);
+                throw new AssertionError("truncated database accepted");
+            } catch (IOException expected) {
+                check("short read".equals(expected.getMessage()), "unexpected snapshot error");
+            }
+        }
+        check(!db.inTransaction(), "snapshot kept writer lock");
     }
 
     private void concurrentMap() throws Exception {

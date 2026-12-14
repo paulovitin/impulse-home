@@ -56,9 +56,9 @@ adb shell am broadcast -a com.haval.vehicle.REQUEST_SNAPSHOT \
 adb logcat -d | grep CarSignal
 ```
 
-That returns roughly 170 keys. Reach for it before concluding a signal does not
-exist; two of the conclusions below were written off as missing by the APK audit
-and are on the bus.
+The original capture returned roughly 170 keys. Current debug builds limit
+`CarSignal` to numeric door, window and speed calibration. Absence from
+logcat alone cannot establish whether a key is on the bus.
 
 - **Per-window status exists, and its polarity is confirmed.**
   `car.basic.window_status` is a four-slot vector `{fl,fr,rl,rr}`. Captured both

@@ -2,13 +2,12 @@ package com.havalh6.viewer;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.util.Log;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -123,7 +122,6 @@ final class TripMapRenderer {
             image.recycle();
         }
         String view = String.format(Locale.US, "%d,%.3f,%.3f", z, ox, oy);
-        Log.w(TAG, String.format(Locale.US, "trip map %d: z%d, %d points, %d bytes", startMs, z, n, out.length()));
         return new Result(out, view);
     }
 
@@ -131,8 +129,12 @@ final class TripMapRenderer {
     Bitmap tile(int z, int x, int y) {
         File cached = new File(tileCache, z + File.separator + x + File.separator + y + ".png");
         if (cached.isFile() && System.currentTimeMillis() - cached.lastModified() < TILE_MAX_AGE_MS) {
-            Bitmap b = BitmapFactory.decodeFile(cached.getPath());
-            if (b != null) return b;
+            try (InputStream in = new FileInputStream(cached)) {
+                Bitmap b = NetworkInput.image(NetworkInput.read(in, NetworkInput.TILE_BYTES), NetworkInput.TILE_PIXELS);
+                if (b != null) return b;
+            } catch (java.io.IOException ignored) {
+                // Re-fetch missing or oversized cached tiles.
+            }
         }
         HttpURLConnection conn = null;
         try {
@@ -145,14 +147,11 @@ final class TripMapRenderer {
                 Log.w(TAG, "map tile HTTP " + status);
                 return null;
             }
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] data;
             try (InputStream in = conn.getInputStream()) {
-                byte[] buf = new byte[16 * 1024];
-                int r;
-                while ((r = in.read(buf)) > 0) bytes.write(buf, 0, r);
+                data = NetworkInput.read(in, NetworkInput.TILE_BYTES);
             }
-            byte[] data = bytes.toByteArray();
-            Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length);
+            Bitmap b = NetworkInput.image(data, NetworkInput.TILE_PIXELS);
             if (b == null) return null;
             File dir = cached.getParentFile();
             if (dir != null && (dir.isDirectory() || dir.mkdirs())) {

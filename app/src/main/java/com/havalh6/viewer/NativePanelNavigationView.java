@@ -260,6 +260,20 @@ final class NativePanelNavigationView {
         }
     }
 
+    static int iconFor(String state) {
+        if (state == null) return 0;
+        switch (state) {
+            case "turn_right": return R.drawable.ic_tbt_turn_right;
+            case "turn_left": return R.drawable.ic_tbt_turn_left;
+            case "straight": return R.drawable.ic_tbt_straight;
+            case "uturn": return R.drawable.ic_tbt_uturn;
+            case "roundabout": return R.drawable.ic_tbt_roundabout;
+            case "fork": return R.drawable.ic_tbt_fork;
+            case "merge": return R.drawable.ic_tbt_merge;
+            default: return 0;
+        }
+    }
+
     private static final class TurnIcon extends View {
         private final NativePanels ui;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -322,19 +336,6 @@ final class NativePanelNavigationView {
         @Override protected void onDetachedFromWindow() {
             resetAnimation();
             super.onDetachedFromWindow();
-        }
-
-        private static int iconFor(String state) {
-            switch (state) {
-                case "turn_right": return R.drawable.ic_tbt_turn_right;
-                case "turn_left": return R.drawable.ic_tbt_turn_left;
-                case "straight": return R.drawable.ic_tbt_straight;
-                case "uturn": return R.drawable.ic_tbt_uturn;
-                case "roundabout": return R.drawable.ic_tbt_roundabout;
-                case "fork": return R.drawable.ic_tbt_fork;
-                case "merge": return R.drawable.ic_tbt_merge;
-                default: return 0;
-            }
         }
 
         @Override protected void onDraw(Canvas canvas) {

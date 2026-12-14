@@ -102,7 +102,28 @@ def check(name, folder, cp, bounds=BOUNDS, out=OUT):
     return distinct
 
 
-def critical(folder, cp, summary):
+def source_digest():
+    files = [ROOT / "app/build.gradle", Path(__file__).resolve()]
+    files.extend(HERE.glob("*.gradle"))
+    files.extend(HERE.glob("*.java"))
+    files.extend(HERE.glob("*.tla"))
+    files.extend(HERE.glob("*.cfg"))
+    for tree in ("main", "nativeHome"):
+        files.extend((ROOT / "app/src" / tree / "java").rglob("*.java"))
+    digest = hashlib.sha256()
+    for path in sorted(files):
+        digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def write_summary(path, inputs, results):
+    if source_digest() != inputs:
+        raise RuntimeError("Sources changed during verification. Run the check again.")
+    path.write_text(json.dumps({"source_sha256": inputs, **results}, indent=2) + "\n")
+
+
+def critical(folder, cp, summary, inputs):
     out = summary.parent
     prefixes = {name: check(name, folder, cp, CRITICAL_PREFIXES, out) for name in CRITICAL_PREFIXES}
     states, violations = {}, {}
@@ -135,8 +156,7 @@ def critical(folder, cp, summary):
             print(f"  {prop} violated: {' -> '.join(trace)}", flush=True)
     print(f"{sum(prefixes.values())} Java prefixes, {sum(states.values())} graph states, "
           f"{len(violations)} counterexamples")
-    summary.write_text(json.dumps({"prefixes": prefixes, "states": states,
-                                   "violations": violations}, indent=2) + "\n")
+    write_summary(summary, inputs, {"prefixes": prefixes, "states": states, "violations": violations})
     if violations:
         raise SystemExit(1)
 
@@ -151,8 +171,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     summary = OUT / "critical/results.json" if args.critical else OUT / "verified.json"
     summary.parent.mkdir(parents=True, exist_ok=True)
-    if not args.inventory_only:
-        summary.unlink(missing_ok=True)
+    # A regenerated inventory cannot certify a previous run on different inputs.
+    summary.unlink(missing_ok=True)
+    inputs = source_digest()
     gradle = ["bash", "gradlew", "-q", "-I", "scripts/formal/inputs.gradle", ":app:formalInputs"]
     if args.offline:
         gradle.append("--offline")
@@ -172,11 +193,11 @@ def main():
                         str(HERE / "NativeTrace.java"), str(HERE / "Replay.java")], check=True)
         if args.critical:
             # NativePanels needs the Android SDK types for class loading.
-            return critical(folder, cp + os.pathsep + (OUT / "analysis.path").read_text(), summary)
+            return critical(folder, cp + os.pathsep + (OUT / "analysis.path").read_text(), summary, inputs)
         results = {name: check(name, folder, cp) for name in BOUNDS}
         temporal = check("RestoreLifecycle", folder, cp)
         print(f"{sum(results.values())} prefixes checked against Java, {temporal} lifecycle states")
-        summary.write_text(json.dumps({"prefixes": results, "lifecycle": temporal}, indent=2) + "\n")
+        write_summary(summary, inputs, {"prefixes": results, "lifecycle": temporal})
 
 
 if __name__ == "__main__":

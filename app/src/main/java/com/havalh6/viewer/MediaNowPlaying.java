@@ -104,7 +104,6 @@ final class MediaNowPlaying {
     private boolean switchingPlayer;
     private final Runnable finishSwitch = () -> switchingPlayer = false;
     private String lastPayloadSignature = "";
-    private String lastArtMissLog = "";
     private String inflightSearch = "";
     private String failedSearch = "";
     private long failedSearchAtMs;
@@ -696,7 +695,7 @@ final class MediaNowPlaying {
         }
         if (winner.source != lastWinnerSource) {
             lastWinnerSource = winner.source;
-            Log.w(TAG, "now playing source=" + winner.appLabel + " (" + winner.packageName + ")");
+            Log.w(TAG, "now playing source=" + winner.source);
         }
         // MediaCenter polls every 1.5s; only push when something other than the
         // position moved, or the dashboard repaints the card and its cover
@@ -806,8 +805,6 @@ final class MediaNowPlaying {
             lastArtKey = key;
             lastArtData = encodeArt(track.art);
             cacheArt(key, lastArtData);
-            Log.w(TAG, "art " + track.art.getWidth() + "x" + track.art.getHeight()
-                    + " src=" + track.appLabel);
             return lastArtData;
         }
         if (!track.remoteArtUrl.isEmpty()) {
@@ -851,13 +848,12 @@ final class MediaNowPlaying {
                 if (videoId == null) {
                     failedSearch = query;
                     failedSearchAtMs = SystemClock.elapsedRealtime();
-                    Log.w(TAG, "youtube lookup failed for " + query);
+                    Log.w(TAG, "youtube lookup failed");
                     return;
                 }
                 String url = "https://i.ytimg.com/vi/" + videoId + "/maxresdefault.jpg";
                 if (searchedArtUrl.size() > 64) searchedArtUrl.clear();
                 searchedArtUrl.put(query, url);
-                Log.w(TAG, "youtube lookup " + query + " -> " + videoId);
                 scheduleArtworkDownload(url, expectKey);
             });
         });
@@ -896,7 +892,7 @@ final class MediaNowPlaying {
             }
             return null;
         } catch (Throwable t) {
-            Log.w(TAG, "youtube lookup error: " + t);
+            Log.w(TAG, "youtube lookup error");
             return null;
         } finally {
             if (conn != null) conn.disconnect();
@@ -913,13 +909,13 @@ final class MediaNowPlaying {
      */
     private void resolveSessionArt(MediaTrack track, MediaMetadata meta) {
         String uri = artworkUri(meta);
-        Bitmap parceled = usable(artworkBitmap(meta));
-        Bitmap fromUri = usable(loadLocalArtworkUri(uri));
+        Bitmap parceled = MediaTrack.usableArt(artworkBitmap(meta));
+        Bitmap fromUri = MediaTrack.usableArt(loadLocalArtworkUri(uri));
         Bitmap best = larger(parceled, fromUri);
 
         if (best == null) {
             MediaNotificationListener nls = MediaNotificationListener.getInstance();
-            if (nls != null) best = usable(nls.artworkFromNotification(track.packageName));
+            if (nls != null) best = MediaTrack.usableArt(nls.artworkFromNotification(track.packageName));
         }
 
         String remote = remoteArtworkUrl(meta, uri);
@@ -941,38 +937,10 @@ final class MediaNowPlaying {
                         : best.getWidth() + "x" + best.getHeight() + ":" + best.hashCode())
                 + "|" + uri + "|" + remote + "|" + track.artSearchQuery + "|" + track.packageName;
 
-        if (!track.hasArtSource()) logArtMiss(track.packageName, meta);
     }
 
     private static boolean isYouTubeApp(String packageName) {
         return packageName != null && packageName.toLowerCase(Locale.US).contains("youtube");
-    }
-
-    /** One line per distinct metadata shape — the only way to see what a player actually exposes. */
-    private void logArtMiss(String packageName, MediaMetadata meta) {
-        StringBuilder sb = new StringBuilder();
-        if (meta != null) {
-            try {
-                for (String k : meta.keySet()) {
-                    if (sb.length() > 0) sb.append(' ');
-                    sb.append(k == null ? "?" : k.replace("android.media.metadata.", ""));
-                    String v = null;
-                    try {
-                        v = meta.getString(k);
-                    } catch (Throwable ignored) {}
-                    if (v != null && !v.isEmpty()) {
-                        sb.append('=').append(v.length() > 60 ? v.substring(0, 60) : v);
-                    } else if (meta.getBitmap(k) != null) {
-                        sb.append("=<bitmap ").append(meta.getBitmap(k).getWidth())
-                                .append('x').append(meta.getBitmap(k).getHeight()).append('>');
-                    }
-                }
-            } catch (Throwable ignored) {}
-        }
-        String line = "art miss pkg=" + packageName + " meta[" + sb + "]";
-        if (line.equals(lastArtMissLog)) return;
-        lastArtMissLog = line;
-        Log.w(TAG, line);
     }
 
     private static Bitmap larger(Bitmap a, Bitmap b) {
@@ -1080,18 +1048,6 @@ final class MediaNowPlaying {
         return u.startsWith("http://") || u.startsWith("https://");
     }
 
-    /** 120x90 gray frame YouTube returns when a quality doesn't exist; tiny square = app icon. */
-    private static Bitmap usable(Bitmap bmp) {
-        if (bmp == null || bmp.isRecycled()) return null;
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        int max = Math.max(w, h);
-        if (max < 48) return null;
-        if (w <= 120 && h <= 90) return null;
-        if (max < 96 && Math.abs(w - h) < 8) return null;
-        return bmp;
-    }
-
     private void scheduleArtworkDownload(String uri, String expectKey) {
         if (artHandler == null || uri == null || uri.isEmpty()) return;
         if (uri.equals(inflightArtUri)) return;
@@ -1102,13 +1058,12 @@ final class MediaNowPlaying {
                 if (!started || !uri.equals(inflightArtUri)) return;
                 inflightArtUri = "";
                 if (bmp == null || bmp.isRecycled()) {
-                    Log.w(TAG, "art download failed " + uri);
+                    Log.w(TAG, "art download failed");
                     return;
                 }
                 lastArtKey = expectKey;
                 lastArtData = encodeArt(bmp);
                 cacheArt(expectKey, lastArtData);
-                Log.w(TAG, "art downloaded " + bmp.getWidth() + "x" + bmp.getHeight() + " " + uri);
                 MediaNotificationListener nls = MediaNotificationListener.getInstance();
                 if (nls != null) nls.requestPush();
                 else emit();
@@ -1128,7 +1083,7 @@ final class MediaNowPlaying {
             };
             for (String u : urls) {
                 Bitmap b = downloadBitmap(u);
-                if (usable(b) != null) return b;
+                if (MediaTrack.usableArt(b) != null) return b;
             }
             return null;
         }
@@ -1146,15 +1101,11 @@ final class MediaNowPlaying {
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) return null;
             try (InputStream is = conn.getInputStream()) {
-                ByteArrayOutputStream buf = new ByteArrayOutputStream();
-                byte[] tmp = new byte[8192];
-                int n;
-                while ((n = is.read(tmp)) != -1) buf.write(tmp, 0, n);
-                byte[] data = buf.toByteArray();
-                return BitmapFactory.decodeByteArray(data, 0, data.length);
+                byte[] data = NetworkInput.read(is, NetworkInput.ART_BYTES);
+                return NetworkInput.image(data, NetworkInput.ART_PIXELS);
             }
         } catch (Throwable t) {
-            Log.w(TAG, "art http failed " + uri, t);
+            Log.w(TAG, "art http failed");
             return null;
         } finally {
             if (conn != null) conn.disconnect();
@@ -1244,7 +1195,7 @@ final class MediaNowPlaying {
             if (is == null) return null;
             return BitmapFactory.decodeStream(is);
         } catch (Throwable t) {
-            Log.w(TAG, "art uri load failed", t);
+            Log.w(TAG, "art uri load failed");
             return null;
         }
     }

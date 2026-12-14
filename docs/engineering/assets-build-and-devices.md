@@ -67,24 +67,14 @@ with raw JPEG in the shipped `-lite` file without re-measuring cold start.
 
 ## Standalone body loading
 
-**Goal:** boot or toggle to GT and fetch **only that body's `-lite` GLB**
-plus the small catalog rim — no silent second body.
+`NativeSceneAssets.body` selects the HEV lite body for HEV, PHEV19 and
+PHEV34, and the GT lite body for GT. The factory rim comes from
+`NativeSceneAssets.wheels("stock", trim)` for the selected trim.
 
-**`?model=gt`** enables standalone GT boot (dev / pre-car-input). The app loads
-`haval-h6-gt-lite.glb` + `HavalGT-wheel.glb` only — no HEV donor preload.
-Native GT tire clusters and calipers are classified in `_buildGtNativeWheelCorners`.
-
-**Saved-settings GT** (localStorage, no URL) still preloads HEV as donor until
-car-side trim input replaces the URL preset.
-
-**HEV/PHEV** (`?model=phev34` etc.) were already standalone: one `-lite` body +
-stock rim GLB. Embedded tires/brakes stay; stock *rims* were stripped from the
-body GLB long ago.
-
-**When HEV is already loaded** (HEV boot → MODEL toggle to GT), GT still inherits
-HEV wheel pivots via `inheritWheelsFrom: 'hev'` — no second download.
-
-Hook points: `_gtBootStandalone()`, `_gtUsesNativeWheels()`, `_whenHevDonorReady`.
+A cold GT start needs no HEV donor. When switching from an installed HEV
+body to GT, `NativeSceneRenderer.requestAsset` checks `useHevWheels` to
+reuse the existing wheel pivots. A request for another body does not
+enable this path.
 
 ## Device access
 
@@ -97,20 +87,16 @@ Raspberry Pi, Tailscale jump host, or `scripts/car-gateway/` — those are stale
 %LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe
 ```
 
-The MMI is dual-homed and exposes `:5555` on whichever interface is up:
+The MMI can be reached over the home LAN or its hotspot on TCP port 5555.
+Before
+running either `wait-and-deploy` script, put the current ADB serial
+(`<host>:5555`) in the ignored `.car-adb-serial` file at the repository root.
+These unattended scripts use only that target and check it with `Test-Mmi`.
+A missing or invalid setting stops the wait. Review the serial whenever
+DHCP changes the address or another deployment updates the saved hint.
 
-| Network | Typical subnet |
-|---|---|
-| Home Wi-Fi | `192.168.1.0/24` |
-| Car hotspot | `192.168.33.0/24` |
-
-DHCP moves every session. Never hardcode an IP. `.car-adb-serial` is only a
-last-success hint. Discovery (`scripts/car-adb-common.ps1`) detects whether
-this PC is on the **car hotspot** (`192.168.33`) or the **home LAN** (`192.168.1`),
-scans that subnet first, then the other, and confirms the MMI (`gwm` /
-`msmnile_gvmq`, or `com.havalh6.viewer` if already installed).
-Both routes are TCP `adb install` / scrcpy — home LAN is the remote APK path;
-you do not need to join the car hotspot.
+Interactive discovery through `Find-Car` in `scripts/car-adb-common.ps1`
+can still check attached devices and search the LAN.
 
 Beantechs blocks a bare `adb install` of this package (`beantechs disallow apk
 com.havalh6.viewer`). Deploy uses installer identity `com.autolink.installer`.

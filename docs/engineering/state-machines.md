@@ -17,6 +17,12 @@ classpath and the same JSON library as the JVM tests. It verifies the SHA-256 of
 [the TLA+ tools release 1.7.4](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4)
 before using the jar. Set `TLA2TOOLS_JAR` to a local copy for a pre-provisioned installation.
 Use `--offline` with a populated Gradle cache and the jar. Use `--inventory-only` to skip TLC.
+Regenerating the inventory clears the prior standard `verified.json`. Only a successful
+standard run writes a new verification summary.
+Both summaries record a `source_sha256` for the production Java files, the
+app build script, the checker and its Gradle, Java and TLA+ inputs. The
+runner checks that digest again before writing results. It does not cover
+SDKs, dependency artifacts or the host environment.
 
 The verifier does not install an APK, open a device connection or send vehicle commands.
 Generated reports stay under `build/formal/`. The APK contains none of the verifier classes.

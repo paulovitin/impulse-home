@@ -68,17 +68,33 @@ Nothing else about the car or the driver is part of that request.
 
 ## What leaves the head unit
 
-Three kinds of request go out, all to open services without an account or an API key. Each one needs the
-location permission except the map tiles, which only need the network. If the permission is denied the
-weather and place-name requests are not made, and no route is recorded.
+Location permission controls route recording and new location fixes for weather
+and place names. A saved route can still supply coordinates for a lookup or map.
+Map tiles, lyrics and artwork need network access independently of location permission.
 
 | Request | To | What it carries |
 |---|---|---|
 | Weather forecast and outdoor PM2.5 | `api.open-meteo.com`, `air-quality-api.open-meteo.com` | The position **rounded to two decimals** (about 1 km). Refreshed on a time limit, and again when the position moves by more than about 5 km. |
 | Place names for trips and the navigation card | `nominatim.openstreetmap.org` (OpenStreetMap) | The **precise position** (six decimals) of the trip ends and of the idle card, with an identifying `User-Agent`. At most one request a second for the whole process; for the idle card, only after the car has moved at least about 120 m. |
 | Trip map snapshots and the interactive map | `tile.openstreetmap.org` | The coordinates of the map tiles that cover the route, which reveal the area. Tiles are cached for 30 days; no bulk prefetch. |
+| Synced lyrics | `lrclib.net` | Track title and artist, plus album and duration when available. |
+| Video search and artwork | `www.youtube.com`, `i.ytimg.com` and player-supplied artwork hosts | A title and artist query for search, a video ID for a thumbnail or the image URL provided by the player. |
 
-The route, the altitude and every trip are stored only in the head unit's own database.
+Trips include precise routes and altitude. The private database can be copied to
+shared storage under `HavalH6Viewer/` as `trips.db` and `trips.db.bak`. An export
+creates JSON, CSV and ZIP files in `exports/`. These files remain after sharing.
+The user can send the ZIP over Bluetooth or open a temporary HTTP link on Wi-Fi.
+Anyone with the link on a reachable network can download the files until the
+code closes, another link replaces it or five minutes elapse. HTTP is unencrypted.
+
+## Incoming readings
+
+The two exported telemetry broadcasts do not authenticate their sender.
+Another installed app could supply false readings. The viewer drops malformed
+extras, empty keys, keys longer than 256 UTF-16 units, values longer than
+65,536 units and the local flags `app.viewer.demo` and `app.viewer.climate_handoff`.
+The recorder also checks its list of supported keys. Vehicle command access
+uses a separate check. Authenticating telemetry requires coordination with the publisher.
 
 ## Energy limitations
 

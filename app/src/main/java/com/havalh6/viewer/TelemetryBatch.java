@@ -5,6 +5,13 @@ import java.util.function.Predicate;
 
 /** FIFO on the main looper. A repeated key can represent a pulse, so retain both edges. */
 final class TelemetryBatch {
+    /** Broadcasts may originate outside the companion. Local UI flags never travel on this channel. */
+    static boolean acceptsBroadcast(String key, String value) {
+        return key != null && !key.isEmpty() && key.length() <= 256
+                && value != null && value.length() <= 65536
+                && !"app.viewer.demo".equals(key) && !"app.viewer.climate_handoff".equals(key);
+    }
+
     interface Sink {
         void accept(String key, String value);
     }

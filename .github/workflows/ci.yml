@@ -24,7 +24,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.ASSETS_TOKEN }}
         run: |
-          if [ -n "$GH_TOKEN" ]; then node scripts/fetch-assets.mjs || echo "::warning::asset bundle not available"; fi
+          if [ -n "$GH_TOKEN" ]; then node scripts/fetch-assets.mjs; fi
       - name: Node contract tests
         run: node scripts/run-tests.mjs
 

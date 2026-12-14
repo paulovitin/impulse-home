@@ -96,7 +96,7 @@ final class TripMapWorker {
                     try {
                         result = renderer.render(trip.startMs, fixes[0], fixes[1]);
                     } catch (Exception e) {
-                        Log.w(TAG, "trip map render failed for " + trip.startMs, e);
+                        Log.w(TAG, "trip map render failed");
                         store.bumpMapAttempts(trip.startMs);
                         continue;
                     }
@@ -115,7 +115,6 @@ final class TripMapWorker {
                 ReverseGeocoder.Place end = ReverseGeocoder.lookup(trip.endLat, trip.endLon);
                 if (end == null) return;
                 store.setTripPlaces(trip.startMs, start.label(), end.label());
-                Log.w(TAG, "trip places " + trip.startMs + ": " + start.label() + " -> " + end.label());
             }
         }
     }

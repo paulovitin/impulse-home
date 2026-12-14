@@ -9,6 +9,18 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class NativeWeatherDataTest {
+    @Test public void weatherCaptionsRetainEachFallback() {
+        String[] icons = {"sunny", "night", "partly-cloudy", "fog", "lightning", "snowy", "pouring", "rainy", "cloudy"};
+        String[] labels = {"Ensolarado", "Céu limpo", "Parcialmente nublado", "Neblina", "Trovoadas",
+                "Neve", "Pancadas de chuva", "Chuva", "Nublado"};
+        for (int i = 0; i < icons.length; i++) {
+            assertEquals(labels[i], NativeWeather.title(icons[i]));
+            assertEquals(labels[i], NativePanelClimateData.weatherCondition(icons[i]));
+        }
+        assertEquals("", NativePanelClimateData.weatherCondition("unknown"));
+        assertEquals("Nublado", NativeWeather.title("unknown"));
+    }
+
     private static final long NOW = 1_800_000_000_000L;
     private static final long DAY = 86_400_000L;
 

@@ -5,9 +5,7 @@ import android.util.Log;
 
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Locale;
@@ -84,16 +82,13 @@ final class ReverseGeocoder {
                 Log.w(TAG, "reverse geocode HTTP " + code);
                 return null;
             }
-            StringBuilder body = new StringBuilder();
-            try (InputStream in = conn.getInputStream();
-                 BufferedReader reader = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
-                String line;
-                while ((line = reader.readLine()) != null) body.append(line);
+            try (InputStream in = conn.getInputStream()) {
+                return parse(new String(NetworkInput.read(in, NetworkInput.GEOCODE_BYTES),
+                        java.nio.charset.StandardCharsets.UTF_8));
             }
-            return parse(body.toString());
         } catch (Exception e) {
             // Offline, or the car's link is down. Silent is the honest state.
-            Log.w(TAG, "reverse geocode failed: " + e.getMessage());
+            Log.w(TAG, "reverse geocode failed");
             return null;
         } finally {
             if (conn != null) conn.disconnect();
@@ -116,7 +111,7 @@ final class ReverseGeocoder {
             place.street = first(address, "road", "pedestrian", "footway");
             return place;
         } catch (Exception e) {
-            Log.w(TAG, "reverse geocode parse failed: " + e.getMessage());
+            Log.w(TAG, "reverse geocode parse failed");
             return null;
         }
     }

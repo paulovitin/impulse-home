@@ -75,7 +75,6 @@ final class MediaCenterSource {
     /** Art is re-decoded only when the identity changes; polling runs every 1.5s. */
     private String cachedArtKey = "";
     private Bitmap cachedArt;
-    private String lastLogged = "";
 
     synchronized void start(Context context, Listener listener) {
         if (started) return;
@@ -324,23 +323,12 @@ final class MediaCenterSource {
                 return is == null ? null : BitmapFactory.decodeStream(is);
             }
         } catch (Throwable t) {
-            Log.w(TAG, "MediaCenter art decode failed " + uri, t);
+            Log.w(TAG, "MediaCenter art decode failed");
             return null;
         }
     }
 
     private void publish(MediaTrack track) {
-        String signature = track == null
-                ? "none"
-                : (track.appLabel + "|" + track.title + "|" + track.artist + "|" + track.playing
-                        + "|" + (track.art == null
-                                ? "noart"
-                                : track.art.getWidth() + "x" + track.art.getHeight())
-                        + "|" + track.remoteArtUrl);
-        if (!signature.equals(lastLogged)) {
-            lastLogged = signature;
-            Log.w(TAG, "MediaCenter " + signature);
-        }
         Listener l = listener;
         if (l != null) l.onMediaCenterTrack(track);
     }

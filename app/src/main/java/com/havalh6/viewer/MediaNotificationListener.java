@@ -227,7 +227,7 @@ public final class MediaNotificationListener extends NotificationListenerService
             }
         }
         best = larger(best, iconToBitmap(n.getLargeIcon()));
-        return usableArt(best);
+        return MediaTrack.usableArt(best);
     }
 
     private static Bitmap larger(Bitmap a, Bitmap b) {
@@ -236,18 +236,6 @@ public final class MediaNotificationListener extends NotificationListenerService
         int aArea = a.getWidth() * a.getHeight();
         int bArea = b.getWidth() * b.getHeight();
         return bArea > aArea ? b : a;
-    }
-
-    /** Skip empty / tiny frames; keep small non-square thumbs (YouTube 16:9). */
-    private static Bitmap usableArt(Bitmap bmp) {
-        if (bmp == null || bmp.isRecycled()) return null;
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        int max = Math.max(w, h);
-        if (max < 48) return null;
-        if (w <= 120 && h <= 90) return null;
-        if (max < 96 && Math.abs(w - h) < 8) return null;
-        return bmp;
     }
 
     @SuppressWarnings("deprecation")

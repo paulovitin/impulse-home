@@ -183,13 +183,17 @@ Bluetooth controls together. Both actions check that the displayed ZIP still
 belongs to the latest completed export before sharing it.
 
 - **Files.** `/sdcard/HavalH6Viewer/exports/viagens-<yyyyMMdd-HHmmss>.json` and
-  `.csv` (`TripExport`). The JSON (`format` `impulse-trips`, `version` 1) holds the
+  `.csv` (`TripExport`). If that name is taken, all three files share a numeric
+  suffix before the extension, starting at `-1`. Older names remain valid.
+  The JSON (`format` `impulse-trips`, `version` 1) holds the
   daily and all-time totals and every trip, oldest first, with all of what
   `getTrip` returns: the summary, `raw` (the trip computer's first and last
   values), the kept `route`, its `stops`, and **every** sample while the trip is
   among the last 30 (`detailKept`), never strided. `pointFields` and
   `routeFields` name the array columns. The CSV is one row per trip (RFC 4180,
   UTF-8 with BOM, dot decimals, local start / end times) for a spreadsheet.
+  On-screen route and detail requests include pending samples in the point
+  limit. One slot keeps the newest point. Two or more retain both endpoints.
 - **One trip or a selection.** In VIAGENS, a saved trip's DADOS pane has
   EXPORTAR VIAGEM. SELECIONAR under the list turns the rows into ticks: the open
   trip cannot be ticked because it is not saved yet. EXPORTAR n then exports
@@ -208,8 +212,10 @@ belongs to the latest completed export before sharing it.
   time and a sample at a time, so a long drive is never one JSON tree in memory.
   The panel polls `getExportStatus` once a second while it runs and commits only
   when the status changes. Not measured on the car.
-- **Safety.** Written to `.tmp` and renamed once complete; a failed or cut export
-  leaves no file that looks finished. One export at a time. Needs the storage
+- **Safety.** The recorder stages all three files in a hidden directory before
+  moving them to the export directory. If a move fails it tries to remove the
+  files already moved in that attempt. A process kill between moves can leave
+  an incomplete set. One export at a time. Needs the storage
   grant `PersistBackup` already asks for; without it the note says so.
 - Map snapshots are not exported: they are tiles only, and the route is in the JSON.
 - **ENVIAR POR BLUETOOTH.** Each export also writes `viagens-<stamp>.zip` with
@@ -237,10 +243,11 @@ belongs to the latest completed export before sharing it.
   ("Wi-Fi do carro") and the network it joined ("Outra rede Wi-Fi", told apart
   by `WifiManager`, hence `ACCESS_WIFI_STATE`). The phone, on the same Wi-Fi,
   scans it and gets a page with the .zip, .csv and .json.
-  - **The server (`TripExportLink`):** one thread, GET only, behind a 26-letter
+  - **The server (`TripExportLink`):** one request at a time, GET only, behind a 26-letter
     random token (`TripExport.linkRoute`; anything else is 404). It answers
     only on `wlan*` / `ap*` addresses, never the car's internal VLANs, and
-    stops after 5 minutes or when the code is closed.
+    stops after five minutes of elapsed time or when the code is closed or
+    replaced. Stopping also closes the current download.
   - **The code:** drawn with Project Nayuki's encoder as one SVG path
     (`TripExport.qrSvgPath`).
   - **Checked on the car 2026-10-25:** an iPhone on the car's Wi-Fi scanned it

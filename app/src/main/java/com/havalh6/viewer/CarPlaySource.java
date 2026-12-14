@@ -67,7 +67,6 @@ final class CarPlaySource {
     private volatile boolean started;
     private long bindingSince;
     private long connectionVersion;
-    private String lastLogged = "";
     private String lastArtKey = "";
     private Bitmap lastArt;
 
@@ -329,14 +328,6 @@ final class CarPlaySource {
             lastArtKey = track.artKey;
             lastArt = track.art;
         }
-        String signature = track == null
-                ? (disconnected ? "disconnected" : "empty")
-                : (track.title + "|" + track.artist + "|" + track.playing + "|"
-                        + (track.art == null ? "noart" : track.art.getWidth() + "x" + track.art.getHeight()));
-        if (!signature.equals(lastLogged)) {
-            lastLogged = signature;
-            Log.w(TAG, "CarPlay " + signature);
-        }
         Listener l = listener;
         if (l != null) l.onCarPlayTrack(track, disconnected);
     }
@@ -346,7 +337,7 @@ final class CarPlaySource {
         try {
             return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
         } catch (Throwable t) {
-            Log.w(TAG, "CarPlay artwork decode failed", t);
+            Log.w(TAG, "CarPlay artwork decode failed");
             return null;
         }
     }
@@ -366,7 +357,7 @@ final class CarPlaySource {
                 return is == null ? null : BitmapFactory.decodeStream(is);
             }
         } catch (Throwable t) {
-            Log.w(TAG, "CarPlay artwork path decode failed " + path, t);
+            Log.w(TAG, "CarPlay artwork path decode failed");
             return null;
         }
     }

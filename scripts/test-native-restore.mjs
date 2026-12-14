@@ -20,6 +20,29 @@ import java.util.ArrayDeque;
 import java.nio.ByteBuffer;
 import java.util.function.Consumer;
 class RestoreTest {
+    // Keep the real Request, replacing only its renderer-specific field types.
+    // No native handles or non-public Filament constructors are needed.
+    static class FilamentAsset {}
+    static class FilamentInstance {}
+    static class NativeSceneAssets {}
+    static class NativeSceneGroundShadow { static class Profile {} }
+    static class NativeRimFit { static class WheelProfile {} }
+    enum AssetLoad { INSTALLED, FAILED }
+    ${method('static final class Request {', renderer)}
+    static void checkOwnership() {
+        Request first = new Request(0, "first.glb", false);
+        Request replacement = new Request(0, "second.glb", false);
+        FilamentAsset a = new FilamentAsset(), b = new FilamentAsset();
+        first.asset = a;
+        replacement.asset = b;
+        first.cancelled = true;
+        assert first.takeAsset() == a;
+        assert first.takeAsset() == null : "cancelled twice";
+        assert replacement.asset == b : "discarded replacement";
+        assert replacement.takeAsset() == b;
+        assert replacement.takeAsset() == null : "cleanup took committed asset";
+    }
+
     // Use the actual selection and completion methods. Queue I/O and replace
     // the GPU upload with a successful in-memory install for non-null data.
     static class Environments {
@@ -188,6 +211,7 @@ class RestoreTest {
         assert callbacks==1 && displayed==1 && !restoreLayerHidden : interruption;
     }
     public static void main(String[] args) {
+        checkOwnership();
         java.util.Random random=new java.util.Random(0x546371);
         new Environments().sameName();
         new Environments().streamFailure(false);

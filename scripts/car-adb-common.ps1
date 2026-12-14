@@ -319,6 +319,42 @@ function Find-Car([string]$Adb) {
   throw 'No Haval MMI on this LAN. Join home Wi-Fi (or HAVAL_SEEK) with the car awake, then retry.'
 }
 
+function Test-TcpPort([string]$HostName, [int]$Port = 5555, [int]$TimeoutMs = 800) {
+  $client = New-Object System.Net.Sockets.TcpClient
+  try {
+    $ar = $client.BeginConnect($HostName, $Port, $null, $null)
+    return ($ar.AsyncWaitHandle.WaitOne($TimeoutMs, $false) -and $client.Connected)
+  } catch {
+    return $false
+  } finally {
+    $client.Dispose()
+  }
+}
+
+function Wait-ForCar([string]$Adb, [int]$TimeoutSec = 7200, [int]$PollSec = 8) {
+  # An unattended deployment is pinned to one explicitly configured target.
+  $serial = if (Test-Path -LiteralPath $CarHintFile -PathType Leaf) {
+    ([string](Get-Content -LiteralPath $CarHintFile -Raw)).Trim()
+  }
+  if (-not $serial -or $serial -notmatch '^[a-zA-Z0-9][a-zA-Z0-9.-]*:5555$' -or (Test-IsEmulator $serial)) {
+    throw 'Set .car-adb-serial to the target head unit in <host>:5555 form before waiting.'
+  }
+  $hostName = $serial -replace ':5555$', ''
+  $deadline = (Get-Date).AddSeconds($TimeoutSec)
+  Write-Host "Waiting for the configured head unit until $deadline ..."
+  while ((Get-Date) -lt $deadline) {
+    $attached = Get-AdbRows $Adb | Where-Object { $_.Status -eq 'device' -and $_.Serial -eq $serial }
+    if ($attached) {
+      if (Test-Mmi $Adb $serial) { return $serial }
+    } elseif (Test-TcpPort $hostName 5555 500) {
+      Connect-Adb $Adb $serial
+      if ((Wait-AdbDevice $Adb $serial 6) -and (Test-Mmi $Adb $serial)) { return $serial }
+    }
+    Start-Sleep -Seconds $PollSec
+  }
+  throw "Timed out waiting for Haval H6 after $([math]::Round($TimeoutSec / 60)) minutes."
+}
+
 function Save-CarSerial([string]$Serial) {
   Set-Content -Path $CarHintFile -Value $Serial -NoNewline
 }

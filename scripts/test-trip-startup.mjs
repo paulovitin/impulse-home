@@ -15,6 +15,7 @@ function block(start,end) {
 }
 const java = `
 import java.util.*;
+import java.util.function.Predicate;
 class TripRecorder {
     static final String TAG="test";
     static final long BACKUP_MS=600000;
@@ -95,9 +96,14 @@ class TripRecorder {
             System.out.println("blocked="+slow+" readings="+r.seen);
             assert r.seen.size()==count*2 : "lost startup telemetry";
             for(int i=0;i<count;i++) assert r.seen.subList(i*2,i*2+2).equals(List.of("1","75"));
+            c.send("car.basic.driving_ready_state","x".repeat(65537));
+            c.send("car.basic.driving_ready_state","0");
+            r.worker.flush();
+            assert r.seen.size()==count*2+1 && r.seen.get(count*2).equals("0") : "oversized trip signal";
         }
     }
 }
+${read('TelemetryBatch').slice(read('TelemetryBatch').indexOf('final class TelemetryBatch'))}
 `;
 const dir=mkdtempSync(join(tmpdir(),'trip-start-'));
 try {

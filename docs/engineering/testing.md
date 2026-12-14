@@ -111,6 +111,12 @@ checks. The runner gives each scenario one repetition and keeps the paired
 lamp performance experiment separate. A failed test leaves a partial report
 on disk while the other scenarios run. A complete run can still have failures.
 Check `results[].passed` and the process exit status.
+On a failure the instrumentation samples focus before closing the activity.
+The optional
+`results[].focus` records a component, a known system dialog or a short
+status. It omits free-form window titles. On a new emulator, acknowledge
+Android's full-screen help prompt (`ImmersiveModeConfirmation`) before
+rerunning the failed scenarios. Keep the first report for comparison.
 
 Use `--only mediasession,projectionmedia` for a short run. Add `--snapshots`
 to save PNGs from `widgets`, `settings`, `openingmotion`, `power3d`, `powerpacks`,
@@ -320,6 +326,10 @@ Require `result=PASS` and `INSTRUMENTATION_CODE: -1`. The scenario reopens
 SQLite files, injects insert and checkpoint failures and schedules a map write
 between reads. The tests simulate a storage grant by changing a context
 wrapper. They do not kill the OS process or exercise the permission dialog.
+The same run checks short snapshot reads, route limits with pending points,
+image bounds, artwork filtering, colliding export names and decoding raw
+Snappy blocks on Android. On the host, `LegacyBlockTest` uses the JVM
+fixture writer to check valid blocks, malformed input and the byte budget.
 
 `pwsh -NoProfile -File scripts/test-install-update.ps1` runs the two install
 helpers against an in-process ADB substitute. It checks successful updates,
@@ -777,6 +787,8 @@ CI (`.github/workflows/ci.yml`) runs two jobs: `tests` (the Node suite, with the
 token exists) and `android` (`assembleDebug` and the JVM tests, built without the bundle: that proves
 the code compiles and the logic passes, not that the models load). The Android job also
 runs the APK checker tests and scans the debug APK for web dependencies and splash assets.
+If the asset token is present, a failed fetch fails the tests job. Without
+the token, CI runs the public subset and lists the skipped asset checks.
 
 ### Keeping the base current
 

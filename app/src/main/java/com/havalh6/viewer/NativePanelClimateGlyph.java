@@ -11,7 +11,6 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.view.Gravity;
 import android.widget.TextView;
 
 /** Climate symbols on a 24-point grid, with the original masked airflow artwork when available. */
@@ -73,11 +72,6 @@ final class NativePanelClimateGlyph extends Drawable {
             case 2: return Kind.FEET;
             default: return Kind.FEET_GLASS;
         }
-    }
-
-    void centerIn(TextView button) {
-        button.setForegroundGravity(Gravity.CENTER);
-        button.setForeground(this);
     }
 
     void besideText(TextView button) {

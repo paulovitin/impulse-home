@@ -114,8 +114,32 @@ function Start-Sleep { throw 'Unexpected polling after signature mismatch' }
   } finally {
     Remove-Item -Recurse -Force -LiteralPath $watch.FullName
   }
+  # The waiting scripts must never switch to another connected unit.
+  $CarHintFile = "$apk.serial"
+  function Get-AdbRows { [pscustomobject]@{Serial='other.example:5555'; Status='device'} }
+  function Test-Mmi { $true }
+  function Get-CarLan { throw 'Unexpected discovery' }
+  function Test-TcpPort { $true }
+  function Connect-Adb([string]$Adb, [string]$Target) {
+    if ($Target -ne 'chosen.example:5555') { throw 'Unexpected target' }
+  }
+  function Wait-AdbDevice([string]$Adb, [string]$Serial) { $Serial -eq 'chosen.example:5555' }
+  try {
+    foreach ($bad in $null, '', 'emulator-5554', 'other.example:1234', 'one.example:5555 two.example:5555') {
+      if ($null -ne $bad) { Set-Content -LiteralPath $CarHintFile -Value $bad }
+      $errorMessage = ''
+      try { $null = Wait-ForCar Invoke-TestBridge -TimeoutSec 1 }
+      catch { $errorMessage = $_.Exception.Message }
+      if ($errorMessage -notmatch '\.car-adb-serial') { $failures += 'Missing or invalid local destination accepted' }
+    }
+    Set-Content -LiteralPath $CarHintFile -Value 'chosen.example:5555'
+    $target = Wait-ForCar Invoke-TestBridge -TimeoutSec 1
+    if ($target -ne 'chosen.example:5555') { $failures += 'Switched to another device' }
+  } finally {
+    Remove-Item -LiteralPath $CarHintFile -ErrorAction SilentlyContinue
+  }
   if ($failures) { throw ($failures -join [Environment]::NewLine) }
-  Write-Host "$cases installer cases and one watcher case passed."
+  Write-Host "$cases installer cases, one watcher case and six destination cases passed."
 } finally {
   Remove-Item -LiteralPath $apk
 }

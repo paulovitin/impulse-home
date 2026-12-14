@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -77,7 +76,6 @@ final class TripRecorder implements TripEngine.Listener {
     private long pendingStartMs;
     private long lastCheckpointAt;
     private long lastTickElapsed;
-    private String lastReadyRaw;
     private volatile String liveJson = "";
     private boolean gpsOn;
 
@@ -85,9 +83,14 @@ final class TripRecorder implements TripEngine.Listener {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (intent == null) return;
-            String key = intent.getStringExtra("key");
-            String value = intent.getStringExtra("value");
-            if (key == null || value == null) return;
+            String key, value;
+            try {
+                key = intent.getStringExtra("key");
+                value = intent.getStringExtra("value");
+            } catch (RuntimeException malformedExtras) {
+                return;
+            }
+            if (!TelemetryBatch.acceptsBroadcast(key, value)) return;
             if (!KEYS.contains(key) && !TripEngine.RAW_KEYS.contains(key)) return;
             onSignal(key, value, now());
         }
@@ -304,6 +307,7 @@ final class TripRecorder implements TripEngine.Listener {
         if (s == null) return exportJson = exportError("unavailable");
         if (only != null && only.isEmpty()) return exportJson = exportError("empty");
         if (!PersistBackup.hasPermission(app)) return exportJson = exportError("permission");
+        TripExportLink.stop();
         exportJson = "{\"state\":\"running\"}";
         exportThread = new Thread(() -> runExport(s, only), "h6-trip-export");
         exportThread.setPriority(Thread.MIN_PRIORITY);
@@ -314,29 +318,18 @@ final class TripRecorder implements TripEngine.Listener {
     private void runExport(TripStore s, java.util.Set<Long> only) {
         long t = now();
         java.io.File dir = new java.io.File(PersistBackup.dir(), TripExport.DIR);
-        String stem = TripExport.fileStem(t);
-        java.io.File json = new java.io.File(dir, stem + ".json");
-        java.io.File csv = new java.io.File(dir, stem + ".csv");
-        java.io.File jsonTmp = new java.io.File(dir, stem + ".json.tmp");
-        java.io.File csvTmp = new java.io.File(dir, stem + ".csv.tmp");
-        java.io.File zip = new java.io.File(dir, stem + ".zip");
-        java.io.File zipTmp = new java.io.File(dir, stem + ".zip.tmp");
-        try {
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("mkdirs " + dir);
+        try (TripExport.Publication files = new TripExport.Publication(dir, t)) {
+            java.io.File json = files.json, csv = files.csv, zip = files.zip;
             TripStore.ExportCount n;
             try (java.io.Writer jw = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
-                         new java.io.FileOutputStream(jsonTmp), java.nio.charset.StandardCharsets.UTF_8), 64 * 1024);
+                         new java.io.FileOutputStream(files.jsonTmp), java.nio.charset.StandardCharsets.UTF_8), 64 * 1024);
                  java.io.Writer cw = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
-                         new java.io.FileOutputStream(csvTmp), java.nio.charset.StandardCharsets.UTF_8))) {
+                         new java.io.FileOutputStream(files.csvTmp), java.nio.charset.StandardCharsets.UTF_8))) {
                 // A BOM, so a spreadsheet opens the place names as UTF-8.
                 cw.write('\ufeff');
                 n = s.exportTrips(jw, cw, t, only);
             }
-            // Renamed only once complete: a half-written export never looks like one.
-            if (!jsonTmp.renameTo(json) || !csvTmp.renameTo(csv)) throw new java.io.IOException("rename");
-            // Both in one zip for ENVIAR POR BLUETOOTH (TripExportProvider).
-            TripExport.zip(zipTmp, json, csv);
-            if (!zipTmp.renameTo(zip)) throw new java.io.IOException("rename zip");
+            files.publish();
             android.media.MediaScannerConnection.scanFile(app,
                     new String[]{json.getAbsolutePath(), csv.getAbsolutePath(), zip.getAbsolutePath()}, null, null);
             JSONObject o = new JSONObject();
@@ -355,12 +348,9 @@ final class TripRecorder implements TripEngine.Listener {
             o.put("bytes", json.length() + csv.length());
             o.put("ms", now() - t);
             exportJson = o.toString();
-            Log.w(TAG, "trips exported: " + exportJson);
+            Log.w(TAG, "trip export complete");
         } catch (Exception e) {
-            Log.w(TAG, "trip export failed", e);
-            jsonTmp.delete();
-            csvTmp.delete();
-            zipTmp.delete();
+            Log.w(TAG, "trip export failed");
             exportJson = exportError("write");
         }
     }
@@ -396,7 +386,8 @@ final class TripRecorder implements TripEngine.Listener {
             o.put("links", arr);
             return o.toString();
         } catch (Exception e) {
-            Log.w(TAG, "export link failed", e);
+            TripExportLink.stop();
+            Log.w(TAG, "export link failed");
             return exportError("failed");
         }
     }
@@ -421,7 +412,7 @@ final class TripRecorder implements TripEngine.Listener {
             pending.clear();
             pendingStartMs = startMs;
         }
-        Log.w(TAG, "trip opened " + startMs);
+        Log.w(TAG, "trip opened");
     }
 
     @Override
@@ -442,7 +433,7 @@ final class TripRecorder implements TripEngine.Listener {
     public void onTripClosed(TripSummary summary) {
         TripStore s = store;
         if (s == null) return;
-        closeBatch(s, summary, pending, task -> worker.postDelayed(task, CHECKPOINT_MS), () -> tripSaved(summary));
+        closeBatch(s, summary, pending, task -> worker.postDelayed(task, CHECKPOINT_MS), this::tripSaved);
     }
 
     static void closeBatch(TripStore s, TripSummary summary, List<TripPoint> pending,
@@ -472,13 +463,10 @@ final class TripRecorder implements TripEngine.Listener {
         }
     }
 
-    private void tripSaved(TripSummary summary) {
+    private void tripSaved() {
         TripMapWorker m = maps;
         if (m != null) m.sweepSoon(5_000L);
-        Log.w(TAG, String.format(Locale.US,
-                "trip closed %d: %.1f km (int %.2f, odo jumps %d) fuel %.2f L out %.2f kWh in %.2f kWh ev %.0f%% raw=%s",
-                summary.startMs, summary.km, summary.kmIntegrated, summary.odoJumps, summary.fuelL,
-                summary.kwhOut, summary.kwhIn, summary.evShare() * 100, summary.rawLast));
+        Log.w(TAG, "trip closed");
     }
 
     @Override
@@ -488,8 +476,6 @@ final class TripRecorder implements TripEngine.Listener {
         s.insertStop(startMs, stop);
         RangeLedger l = ledger;
         if (l != null && TripStop.CHARGE.equals(stop.kind)) l.onCharge();
-        Log.w(TAG, String.format(Locale.US, "trip stop %d: %s %.0f%% -> %.0f%% (%.1f)",
-                startMs, stop.kind, stop.before, stop.after, stop.amount));
     }
 
     @Override
@@ -497,8 +483,6 @@ final class TripRecorder implements TripEngine.Listener {
         TripStore s = store;
         if (s == null) return;
         s.insertSetting(startMs, setting);
-        Log.w(TAG, String.format(Locale.US, "trip setting %d: %s at %.2f km",
-                startMs, setting.label(), setting.km));
     }
 
     @Override
@@ -509,7 +493,7 @@ final class TripRecorder implements TripEngine.Listener {
         }
         if (s == null) return;
         s.discardTrip(startMs);
-        Log.w(TAG, "trip discarded " + startMs);
+        Log.w(TAG, "trip discarded");
     }
 
     // ── internals (worker thread) ──────────────────────────────────────────
@@ -521,11 +505,6 @@ final class TripRecorder implements TripEngine.Listener {
         if (TripEngine.KEY_NAV.equals(key)) {
             onNavigation(value, t);
             return;
-        }
-        if (TripEngine.KEY_READY.equals(key) && !value.equals(lastReadyRaw)) {
-            // The car publishes more than 0 / 1; the raw values are what a drive log needs.
-            lastReadyRaw = value;
-            Log.w(TAG, "ready " + value);
         }
         boolean wasOpen = engine.isOpen();
         engine.onSignal(key, value, t);
@@ -661,7 +640,7 @@ final class TripRecorder implements TripEngine.Listener {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_MIN_MS, 0f, gps, thread.getLooper());
             gpsOn = true;
         } catch (SecurityException | IllegalArgumentException e) {
-            Log.w(TAG, "GPS updates unavailable: " + e.getMessage());
+            Log.w(TAG, "GPS updates unavailable");
         }
     }
 

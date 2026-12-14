@@ -13,7 +13,10 @@ const sql = (prefix, text = store) => {
 };
 
 function checkClose(text) {
-    const close = text.slice(text.indexOf('void insertTrip('), text.indexOf('void deleteOrphanPoints('));
+    const start = text.indexOf('void insertTrip(');
+    const end = text.indexOf('\n    }', start);
+    assert(start >= 0 && end > start);
+    const close = text.slice(start, end);
     let position = -1;
     for (const step of ['db.beginTransaction()', 'v.put("route", route)',
         'db.insertWithOnConflict("trips", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1',

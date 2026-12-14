@@ -9,6 +9,16 @@
     boolean appendPoints(long,java.util.List);
     void setTripPlaces(long,java.lang.String,java.lang.String);
     void pruneCycles(int);
+    double[][] fixes(long,int);
+    java.lang.String tripJson(long,int);
+    java.lang.String livePointsJson(long,long,int,java.util.List);
+}
+-keep,allowoptimization class com.havalh6.viewer.NetworkInput {
+    static android.graphics.Bitmap image(byte[],int);
+}
+-keep,allowoptimization class com.havalh6.viewer.TripExport$Publication { !private *; }
+-keep,allowoptimization class com.havalh6.viewer.LegacyLevelDb {
+    static byte[] decodeSnappy(byte[],int,int,int);
 }
 -keep,allowoptimization class com.havalh6.viewer.PersistBackup {
     static boolean armed(...);

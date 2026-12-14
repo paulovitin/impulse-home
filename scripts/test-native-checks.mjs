@@ -1,7 +1,7 @@
 // Importing the runner here must never contact adb.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checks, passed} from './native-checks.mjs';
+import {checks, focusedWindow, passed} from './native-checks.mjs';
 import {mergeChecks} from './merge-native-checks.mjs';
 
 const file = '../app/src/androidTest/java/com/havalh6/viewer/NativeBenchmark.java';
@@ -14,6 +14,12 @@ assert.deepEqual(new Set(entries), modes);
 assert.equal(entries[entries.indexOf('desktopcamera') + 1], 'driving');
 const result = 'INSTRUMENTATION_RESULT: result=PASS';
 const exit = 'INSTRUMENTATION_CODE: -1';
+const focusLine = 'INSTRUMENTATION_RESULT: focus=';
+for (const focus of ['ImmersiveModeConfirmation', 'com.example/.ExampleActivity', 'none', 'unknown']) {
+  assert.equal(focusedWindow('error\n' + focusLine + focus + '\r\n' + exit), focus);
+}
+assert.equal(focusedWindow(focusLine + 'private title'), 'unavailable');
+assert.equal(focusedWindow('INSTRUMENTATION_FAILED: Process crashed'), 'unavailable');
 assert(passed(result + '\n' + exit));
 assert(passed('INSTRUMENTATION_STATUS_CODE: 1\r\n' + result + '\r\n' + exit + '\r\n'));
 for (const broken of [

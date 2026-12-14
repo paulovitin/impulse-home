@@ -49,15 +49,17 @@ jobs:
       - name: Work out the version
         id: v
         run: |
-          VER="${GITHUB_REF_NAME#v}"
-          BASE="${VER%%-*}"
-          IFS=. read -r MA MI PA <<< "$BASE"
-          # Strict on purpose: later steps interpolate this value into shell commands.
-          if [[ ! "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+          # Reserve two decimal digits each for minor and patch. Bound major before arithmetic.
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::tag must look like v1.2.3 or v1.2.3-preview.1"; exit 1
           fi
+          CODE=$((BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3]))
+          if (( CODE < 1 || CODE > 2147483647 )); then
+            echo "::error::versionCode must be a positive signed 32-bit integer"; exit 1
+          fi
+          VER="${GITHUB_REF_NAME#v}"
           echo "version=$VER" >> "$GITHUB_OUTPUT"
-          echo "code=$((MA * 10000 + MI * 100 + PA))" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
           if [[ "$VER" == *-* ]]; then echo "channel=preview" >> "$GITHUB_OUTPUT"; else echo "channel=stable" >> "$GITHUB_OUTPUT"; fi
 
       - name: Fetch the pinned asset bundle

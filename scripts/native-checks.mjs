@@ -25,6 +25,11 @@ export function passed(log) {
     && !/^INSTRUMENTATION_(?:FAILED|ABORTED|RESULT: (?:error|shortMsg)=)/m.test(log);
 }
 
+export function focusedWindow(log) {
+  return log.match(/^INSTRUMENTATION_RESULT: focus=(ImmersiveModeConfirmation|unknown|none|[\w.]+\/[\w.$]+)\r?$/m)?.[1]
+    ?? 'unavailable';
+}
+
 const pkg = 'com.havalh6.viewer.nativepreview';
 const runner = pkg + '.test/com.havalh6.viewer.NativeBenchmark';
 
@@ -78,6 +83,7 @@ function main() {
           const status = log.split(/\r?\n/).filter(line => line.startsWith('INSTRUMENTATION_STATUS: '));
           if (status.length) result.status = status.map(line => line.slice('INSTRUMENTATION_STATUS: '.length));
         } else {
+          result.focus = focusedWindow(log);
           // Retain the assertion and root cause even for long minified stack traces.
           const failure = log.search(/^INSTRUMENTATION_(?:FAILED|ABORTED|RESULT: (?:error|shortMsg)=)/m);
           const detail = failure >= 0 ? log.slice(failure) : log;
@@ -85,6 +91,9 @@ function main() {
         }
       } catch (error) {
         console.error(error.message);
+      }
+      if (!result.passed) {
+        console.error('Window focus at failure', result.focus ?? 'unavailable');
       }
       report.results.push(result);
       save();

@@ -24,14 +24,10 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
-import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
 import java.util.function.BooleanSupplier;
 
 /** Exercises the real desktop against local fixtures in a window on the preview activity. */
-final class NativeWallpaperCheck implements NativeDesktopView.Host {
+final class NativeWallpaperCheck extends NativeDesktopFixture {
     private static final String TODAY = "assets/backgrounds/wallhaven-3kkrj9.jpg";
     private static final String ARCHIVE = "assets/backgrounds/wallhaven-0jxevy.jpg";
     private static final String FAVORITE = "assets/backgrounds/wallhaven-47j39o.jpg";
@@ -39,20 +35,12 @@ final class NativeWallpaperCheck implements NativeDesktopView.Host {
     private static final String SEARCH = "assets/backgrounds/wallhaven-483k3k.jpg";
     private static final Uri LOCAL = Uri.parse("content://com.havalh6.viewer.test.wallpaper/document/local");
 
-    private final NativeBenchmark test;
-    private final MainActivity activity;
-    private final String prefName = "wallpaper-check-" + UUID.randomUUID();
-    private final SharedPreferences prefs;
-    private FrameLayout window;
-    private NativeDesktopView desktop;
     private ImageView background;
     private int commits;
     private boolean railHidden;
 
     private NativeWallpaperCheck(NativeBenchmark test, MainActivity activity) {
-        this.test = test;
-        this.activity = activity;
-        prefs = activity.getSharedPreferences(prefName, Context.MODE_PRIVATE);
+        super(test, activity, "wallpaper-check-");
     }
 
     static void verify(NativeBenchmark test, MainActivity activity, NativeHome home) throws Exception {
@@ -339,25 +327,6 @@ final class NativeWallpaperCheck implements NativeDesktopView.Host {
         return null;
     }
 
-    private void close() {
-        try {
-            ui(() -> {
-                try {
-                    if (desktop != null) desktop.release();
-                } finally {
-                    if (window != null && window.getParent() instanceof ViewGroup) {
-                        ((ViewGroup) window.getParent()).removeView(window);
-                    }
-                }
-                return null;
-            });
-        } finally {
-            boolean flushed = prefs.edit().commit();
-            boolean removed = activity.deleteSharedPreferences(prefName);
-            require(flushed && removed, "Could not remove the isolated wallpaper preferences");
-        }
-    }
-
     private void await(String message, BooleanSupplier condition) {
         long deadline = SystemClock.uptimeMillis() + 5000L;
         do {
@@ -367,27 +336,6 @@ final class NativeWallpaperCheck implements NativeDesktopView.Host {
             SystemClock.sleep(60L);
         } while (SystemClock.uptimeMillis() < deadline);
         throw new AssertionError(message);
-    }
-
-    private <T> T ui(Callable<T> action) {
-        FutureTask<T> task = new FutureTask<>(action);
-        test.runOnMainSync(task);
-        try {
-            return task.get();
-        } catch (ExecutionException error) {
-            throw new AssertionError(error.getCause());
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError(error);
-        }
-    }
-
-    private static FrameLayout.LayoutParams full() {
-        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-    }
-
-    private static void require(boolean condition, String message) {
-        if (!condition) throw new AssertionError(message);
     }
 
     @Override public void onCard(String type) {}

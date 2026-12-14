@@ -429,17 +429,6 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 + " AND start_ms NOT IN (" + keep + ")");
     }
 
-    /**
-     * Drops samples that belong to no stored trip and are not the open one --
-     * left behind by a trip that was discarded while its points were buffered.
-     */
-    void deleteOrphanPoints(long openStartMs) {
-        getWritableDatabase().execSQL("DELETE FROM trip_points WHERE start_ms NOT IN"
-                + " (SELECT start_ms FROM trips) AND start_ms != ?", new Object[]{openStartMs});
-        getWritableDatabase().execSQL("DELETE FROM trip_settings WHERE start_ms NOT IN"
-                + " (SELECT start_ms FROM trips) AND start_ms != ?", new Object[]{openStartMs});
-    }
-
     // ── Map snapshot and place names (TripMapWorker) ─────────────────────────
 
     /** A closed trip still missing its map snapshot (NULL path) or its place names (NULL start_place). */
@@ -480,24 +469,26 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         return out;
     }
 
-    /** {lats, lons} of the trip's GPS samples in time order, strided down to at most {@code max}. */
+    // Space the selected indices across the entire route. With one slot keep the latest fix.
+    static int sampleIndex(int index, int count, int total) {
+        assert index >= 0 && index < count && count <= total;
+        return count == 1 ? total - 1 : (int) ((long) index * (total - 1) / (count - 1));
+    }
+
+    /** {lats, lons} of the trip's GPS samples in time order, limited to {@code max}. */
     double[][] fixes(long startMs, int max) {
-        java.util.ArrayList<double[]> pts = new java.util.ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT lat, lon FROM trip_points WHERE start_ms = ? AND lat IS NOT NULL AND lon IS NOT NULL ORDER BY t",
                 new String[]{String.valueOf(startMs)})) {
-            int stride = Math.max(1, (int) Math.ceil(c.getCount() / (double) Math.max(1, max)));
-            int i = 0;
-            while (c.moveToNext()) {
-                if (i++ % stride == 0 || c.isLast()) pts.add(new double[]{c.getDouble(0), c.getDouble(1)});
+            int total = c.getCount(), count = Math.min(total, Math.max(0, max));
+            double[][] out = new double[2][count];
+            for (int i = 0; i < count; i++) {
+                c.moveToPosition(sampleIndex(i, count, total));
+                out[0][i] = c.getDouble(0);
+                out[1][i] = c.getDouble(1);
             }
+            return out;
         }
-        double[][] out = new double[2][pts.size()];
-        for (int k = 0; k < pts.size(); k++) {
-            out[0][k] = pts.get(k)[0];
-            out[1][k] = pts.get(k)[1];
-        }
-        return out;
     }
 
     /** File name inside trip-maps/, or "" when the trip has no map to draw. */
@@ -615,10 +606,9 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 "SELECT lat, lon, kmh, kw, fuel_mode, fuel_rate, alt, t FROM trip_points"
                         + " WHERE start_ms = ? AND lat IS NOT NULL AND lon IS NOT NULL ORDER BY t",
                 new String[]{String.valueOf(startMs)})) {
-            int stride = Math.max(1, (int) Math.ceil(c.getCount() / (double) Math.max(1, max)));
-            int i = 0;
-            while (c.moveToNext()) {
-                if (i++ % stride != 0 && !c.isLast()) continue;
+            int total = c.getCount(), count = Math.min(total, max);
+            for (int i = 0; i < count; i++) {
+                c.moveToPosition(sampleIndex(i, count, total));
                 JSONArray p = new JSONArray();
                 p.put(round(c.getDouble(0), 5));
                 p.put(round(c.getDouble(1), 5));
@@ -782,7 +772,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         return out.toString();
     }
 
-    /** One trip with its samples, strided down to at most {@code maxPoints}. */
+    /** One trip with its samples, limited to {@code maxPoints}. */
     String tripJson(long startMs, int maxPoints) {
         try {
             JSONObject trip = tripWithRoute(startMs, false);
@@ -792,11 +782,9 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             try (Cursor c = getReadableDatabase().rawQuery(
                     "SELECT t, lat, lon, alt, kmh, kw, fuel_mode, fuel_rate, ice, km FROM trip_points"
                             + " WHERE start_ms = ? ORDER BY t", new String[]{String.valueOf(startMs)})) {
-                int n = c.getCount();
-                int stride = Math.max(1, (int) Math.ceil(n / (double) Math.max(1, maxPoints)));
-                int i = 0;
-                while (c.moveToNext()) {
-                    if (i++ % stride != 0 && !c.isLast()) continue;
+                int total = c.getCount(), count = Math.min(total, maxPoints);
+                for (int i = 0; i < count; i++) {
+                    c.moveToPosition(sampleIndex(i, count, total));
                     pts.put(pointRow(c));
                 }
             }
@@ -926,44 +914,35 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
     }
 
     /**
-     * The open trip's points after {@code afterT}, for the live map: what is saved
-     * (thinned by stride to {@code maxPoints}) followed by what the recorder still
-     * holds, so the route is a second behind rather than a flush (30 points) behind.
+     * At most {@code maxPoints} across the saved and pending points after {@code afterT}.
      * {@code held} was copied BEFORE this query: a flush in between shows the same
      * points in both, and they are dropped by time here instead of being lost.
      */
     String livePointsJson(long startMs, long afterT, int maxPoints, List<TripPoint> held) {
         try {
             JSONArray pts = new JSONArray();
-            long lastT = afterT;
             try (Cursor c = getReadableDatabase().rawQuery(
                     "SELECT t, lat, lon, alt, kmh, kw, fuel_mode, fuel_rate, ice, km FROM trip_points"
                             + " WHERE start_ms = ? AND t > ? ORDER BY t",
                     new String[]{String.valueOf(startMs), String.valueOf(afterT)})) {
-                int n = c.getCount();
-                int stride = Math.max(1, (int) Math.ceil(n / (double) Math.max(1, maxPoints)));
-                int i = 0;
-                while (c.moveToNext()) {
-                    if (i++ % stride != 0 && !c.isLast()) continue;
-                    pts.put(pointRow(c));
-                    lastT = c.getLong(0);
+                int stored = c.getCount();
+                long lastT = c.moveToLast() ? c.getLong(0) : afterT;
+                List<TripPoint> tail = new java.util.ArrayList<>(held.size());
+                for (TripPoint point : held) {
+                    if (point.t <= lastT) continue;
+                    tail.add(point);
+                    lastT = point.t;
                 }
-            }
-            for (TripPoint p : held) {
-                if (p.t <= lastT) continue;
-                JSONArray row = new JSONArray();
-                row.put(p.t);
-                row.put(num(p.lat));
-                row.put(num(p.lon));
-                row.put(num(p.alt));
-                row.put(num(p.kmh));
-                row.put(num(p.kw));
-                row.put(p.fuelMode);
-                row.put(num(p.fuelRate));
-                row.put(p.ice);
-                row.put(num(p.km));
-                pts.put(row);
-                lastT = p.t;
+                int total = stored + tail.size(), count = Math.min(total, maxPoints);
+                for (int i = 0; i < count; i++) {
+                    int index = sampleIndex(i, count, total);
+                    if (index < stored) {
+                        c.moveToPosition(index);
+                        pts.put(pointRow(c));
+                    } else {
+                        pts.put(pointRow(tail.get(index - stored)));
+                    }
+                }
             }
             JSONObject out = new JSONObject();
             out.put("points", pts);
@@ -972,6 +951,11 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         } catch (JSONException e) {
             return "null";
         }
+    }
+
+    private static JSONArray pointRow(TripPoint p) throws JSONException {
+        return new JSONArray().put(p.t).put(num(p.lat)).put(num(p.lon)).put(num(p.alt))
+                .put(num(p.kmh)).put(num(p.kw)).put(p.fuelMode).put(num(p.fuelRate)).put(p.ice).put(num(p.km));
     }
 
     /** [t, lat, lon, alt, kmh, kw, fuelMode, fuelRate, ice, km], as the page reads a point. */

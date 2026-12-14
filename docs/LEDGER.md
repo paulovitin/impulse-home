@@ -8,6 +8,8 @@ The [phase 4 results](#phase-4--counterexample-tests) track changes to the
 recorder, backups, GPS and installers. All 12 original regression cases pass.
 The [phase 5 results](#phase-5--explicit-transitions) cover the five
 cross-module transition rules.
+The [phase 6 results](#phase-6--fixes-and-removals) cover the remaining
+correctness findings, privacy, dependencies and verified removals.
 See [local checks](AGENTS.md#local-checks) for the short commands.
 
 The [six review passes](#module-verdicts) originally produced **36 findings** across
@@ -624,3 +626,96 @@ with the phase 4 bounds and Java assertions enabled (`crit-final.log`).
 
 The host simulates the command transport and GPU upload. On-car behavior,
 rendering cost and startup time are **not verified**.
+
+## Phase 6 · Fixes and removals
+
+This phase starts from the phase 5 tree. Local evidence is under
+`build/prove-and-prune-00c7158/phase6/`. The baseline line numbers above
+still refer to the original revision. The changes to sharing, logging, data
+limits, version validation, authenticated asset fetches and deployment
+configuration were approved before implementation.
+
+### Data and dependencies
+
+| Finding | Evidence and status |
+|---|---|
+| **C1–C5, C10–C11** | Retested the phase 4 and 5 fixes. Both Android previews passed the recovery, checkpoint, READY, GPS and concurrency cases. `psFinal6.log` records 77 installer cases, one watcher case and six destination cases with simulated ADB. |
+| **S1** | A dependency check rejected 0.4. The updated 0.5 passed the JVM migration fixtures, then failed on Android 9 with `NoSuchFieldError` for an Unsafe field (`androidCheck6.log`). The Android reader now decodes [raw Snappy blocks](https://github.com/google/snappy/blob/main/format_description.txt) within the input slice, 4 MiB block limit and remaining migration budget. The 0.5 writer stays on the test classpath only (`runtime-final.log`, `test-deps-final.log`). `LegacyBlockTest` compared 42 generated blocks, rejected truncated and over-budget input and covered all three copy widths. `LegacyBlock` passed on both Android builds. |
+| **S2** | The lock and the local install now resolve Sharp 0.35.6 through both paths and ndarray-pixels 5.2.0. The registry audit went from two high entries to zero reported entries (`npm-before.json`, `npm-after.json`, `npm-root-audit.json`). This covers the npm dependency tree at the time of the run. |
+| **C8** | `export6red.log` reproduced same-second collisions and incomplete publication. `TripExportTest` writes three sets within one second, checks ZIP entries and obstructs each of the three moves. `ExportFiles` on Android preserved both completed sets and the occupied target. Lint rejected a move that needed API 26. The replacement checks destinations and uses same-volume renames. A concurrent external writer, process death between moves or failed cleanup can leave partial sets. Crash atomicity is **not verified**. |
+| **C9** | The original server failed elapsed-time, accepted-socket and metadata checks (`boundaries-red.log`). Closing the QR, starting another link and expiry close the session. `TripExportLinkTest` exercised a registered socket, the elapsed deadline, timed closure and incomplete or oversized requests. Phone downloads over Wi-Fi and Bluetooth sharing are **not verified** for this revision. |
+| **C6, A3** | The Android test failed on a 600-point route (`points6red.log`). One sampler now covers the compact route, GPS fixes, detail and live points, including pending samples. One slot keeps the newest point. Two or more retain both ends. `PointLimits` passed on both builds. Full export still reads every retained sample. |
+
+### Privacy and tooling
+
+| Finding | Evidence and status |
+|---|---|
+| **S3** | Updated [outbound requests and storage](vehicle-data/signals-and-limits.md#what-leaves-the-head-unit). The log checks initially reported media queries, place labels, timestamps and raw trip data. Independent review found two remaining media signatures and a cover path. The expanded check caught all three before removal (`media-red.log`, `media-green.log`). `test-private-logs.mjs` and the debug receiver test now pass. Debug calibration permits short numeric door, window and speed values. These checks cover selected log sites. They cannot certify every framework or vendor log. |
+| **S4** | **Partial.** The two exported receivers still accept unauthenticated broadcasts for compatibility with the publisher. The in-memory tests rejected malformed extras, oversized readings and local-only flags while preserving ordinary readings (`vehicle-command-contract-green.log`, `trip-startup-green.log`). An installed sender can still fabricate plausible values. Sender authentication and integration with the companion are **not verified**. |
+| **S5** | Network response limits are 8 MiB for downloaded artwork, 1 MiB for tiles, 2 MiB for lyric responses and 256 KiB for place lookups. Pixel limits are 4,194,304 for artwork and 1,048,576 for tiles. `NetworkInputTest`, the Android `ImageLimits` case, QR metadata tests and `boundaries-green.log` cover the new checks. These tests used local inputs. Images supplied by local files and binders are outside these network limits. |
+| **C7, M2** | `flow-red.log` caught nine invalid tags and a failed authenticated fetch that returned success. `test-workflows.mjs` runs the actual shell blocks locally with 15 tag cases and three simulated asset-fetch outcomes. A missing token still permits the public suite. Publishing and a hosted CI run are **not verified**. |
+| **S6** | Both waiting scripts failed the original address check (`network-red.log`). A simulated second device showed that discovery could override the destination (`dest-red.log`). The shared wait function now requires the ignored `.car-adb-serial` setting and accepts only that target. The repository scan rejects private IPv4 targets. LAN discovery and installation on the head unit are **not verified**. |
+| **M3, M7** | Documented the optional Playwright setup and thumbnail output, the native trim selection and the current climate contract. Link checks passed. Thumbnail regeneration is **not verified**. |
+| **M4** | The Android restore tests cover actual SQLite merges. The host restore harness now runs the production request class with stand-in asset types. Removing the release of the held reference failed the second take (`ownership-negative.log`). Two ownership checks moved out of a JVM fixture that used a private Filament constructor. |
+| **M5** | Four clean-emulator checks failed with a full-screen prompt. Probing after teardown sometimes identified the launcher instead (`uiCases6.log`). Recording before teardown identified `ImmersiveModeConfirmation` in `focusBeforeClose6.log`. After acknowledging it, transitions, navigation, wallpaper and editor gallery passed (`uiAfterPrompt6.json`). The runner does not hide or retry failures. |
+| **M6** | `inventory-red.log` reproduced a stale summary. Inventory-only generation now clears it (`inventory-green.log`). Both formal reports include a source digest. Independent review identified a missing TLC configuration file. A configuration-only edit now prevents writing stale results (`config-red.log`, `config-green.log`). |
+
+### Deletions and remaining work
+
+R8 usage, resource reachability, lint and reference searches identified
+120 unused lines in five files (E1, `unused-before.log`, `dead-lines.tsv`).
+The unused artwork predicate accounted for four additional lines
+(`art-unused.log`). The scan found Android test calls to `setSplitRatio`.
+The other eight launcher methods have no local calls, but the class has
+a keep rule and external callers are **not verified**. The public methods
+remain in place (A1, `bridge-uses.log`).
+
+The duplicate comparison (`clones-before.log`) matched navigation icons,
+artwork checks and the shared weather labels (A2). The JVM tests check
+direction fallback and preserve the two different unknown-weather labels.
+Android checked recycled images and thumbnail sizes. The four GLB helpers
+matched byte for byte before extraction (A4). The shared implementation
+matched each original on 33 synthetic inputs and both vehicle bodies,
+140 comparisons in all (`glb-comparison.log`). Corrupting JSON padding
+failed the new check. The three desktop checks now share setup and teardown
+and passed with isolated preferences.
+
+Across app code, resources and build rules, 454 lines were removed and
+406 added. Tools and workflows removed 345 and added 129. Tests and test
+support removed 218 and added 640. The generated lockfile separately
+removed 661 and added 134 (`lines6.log`). These counts exclude documentation.
+
+The activity still owns many lifecycle transitions (M1). The phase 5 models
+cover specific boundaries. A broader restructuring and performance
+measurements P1–P7 remain open. The early EOF case in P3 now has a direct
+Android test (`ShortSnapshot`). It rejects a short read and releases the
+writer lock. On-car load time, frame rate, memory use and UX are **not verified**.
+
+### Phase 6 checks
+
+The public host run passed 40 Node contracts with four asset-dependent
+skips, 932 JVM tests in 118 suites, 14 Python tests and the public debug
+APK check (`ci.log`, `jvm-counts.log`). All 44 Node contracts passed with
+the local bundle (`nodeFinal6.log`). The disposable Android 9 emulator
+passed 28 scenarios in both debug and R8 builds (`androidFinal6.log`,
+`benchFinal6.log`). Two further media checks passed with synthetic
+MediaSession and projection inputs (`mediaCases6.json`). Combined with the
+four UI checks above, this covers six selected preview scenarios with
+the asset bundle. The full device suite was not rerun in this phase.
+
+Lint found three API-level errors in the first export implementation
+(`lint-red.log`). After correction there were zero errors and 151 warnings,
+one fewer unused resource than phase 5 (`lint-compare.log`). Execution on
+API 23 is **not verified**.
+
+The standard run covered 577,987 Java prefixes and 96 lifecycle states.
+The critical run covered 105,434 Java prefixes and 376 graph states with
+zero counterexamples within the checked bounds. The source digests matched.
+The counts and results matched phase 5 (`formal-comparison.log`).
+
+Independent review found the unredacted media signatures, the missing TLC
+configuration input and line counts from an earlier revision. The new
+checks reproduced the first two findings before correction. The final
+counts use the phase 5 tree. Nine local patches reproduce the phase 6
+tree in a separate Git index. Reversing the combined patch recovered
+the phase 5 tree (`patch-validation.log`).

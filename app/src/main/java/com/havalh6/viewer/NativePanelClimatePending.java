@@ -1,6 +1,6 @@
 package com.havalh6.viewer;
 
-/** Confirmation timing and comparison used by the WebView climate controls. */
+/** Confirmation timing and comparison for the native climate controls. */
 final class NativePanelClimatePending {
     static final String SEAT_LIMIT = "car.comfort_setting.seat_ventilation_max_level";
     static final String DRIVER_SEAT = "car.comfort_setting.driver_seat_ventilation_level";

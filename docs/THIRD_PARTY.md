@@ -10,15 +10,16 @@ Resolved from Maven when the APK is built. Not copied into the repository.
 | --- | --- | --- | --- |
 | Shizuku API and provider (`dev.rikka.shizuku`) | 13.1.5 | Apache-2.0 | The GWM hub's Reiniciar tile runs `/system/bin/reboot` in Shizuku's shell. |
 | [Filament, gltfio and Filament utils](https://github.com/google/filament) | 1.56.0 | Apache-2.0 | 3D rendering, glTF and HDR environments |
-| [Snappy](https://github.com/dain/snappy) (`org.iq80.snappy`) | 0.4 | Apache-2.0 | Read compressed blocks during preference migration |
 | `com.android.tools:desugar_jdk_libs` | 2.1.5 | GPL-2.0 with Classpath Exception | Java API compatibility on Android |
 
 The [paint materials](engineering/rendering-and-boot.md#animated-paint-reflections)
 adapt Filament's glTF shaders. The modified sources and Apache-2.0 license are in
 `app/src/main/materials/`. The two compiled packages are in `app/src/main/assets/materials/`.
 
-The JVM migration tests use `org.iq80.leveldb:leveldb:0.12` to generate database fixtures.
-The Android build reads these files directly. The JavaScript libraries below serve the standalone browser version.
+The JVM migration tests generate database fixtures with `org.iq80.leveldb:leveldb:0.12`
+and [Snappy](https://github.com/dain/snappy) `org.iq80.snappy:snappy:0.5` (Apache-2.0).
+Both libraries stay on the test classpath. Android reads the files directly using
+the [raw Snappy block format](https://github.com/google/snappy/blob/main/format_description.txt).
 
 ## Code and build tools
 

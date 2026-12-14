@@ -788,7 +788,8 @@ cannot re-run the wheel transform every frame.
 
 ### Reading raw values off the car
 
-Debug builds log every incoming broadcast before any decoding:
+Debug builds log short numeric calibration values for door status, window
+status and vehicle speed. Media, navigation and other readings are omitted.
 
 ```powershell
 adb -s <device> logcat -s H6Viewer | Select-String CarSignal

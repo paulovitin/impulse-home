@@ -25,28 +25,16 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
 import java.util.function.BooleanSupplier;
 
 /** Exercises the production editor and touch dispatch with an isolated desktop and local thumbnails. */
-final class NativeEditorGalleryCheck implements NativeDesktopView.Host {
+final class NativeEditorGalleryCheck extends NativeDesktopFixture {
     private static final int WALLPAPERS = 40;
     private static final String FIRST_THUMBNAIL = "assets/backgrounds/wallhaven-3kkrj9.jpg";
-    private final Instrumentation runner;
-    private final MainActivity activity;
-    private final String prefName = "editor-gallery-check-" + UUID.randomUUID();
-    private final SharedPreferences prefs;
-    private FrameLayout window;
-    private NativeDesktopView desktop;
     private String openedWidget;
 
     private NativeEditorGalleryCheck(Instrumentation runner, MainActivity activity) {
-        this.runner = runner;
-        this.activity = activity;
-        prefs = activity.getSharedPreferences(prefName, Context.MODE_PRIVATE);
+        super(runner, activity, "editor-gallery-check-");
     }
 
     static void verify(Instrumentation runner, MainActivity activity, NativeHome home) throws Exception {
@@ -552,25 +540,6 @@ final class NativeEditorGalleryCheck implements NativeDesktopView.Host {
         return true;
     }
 
-    private void close() {
-        try {
-            ui(() -> {
-                try {
-                    if (desktop != null) desktop.release();
-                } finally {
-                    if (window != null && window.getParent() instanceof ViewGroup) {
-                        ((ViewGroup) window.getParent()).removeView(window);
-                    }
-                }
-                return null;
-            });
-        } finally {
-            boolean flushed = prefs.edit().commit();
-            boolean removed = activity.deleteSharedPreferences(prefName);
-            require(flushed && removed, "Falha ao remover as preferências de teste");
-        }
-    }
-
     private void await(String message, BooleanSupplier condition) {
         long deadline = SystemClock.uptimeMillis() + 5000L;
         do {
@@ -578,27 +547,6 @@ final class NativeEditorGalleryCheck implements NativeDesktopView.Host {
             SystemClock.sleep(40L);
         } while (SystemClock.uptimeMillis() < deadline);
         throw new AssertionError(message);
-    }
-
-    private <T> T ui(Callable<T> action) {
-        FutureTask<T> task = new FutureTask<>(action);
-        runner.runOnMainSync(task);
-        try {
-            return task.get();
-        } catch (ExecutionException error) {
-            throw new AssertionError(error.getCause());
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError(error);
-        }
-    }
-
-    private static FrameLayout.LayoutParams full() {
-        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-    }
-
-    private static void require(boolean condition, String message) {
-        if (!condition) throw new AssertionError(message);
     }
 
     @Override public void onCard(String type) {}
