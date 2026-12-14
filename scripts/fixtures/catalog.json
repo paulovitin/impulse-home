@@ -1,0 +1,29 @@
+{
+  "cards": [
+    {"id": "navigation", "action": "openNavigation"},
+    {"id": "climate", "action": "openClimate"},
+    {"id": "consumption", "action": "openConsumption"},
+    {"id": "media", "action": "openMediaApp"},
+    {"id": "range", "action": "openRange"},
+    {"id": "power", "action": "openPower"},
+    {"id": "status", "action": "openVehicleStatus"},
+    {"id": "clock", "action": "openClockSettings"},
+    {"id": "wallpaper", "action": "configureWallpaper", "iconAction": "toggleCenterFill"},
+    {"id": "driveMode", "action": "openDriving", "iconAction": "cycleDriveMode"},
+    {"id": "powerMode", "action": "openDriving", "iconAction": "cyclePowerMode"},
+    {"id": "regen", "action": "openDriving", "iconAction": "cycleRegenMode", "longAction": "openDrivingOnePedal"}
+  ],
+  "sizes": {
+    "profile": ["1x1", "2x1", "2x2", "3x1", "3x2"],
+    "clock": ["1x1", "2x1", "1x2", "2x2"],
+    "navigation": ["1x1", "2x1"],
+    "media": ["1x1", "1x2", "2x1", "2x2", "3x1", "3x2"],
+    "driving": ["1x1", "1x2", "2x1", "2x2", "3x1", "3x2"],
+    "status": ["1x1", "2x1", "2x2", "3x1", "3x2"],
+    "range": ["1x1", "2x1", "2x2", "3x1", "3x2"],
+    "power": ["1x1", "1x2", "2x1", "3x1", "2x2", "3x2"],
+    "graphs": ["1x1", "2x1", "3x1", "2x2", "3x2"],
+    "climate": ["1x1", "2x1", "2x2", "3x1"],
+    "consumption": ["1x1", "1x2", "2x1", "2x2", "3x1", "3x2"]
+  }
+}

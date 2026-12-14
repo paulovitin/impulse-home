@@ -1,160 +1,22 @@
-// Offline wire test. Compile the production router and Intent builders against in-memory
-// Android doubles. The expected values are from the packaged WebView shell.
+// Compile the production router and Intent builders against in-memory Android doubles.
+// Expected messages were recorded from the original 8ddc460 handlers in gesture order.
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
 import { checkReceiverTraces, checkVehicleFeedback, exerciseGestures } from './vehicle-command-gestures.mjs';
-
-// Execute the original WebView command handlers with the same choices as
-// NativeCommandSurfaceCheck. Keep both bridges in memory and advance the
-// confirmation timers separately to distinguish first writes from retries.
-function webSession() {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const source = html.match(/<script type="text\/x-dc" data-dc-script>([\s\S]*?)<\/script>/)[1];
-  const calls = [];
-  const bridge = {
-    invokeVehicleCommand(key, value) {
-      assert.match(key, /^[a-z_]+$/, 'Unexpected body command ' + key);
-      calls.push([key, value]);
-    },
-    setCarData(key, value) {
-      assert.match(key, /^(?:app|car)\./, 'Unexpected data write ' + key);
-      calls.push([key, value]);
-    },
-  };
-  const noop = () => {};
-  const confirmations = new Set();
-  const ctx = vm.createContext({
-    DCLogic: class {}, window: { TelemetryBridge: bridge }, performance,
-    setTimeout(fn, delay) {
-      if (delay === 2000) confirmations.add(fn);
-      return fn;
-    },
-    clearTimeout: fn => confirmations.delete(fn), console,
-  });
-  vm.runInContext(source + ';Object.assign(globalThis, { Component, CAR_MODE_GROUPS, CAR_MODE_ESP });', ctx);
-  const app = Object.create(ctx.Component.prototype);
-  Object.assign(app, {
-    state: {}, _androidApp: true, _demoPreview: false, _carReady: true,
-    _carBusLive: () => true, _statusEnvelopeSnapshot: () => ({doors:{openings:[]}}),
-    _syncModeRail: noop, _climPaint: noop, _armHotspotHideTimer: noop,
-    _refreshUnifiedStatus: noop, _syncRoofVehicleStatus: noop, _cardControlEvent: noop,
-    setState: patch => Object.assign(app.state, patch),
-    _uiOnlySetState: patch => Object.assign(app.state, patch),
-  });
-  return {app, calls, ctx, source, confirmations};
-}
-
-// Match the A/C button while off. Replacing the fan cancels its timer and
-// schedules a new one after A/C, even if the old level arrives in between.
-for (const replace of [false, true]) {
-  const {app, calls, confirmations} = webSession();
-  Object.assign(app._climModel(), {power:false, fan:0, ac:false});
-  app._climSchedulePaint = () => {};
-  app._climPowerOn();
-  app._climWrite('ac', true);
-  if (replace) {
-    app._climWrite('fan', 5);
-    app._applyClimateSignal('car.hvac.fan_speed', '1');
-  }
-  const count = calls.length;
-  for (const callback of [...confirmations]) callback();
-  const power = ['car.hvac.power_mode','1'], ac = ['car.hvac.ac_enable','1'];
-  const fan = ['car.hvac.fan_speed',replace ? '5' : '1'];
-  assert.deepEqual(calls.slice(count), replace ? [power,ac,fan] : [power,fan,ac],
-    'WebView must retry the remaining settings in dispatch order');
-}
-
-// A shared setpoint replaces the passenger request only while SYNC is on.
-for (const sync of [false, true]) {
-  const {app, calls, confirmations} = webSession();
-  Object.assign(app._climModel(), {power:true, driver:22, pass:22, sync});
-  app._climSchedulePaint = app._noteClimatePanelCause = () => {};
-  for (const [field, value] of [['pass',23.5], ['driver',24]]) {
-    app._climStage(field, value, true);
-    app._climRelease(field);
-  }
-  app._applyClimateSignal('car.hvac.driver_temperature', '24.0');
-  for (const callback of [...confirmations]) callback();
-  assert.equal(app._climView().pass, sync ? 24 : 23.5);
-  const passenger = ['car.hvac.pass_temperature','23.5'];
-  assert.deepEqual(calls.slice(2), sync ? [] : [passenger]);
-}
-
-function webCommands() {
-  const {app, calls, ctx, source, confirmations} = webSession();
-  app._applyCarWindows('{1,1,1,1}');
-  for (const key of ['fl','fr','rl','rr']) app._toggleHotspotWindow(key);
-  app._applyCarWindows('{2,2,2,2}');
-  app._setAllStatusWindows('close');
-  app._applyCarWindows('{1,1,1,1}');
-  app._setAllStatusWindows('open');
-  app._toggleStatusTrunk();
-  // Status and Settings dispatch the two roof commands in opposite order.
-  const toggle = source.match(/statusRoofToggleAll: (\(ev\) => \{[\s\S]*?\n      \}),/)[1];
-  const statusRoof = vm.runInContext('(function(roofOpen){return (' + toggle + ')()})', ctx);
-  statusRoof.call(app, false);
-  statusRoof.call(app, true);
-  app._setVehicleOpeningLevel('sunroof',25);
-  app._setVehicleOpeningLevel('curtain',50);
-  assert.equal(calls.length,13);
-  for (const label of ['Neve','EVP','Alto','Conforto']) {
-    const group = ctx.CAR_MODE_GROUPS.find(g => g.options.some(o => o.label === label));
-    app._setCarMode(group.stateKey,group.key,group.options.find(o => o.label === label).value);
-  }
-  app._setCarMode(ctx.CAR_MODE_ESP.stateKey,ctx.CAR_MODE_ESP.key,'1');
-  app._setOnePedal(true);
-  assert.equal(calls.length,19);
-  Object.assign(app._climModel(), {power:true,driver:22,pass:22,fan:3,ventMax:3});
-  for (const [field,value] of [['driver',23],['pass',23],['fan',5]]) {
-    app._climStage(field,value,true);
-    app._climRelease(field);
-  }
-  for (const [field,value] of Object.entries({
-    blower:2, ac:true, auto:true, sync:true, recirc:true, front:true, rear:true, ventD:1, ventP:1,
-    autoDefrost:true, limit:true, maxAcUnlock:true, ventWithAc:true, anion:true, aqs:true, comfort:3, power:false,
-  })) app._climWrite(field,value);
-  assert.equal(calls.length,39);
-  assert.equal(new Set(calls.map(([key]) => key)).size,39);
-  const initial = calls.slice();
-  const advance = () => {
-    const timers = [...confirmations];
-    confirmations.clear();
-    for (const callback of timers) callback();
-  };
-  advance();
-  assert.deepEqual(calls.slice(39), initial.slice(19), 'WebView climate retry payloads');
-  advance();
-  assert.equal(calls.length, 59, 'A second missed confirmation must end the request');
-  return initial;
-}
-
-// The pedal acknowledgment can arrive while recovery is still pending.
-// A later conflicting recovery report must not swallow the restore on exit.
-function webPedalRecovery() {
-  const {app, calls} = webSession();
-  Object.assign(app.state, {carRegenMode:'0', carOnePedal:'0'});
-  app._cycleRegenMode();
-  app._setOnePedal(true);
-  app._applyCarMode('carOnePedal', '1');
-  app._applyCarMode('carRegenMode', '2');
-  app._cycleRegenMode();
-  const level = 'car.ev_setting.energy_recovery_level';
-  const pedal = 'car.ev.setting.pedal_control_enable';
-  assert.deepEqual(calls, [[level, '1'], [pedal, '1'], [pedal, '0'], [level, '1']]);
-  return calls;
-}
 
 // Pass captured values as data, never as Java source. No device is needed for replay.
 const {values} = parseArgs({options: {
   replay: {type: 'string'}, report: {type: 'string'}, companion: {type: 'string'},
   feedback: {type: 'string'},
 }});
-const reference = webCommands();
+const sequences = JSON.parse(readFileSync(new URL('./fixtures/vehicle-commands.json', import.meta.url), 'utf8'));
+const reference = sequences.all;
+assert.equal(reference.length, 39);
+assert.equal(new Set(reference.map(([key]) => key)).size, 39);
 if (values.feedback !== undefined) {
   const {feedback} = JSON.parse(readFileSync(values.feedback, 'utf8'));
   assert.ok(feedback, 'Missing Android feedback capture');
@@ -162,8 +24,8 @@ if (values.feedback !== undefined) {
 }
 const report = values.report === undefined ? null : JSON.parse(readFileSync(values.report, 'utf8'));
 if (values.report !== undefined) assert.ok(report?.commands?.groups, 'Missing Android command report');
-const additional = exerciseGestures(webSession, reference, report?.commands);
-const pedal = webPedalRecovery();
+const additional = exerciseGestures(sequences, report?.commands);
+const pedal = sequences.pedal;
 if (report) checkReceiverTraces(report, pedal);
 additional.push(...pedal);
 let samples = reference.flat();
@@ -181,7 +43,7 @@ if (values.replay !== undefined) {
     assert.ok(value.length <= 64);
   }
   assert.deepEqual(Object.fromEntries(entries), Object.fromEntries(reference),
-    'Native dashboard commands differ from the WebView handlers');
+    'Native dashboard commands differ from the recorded command sequence');
   samples = entries.flat();
 }
 
@@ -1092,8 +954,8 @@ try {
   execFileSync('javac',['-proc:none','-d','.', ...sources.map(s => s+'.java'),'Contract.java',
     ...(publisher?.sources ?? [])],options);
   execFileSync('java',['-ea','-cp','.','com.havalh6.viewer.Contract',...samples,...additional.flat()],options);
-  console.log(values.replay === undefined ? 'Replayed 39 WebView commands in memory'
-    : 'Matched and replayed 39 native commands against the WebView handlers');
+  console.log(values.replay === undefined ? 'Replayed 39 dashboard commands in memory'
+    : 'Matched and replayed 39 native commands against the recorded command sequence');
   console.log('Vehicle Intent contract passed');
 } finally {
   rmSync(dir,{recursive:true,force:true});

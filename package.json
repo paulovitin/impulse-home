@@ -18,8 +18,6 @@
     "smooth:hev-wheel": "node scripts/smooth-hev-wheel.mjs",
     "patch:hev-wheel-material": "node scripts/patch-hev-wheel-material.mjs",
     "verify:wheel-thumbnails": "node scripts/verify-wheel-thumbnails.mjs",
-    "prepare:android-www": "node scripts/prepare-android-www.mjs",
-    "build:splash-video": "node scripts/encode-splash-mp4.mjs",
     "build:powertrain": "node scripts/build-powertrain-model.mjs",
     "build:powertrain-lite": "node scripts/build-powertrain-model.mjs --lite --draco",
     "build:powertrain-textures": "node scripts/build-powertrain-textures.mjs",
@@ -31,9 +29,7 @@
     "car:wait-and-deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/wait-and-deploy-car.ps1",
     "emu:deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-emulator.ps1",
     "emu:deploy:skip-build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-emulator.ps1 -SkipBuild",
-    "car:perf": "node scripts/device-perf.mjs",
-    "car:perf:assert": "node scripts/device-perf.mjs --assert --sec 12",
-    "car:perf:watch": "node scripts/device-perf.mjs --watch",
+    "car:perf": "node scripts/android9-live-perf.mjs --target viewer",
     "build:xray-ghost": "node scripts/build-xray-ghost.mjs",
     "analyze:ghost": "node scripts/analyze-ghost-candidate.mjs"
   },
@@ -44,7 +40,6 @@
     "draco3dgltf": "^1.5.7"
   },
   "devDependencies": {
-    "esbuild": "^0.25.5",
     "ktx2-encoder": "^0.6.0",
     "meshoptimizer": "^1.2.0",
     "sharp": "^0.35.3",

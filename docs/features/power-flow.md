@@ -1,10 +1,9 @@
 # Power flow (ENERGIA card)
 
 The widget, the expanded popup and the native bottom card all draw the same schematic top-down
-chassis with a thin overlay on top. The chassis is raster art and the overlay is lightweight SVG
-(web) or Canvas (native): no extra WebGL scene runs on the head unit. The artwork is schematic,
-not OEM CAD; battery and engine placement are not a service diagram, and the modules shown are
-not individual cells.
+chassis. A Canvas overlay draws the battery and flow indicators over the
+approved raster for each variant. The artwork is schematic. The modules
+indicate charge level and the layout is illustrative.
 
 ## Data contract
 
@@ -56,13 +55,11 @@ There is no longitudinal cardan shaft in the artwork.
 - The runtime chassis files are three 350 x 770 images with a transparent background, so a light
   card shows its own surface instead of a black rectangle. They are produced from the approved
   renders by `scripts/build-approved-chassis-assets.mjs`, which strips the baked labels, cuts the
-  studio backdrop and prints the overlay geometry that the web (`CAR_POWER_GRAPHICS`) and native
-  (`drawPower`) painters share. Regenerate and paste that geometry; do not nudge numbers by eye.
+  studio backdrop and prints the overlay geometry used by `drawPower` in
+  `MainActivity` and the diagram in `NativePanelPower`.
 - The backdrop is not colour-keyed (frame openings and silver castings overlap the ground in
   brightness). The ground is flood-filled across smooth neutral pixels only and becomes black with
   an alpha equal to the darkening, so contact shadows survive as real shadows on both themes.
-- The chassis stays hidden until the first web overlay is ready, and an opaque panel covers the
-  artwork's own indicator, so a baked percentage never appears as a fallback reading.
 - If the chassis image is missing, keep the battery and the textual state; never hide the whole
   card or silently switch model.
 
@@ -99,11 +96,8 @@ crosses the entire cell grid in 16 steps. It stays below the caption.
   a running engine get a breathing outline.
 - Mixed axle directions leave the pack edge neutral, because the net battery direction is not
   known. Stale flow clears routes and highlights on its own, without touching a fresh SOC.
-- **No SVG filters or markers.** Every animated frame repaints the SVG and a blur is re-rasterised
-  each time. Everything is paused unless the graphic has the `.is-running` class, and it pauses
-  when hidden or backgrounded. With reduced motion requested the phase freezes and the static
-  direction chevrons remain. Native redraws only the small visible graphic, at up to 30 fps while a
-  pulse is active, respects the system animation scale and resumes on focus.
+- With reduced motion the phase freezes and the static direction chevrons remain.
+  The rail redraws the visible graphic at up to 30 fps while a pulse is active.
 
 ### Colours
 
@@ -119,40 +113,16 @@ The graphic's own height, not the viewport, decides what is readable:
 - Under 240 px (the native rail): external SOC and state are required; keep routes at least 3
   screen pixels wide and reduce the chevron count.
 - Reserve the full width of `100%` and of the dash so SOC is never truncated.
-- The graphic has no interaction of its own; the card opens the popup. The SVG carries a title with
-  the SOC and the front/rear state, and nothing announces every percent tick.
-
-## Reference graphics kit
-
-`assets/power/graphics/` holds an earlier, standalone kit that is kept as a reference adapter and a
-test fixture, not as the production painter: `manifest.json` (canvas `0 0 600 1000`, projection
-`x = 300 + 240 * worldX`, `y = 500 + 240 * worldZ`, anchors, routes), `graphics.mjs` (a
-dependency-free pure SVG adapter) and per-variant chassis and overlay files. Position the image and
-the SVG in the same 3:5 parent and scale that parent, never the children separately. Regenerate and
-check it with:
-
-```text
-node scripts/build-power-graphics.mjs
-node scripts/test-power-graphics.mjs
-node scripts/review-power-graphics.mjs
-```
-
-These need local Chrome and Playwright. The bake uses the vendored three.js and the original model;
-nothing is fetched.
+- The rail card opens the panel. A change of charge level should leave focus alone.
 
 ## Verification
 
-- `scripts/test-power-behavior.mjs`: intensity, ten faces, state and freshness boundaries, stale
-  flow and SOC, independent axle activity, current polarity, malformed packets, sample alignment,
-  gaps and demo separation.
-- `scripts/review-power-layout.mjs`: renders every size and both themes, asserts the chassis has
-  transparent corners and opaque vehicle pixels, samples real CSS opacity at 0/900/1800 ms, and
-  checks visibility pause and reduced motion.
-- `scripts/review-power-emulator.mjs <serial>`: reviews the packaged APK on an emulator with an
-  explicitly labelled temporary simulation, and rejects an unrelated installed build. The
-  simulation ends when the app restarts and never sends a vehicle command.
+With the asset bundle, run `node scripts/test-power-graphics.mjs` to check each
+approved chassis for size and transparency. `scripts/test-power-card-contract.mjs`
+checks the native rail painter. The JVM suite covers `NativePanelPower`,
+`NativePanelPowerPack`, cell rendering and motion. Run the `powerwidgets` check on
+the preview emulator for the six widget sizes.
 
 Still to confirm on the vehicle: voltage and current units and packet transitions on the installed
 Impulse (engine charging, single-axle regeneration, expiry with no bus), contrast and native layout
-on the physical panel. Browser and emulator captures validate layout, not CAN semantics or SA8155
-timing.
+on the physical panel.

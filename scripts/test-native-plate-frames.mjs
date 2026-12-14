@@ -2,25 +2,18 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import vm from 'node:vm';
+import * as THREE from 'three';
 import {plateFrames} from './NativeScenePlateAssets.cjs';
 import {readGlb,decodePrimitive,loadDecoder} from './NativeSceneFogAssets.cjs';
 
-// Use the actual legacy installer as the independent reference for orientation,
-// center, street-facing side, aspect ratio and all four corners.
 const root = fileURLToPath(new URL('../',import.meta.url));
-const web = readFileSync(join(root,'index.html'),'utf8');
-const context = {document:{createElement:() => ({})},console};
-vm.runInNewContext(readFileSync(join(root,'vendor/three/build/three.min.js'),'utf8'),context);
-const THREE = context.THREE;
-const names = web.slice(web.indexOf('const H6_PLATE_PLACEHOLDERS ='),web.indexOf('/** Brazil\'s Mercosul layout'));
-const method = web.slice(web.indexOf('  _installLicensePlates(obj, profile) {'),web.indexOf('  _licensePlateMeshes() {'));
-const install = vm.runInNewContext(names+'\n({'+method+'})._installLicensePlates',context);
+// World-space reference corners for the synthetic supports and pinned body profiles.
+const profiles = JSON.parse(readFileSync(new URL('./fixtures/plate-corners.json', import.meta.url), 'utf8'));
 
-function verify(glb,trim,decode) {
+function verify(glb,trim,decode,profile=profiles[trim]) {
     const {json} = glb;
     const frames = plateFrames(glb,trim,decode);
-    const hosts = vm.runInNewContext('H6_PLATE_PLACEHOLDERS.'+trim,context);
+    const {hosts} = profile;
     const tree = new THREE.Group();
     function add(index,parent) {
         const node = json.nodes[index];
@@ -41,29 +34,26 @@ function verify(glb,trim,decode) {
         for (const child of node.children || []) add(child,object);
     }
     for (const id of json.scenes[json.scene ?? 0].nodes) add(id,tree);
-    install.call({THREE,state:{plateText:''},_paintLicensePlate(){},_syncLicensePlateVisibility(){}},tree,{key:trim});
     tree.updateMatrixWorld(true);
     for (const [side,key] of ['front','rear'].entries()) {
         const message = trim+' '+key;
-        const plate = tree.getObjectByName('h6-plate-'+key);
+        const plate = tree.getObjectByName(hosts[key]);
         assert.ok(plate,message);
         const matrix = new THREE.Matrix4().fromArray(Array.from({length:16},(_,i) => frames.readFloatBE(side*64+4*i)));
-        const world = plate.parent.matrixWorld.clone().multiply(matrix);
+        const world = plate.matrixWorld.clone().multiply(matrix);
         const normal = new THREE.Vector3(0,0,1).transformDirection(world);
         assert.ok((side ? normal.x : -normal.x) > .9,message+' facing');
         assert.ok(new THREE.Vector3(0,1,0).transformDirection(world).y > .9,message+' up');
-        const corners = plate.geometry.attributes.position;
         for (let i=0;i<4;i++) {
-            const vertex = new THREE.Vector3().fromBufferAttribute(corners,i);
-            const expected = vertex.clone().applyMatrix4(plate.matrixWorld);
-            const actual = new THREE.Vector3(.5*Math.sign(vertex.x),.5*Math.sign(vertex.y),0).applyMatrix4(world);
+            const expected = new THREE.Vector3(...profile[key][i]);
+            const actual = new THREE.Vector3(i%2 ? .5 : -.5, i<2 ? .5 : -.5,0).applyMatrix4(world);
             assert.ok(expected.distanceTo(actual)<1e-6,message+' corner '+i);
         }
         const center = new THREE.Vector3().setFromMatrixPosition(world);
-        const support = plate.parent.geometry.attributes.position;
+        const support = plate.geometry.attributes.position;
         let clearance = Infinity;
         for (let i=0;i<support.count;i++) {
-            const point = new THREE.Vector3().fromBufferAttribute(support,i).applyMatrix4(plate.parent.matrixWorld);
+            const point = new THREE.Vector3().fromBufferAttribute(support,i).applyMatrix4(plate.matrixWorld);
             clearance = Math.min(clearance,center.clone().sub(point).dot(normal));
         }
         if (process.env.PLATE_REPORT) console.log(message,normal.toArray(),center.toArray(),clearance);
@@ -84,7 +74,7 @@ const fixture = {json:{
         {name:'BuildingMesh-00084',mesh:1,translation:[2,0,0]}],
     meshes:[{primitives:[sample]},{primitives:[{xyz:sample.xyz}]}]
 }};
-verify(fixture,'hev',p => p);
+verify(fixture,'hev',p => p,profiles.sample);
 
 const assets = process.env.VIEWER_ASSETS_DIR || join(root,'assets');
 for (const trim of ['hev','gt']) {

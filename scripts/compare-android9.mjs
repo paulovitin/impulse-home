@@ -1,21 +1,14 @@
-// Compare two local, side-by-side builds. See docs/engineering/performance-android-9.md.
+// Verify archived Android 9 comparison pairs without connecting to a device.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
-import { adb, attach } from './device-cdp.mjs';
-import { activityLayer, animated, fullPresentation, motionHistory, presentationStats, verifyWindowStats } from './android9-presentation.mjs';
+import { animated, verifyWindowStats } from './android9-presentation.mjs';
 
-const web = 'com.havalh6.viewer.webcomparison';
 const preview = 'com.havalh6.viewer.nativepreview';
-const activity = web + '/com.havalh6.viewer.MainActivity';
 const scenarios = ['idle','orbit','drive','xray','power','panels','pages'];
 const panelCards = ['climate','consumption','driving','range','power'];
-const shell = command => adb(['shell', command], {timeout: 45000});
-const save = (file, value) => writeFileSync(file, JSON.stringify(value,null,2)+'\n');
 const read = file => JSON.parse(readFileSync(file,'utf8'));
 
 function validateWindow(sample) {
@@ -163,166 +156,8 @@ export function summarizePairs(pairs) {
 }
 
 // All counters in /proc/stat and /proc/<pid>/stat use the same clock ticks.
-function cpuSnapshot(app, renderer) {
-  const [all, ...processes] = shell(`head -1 /proc/stat; cat /proc/${app}/stat /proc/${renderer}/stat`).split('\n');
-  assert.equal(processes.length,2);
-  const total = all.split(/\s+/).slice(1,9).reduce((sum,value)=>sum+Number(value),0);
-  let used = 0;
-  for (const proc of processes) {
-    const fields = proc.slice(proc.lastIndexOf(')')+2).split(/\s+/);
-    used += Number(fields[11])+Number(fields[12]);
-  }
-  return {total,used};
-}
-
-function pss(pid) {
-  return Number(shell('dumpsys meminfo '+pid).match(/TOTAL:\s+(\d+)/)[1])/1024;
-}
-
-async function webBoot(cdp, start) {
-  return cdp.evaluate(`new Promise(resolve => {
-    const metrics = {}, offset = performance.timeOrigin - ${start};
-    function mark(key) {
-      if (!(key in metrics)) metrics[key] = Math.round(performance.now() + offset);
-    }
-    function tick() {
-      const app = window.__app;
-      if (app && app.model) mark('modelMs');
-      if (app && app._perf && app._perf.mainTris > 10000) mark('frameMs');
-      if (app && app._introPlayed && !app._introActive && !app._intro && app.model && metrics.frameMs) {
-        mark('doneMs');
-        resolve({...metrics,trim:app.state.modelTrim,focus:app._desktopIndex,
-          welcome:app.state.firstRunSetupOpen,visible:!document.hidden});
-        return;
-      }
-      requestAnimationFrame(tick);
-    }
-    tick();
-    setTimeout(()=>resolve({...metrics, timeout:true}),33000);
-  })`);
-}
-
-async function webWindow(cdp, renderer, name, presentation, full) {
-  await cdp.evaluate(`(function(app) {
-    const mode = '${name}';
-    clearInterval(window.tempSpeed);
-    if (app.state.focusedCardType) app._closeFocusedCard();
-    if (app._desktopIndex!==1) app._switchDesktop(1);
-    if (app.state.powertrainOn!==(mode==='xray')) app._togglePowertrainFromFab();
-    app._setCamOption('camOrbitEnabled',mode==='orbit'||mode==='xray');
-    app._applyCarSpeed(0);
-    if (mode==='drive') {
-      let i=0;
-      const change=()=>{
-        app._applyCarSpeed(60+5*Math.sin(++i/10));
-        app._applyCarSteering(8*Math.sin(i/7));
-      };
-      change();
-      window.tempSpeed=setInterval(change,50);
-    } else app._applyCarSteering(0);
-    if (mode==='power') app._openFocusedCard('power');
-    app.requestRender(5);
-    return true;
-  })(__app)`);
-  await sleep(name==='xray' ? 4800 : 3200);
-  assert(shell('dumpsys window | grep mCurrentFocus').includes(web));
-  const measureLayer = presentation && animated.includes(name);
-  const layer = measureLayer && full ? activityLayer(shell('dumpsys SurfaceFlinger --list'), activity) : null;
-  const syncStart = measureLayer && shell('dumpsys SurfaceFlinger --dispsync');
-  shell('dumpsys gfxinfo '+web+' reset >/dev/null');
-  const before = cpuSnapshot(cdp.pid,renderer);
-  const startNs = layer && Math.round(parseFloat(shell('cat /proc/uptime'))*1e9);
-  const readLayer = () => shell('dumpsys SurfaceFlinger --latency '+layer);
-  const [history, data] = await Promise.all([layer && motionHistory(readLayer), cdp.evaluate(`(async function(app) {
-    const responseMs=[], errors=[], panelTrace=[];
-    const cards = ${JSON.stringify(panelCards)};
-    const change=(value,page,i)=>setTimeout(()=>{
-      const t=performance.now();
-      if (page) app._switchDesktop(value);
-      else if (value) app._openFocusedCard(value);
-      else app._closeFocusedCard();
-      const dispatch=performance.now()-t;
-      requestAnimationFrame(()=>{
-        const first=performance.now()-t;
-        requestAnimationFrame(()=>{
-          const second=+(performance.now()-t).toFixed(1);
-          responseMs.push(second);
-          if (!page) panelTrace[i]={card:cards[i>>1],open:value!==null,
-            dispatchMs:+dispatch.toFixed(1),firstMs:+first.toFixed(1),secondMs:second};
-        });
-      });
-      setTimeout(()=>{
-        if (page ? app._desktopIndex!==value : app._desktopIndex!==1 ||
-            (app.state.focusedCardType||null)!==value) errors.push(i);
-      },350);
-    },page?300+2400*i:150+970*i);
-    if ('${name}'==='panels') cards.flatMap(card=>[card,null])
-      .forEach((value,i)=>change(value,false,i));
-    if ('${name}'==='pages') [2,1,0,1].forEach((value,i)=>change(value,true,i));
-    const d=await __diag(10000);
-    return {fps:d.realFps,window:d.windowSec,submitMs:d.submitMsP50,triangles:d.triangles,
-      dpr:d.dpr,visible:d.visibility==='visible'&&d.rafAlive,errors,responseMs,
-      ...(panelTrace.length ? {panelTrace} : {}),
-      card:app.state.focusedCardType,desktop:app._desktopIndex,xray:app.state.powertrainOn,
-      model:!!app.model,orbit:!!app.state.camOrbitEnabled,speed:app._currentMotionSpeed()};
-  })(__app)`)]);
-  const after = cpuSnapshot(cdp.pid,renderer);
-  if (measureLayer) {
-    const [uptime, ...tail] = shell('cat /proc/uptime; dumpsys SurfaceFlinger --latency '+(layer || activity+'#0')).split('\n');
-    const endNs = Math.round(parseFloat(uptime)*1e9);
-    data.presentation = presentationStats(tail.join('\n'), endNs,
-      syncStart, shell('dumpsys SurfaceFlinger --dispsync'));
-    if (layer) {
-      await sleep(100);
-      history.push(readLayer());
-      data.measuredLayer = layer;
-      data.fullPresentation = fullPresentation(history,startNs,endNs,1);
-    }
-  }
-  const gfx = shell('dumpsys gfxinfo '+web);
-  validateReference({name,...data});
-  const result = {name,...data,cpu:400*(after.used-before.used)/(after.total-before.total),
-    pssMiB:pss(cdp.pid)+pss(renderer),ui:Number(gfx.match(/Total frames rendered: (\d+)/)[1]),
-    jank:Number(gfx.match(/Janky frames: (\d+)/)[1]),missed:Number(gfx.match(/Number Frame deadline missed: (\d+)/)[1])};
-  validateWindow(result);
-  return result;
-}
-
-async function referenceRun(run, output, presentation, full) {
-  shell('am force-stop '+web);
-  await sleep(1000);
-  const start = Number(shell('date +%s%3N; am start -W -n '+activity).split('\n')[0]);
-  assert(Number.isSafeInteger(start));
-  let cdp;
-  try {
-    cdp = await attach(web,activity);
-    const boot = await webBoot(cdp,start);
-    assert(boot.doneMs && boot.trim==='phev34' && !boot.welcome && boot.focus===1 && boot.visible,JSON.stringify(boot));
-    const renderer = Number(shell('pidof com.google.android.webview:sandboxed_process0'));
-    assert(Number.isInteger(renderer) && renderer>0, 'Expected one WebView renderer');
-    const result = {run,boot,samples:[]};
-    save(output,result);
-    await cdp.evaluate('__app._maybeAdaptDPR=()=>{};true');
-    for (const name of scenarios) {
-      const sample = await webWindow(cdp,renderer,name,presentation,full);
-      console.log(run,'web',name,sample.fps,'FPS',sample.cpu.toFixed(1)+'% CPU',sample.pssMiB.toFixed(1)+' MiB');
-      result.samples.push(sample);
-      save(output,result);
-    }
-    result.complete = true;
-    save(output,result);
-  } finally {
-    if (cdp) {
-      cdp.close();
-      adb(['forward','--remove','tcp:'+cdp.port]);
-    }
-    shell('am force-stop '+web);
-  }
-}
-
 async function main() {
   const {values} = parseArgs({options:{
-    serial:{type:'string',default:process.env.ANDROID_SERIAL},
     runs:{type:'string',default:'3'},
     output:{type:'string',default:'app/build/android9-comparison'},
     verify:{type:'boolean',default:false},
@@ -335,40 +170,11 @@ async function main() {
   assert(!full || values.presentation,'Use --full-presentation with --presentation');
   assert(Number.isInteger(runs) && runs>=1 && runs<=10,'Choose 1–10 pairs');
   const dir = resolve(values.output);
-  if (!values.verify) {
-    if (values.serial) process.env.ANDROID_SERIAL = values.serial;
-    assert.equal(shell('getprop ro.kernel.qemu'),'1','Select an emulator with --serial');
-    assert.equal(shell('getprop ro.build.version.sdk'),'28');
-    assert.equal(shell('cat /proc/stat | grep -c "^cpu[0-9]"'),'4');
-    assert.equal(shell('wm size'),'Physical size: 1920x720');
-    assert.equal(shell('wm density'),'Physical density: 160');
-    assert(shell('pm path '+web).startsWith('package:'),'Install the reference build');
-    assert(shell('pm list instrumentation').includes(preview+'.test/com.havalh6.viewer.NativeBenchmark'));
-    assert(shell('dumpsys window | grep mCurrentFocus').includes(preview),'Open the native preview with the vehicle visible');
-    mkdirSync(dir,{recursive:true});
-    for (let i=1;i<=runs;i++) {
-      for (const prefix of ['web','native']) {
-        const name = join(dir,prefix+i+'.json');
-        assert(!existsSync(name), 'Choose a fresh output directory, found '+name);
-      }
-    }
-    shell('input keyevent KEYCODE_HOME');
-    await sleep(1500);
-    shell('am force-stop '+preview);
-  }
+  assert(values.verify, 'Use --verify with saved pairs. For new measurements run native-perf.mjs.');
   const pairs = [];
   for (let i=1;i<=runs;i++) {
     const webFile = join(dir,'web'+i+'.json');
     const nativeFile = join(dir,'native'+i+'.json');
-    if (!values.verify) {
-      await referenceRun(i,webFile,values.presentation,full);
-      await sleep(2000);
-      execFileSync(process.execPath,[fileURLToPath(new URL('./native-perf.mjs',import.meta.url)),
-        '--runs','1','--output',nativeFile,...(values.presentation ? ['--presentation'] : []),
-        ...(full ? ['--full-presentation'] : []),
-        ...(values['window-stats'] ? ['--window-stats'] : [])],{stdio:'inherit'});
-      await sleep(2000);
-    }
     const reference = read(webFile), native = read(nativeFile);
     verifyPair(reference,native,values.presentation,values['window-stats'],full);
     pairs.push({web:reference,native:{boot:native.boots[0],samples:native.samples}});

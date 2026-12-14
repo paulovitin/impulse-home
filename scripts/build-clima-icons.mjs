@@ -10,7 +10,6 @@
 // assets/ui/icons/clima/blower-*.png and build-clima-blower-icons below.
 //
 // Writes assets/ui/icons/clima/icons.json: { name: "<path d>" }, 24x24 grid.
-// index.html embeds the map (CLIM_ICONS) so the glyphs inherit currentColor.
 import fs from 'node:fs';
 import path from 'node:path';
 

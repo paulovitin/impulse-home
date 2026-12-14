@@ -2693,7 +2693,7 @@ public class MainActivity extends Activity {
             if(known){String[] parts=token.split(",");front=Integer.parseInt(parts[0]);rear=Integer.parseInt(parts[1]);ice=Integer.parseInt(parts[2]);}
             boolean awd="phev34".equals(variant),hev="hev2".equals(variant);
             if(!awd)rear=0;
-            // Same geometry as CAR_POWER_GRAPHICS in index.html -- both are printed by
+            // The panel and rail both use the geometry printed by
             // scripts/build-approved-chassis-assets.mjs; regenerate, do not nudge.
             // inlet / chargePath / chargeExt are the one hand-placed exception (the
             // renders have no body): a schematic port on the right rear quarter.
@@ -11209,9 +11209,9 @@ public class MainActivity extends Activity {
             new java.util.HashSet<>(java.util.Arrays.asList("driveMode", "powerMode", "regen"));
 
     /**
-     * Mode identity for the rail graphic. Mirrors CAR_DRIVE_MODE_CARD_STATES /
-     * CAR_POWER_MODE_CARD_STATES in index.html; an unrecognised value draws the
-     * neutral glyph rather than guessing at a mode.
+     * Mode identity for the drive and power rail graphics.
+     * An unrecognised value draws the neutral glyph until
+     * the vehicle reports a supported mode.
      */
     private String sanitizeDrivingState(String value) {
         String normalized = value == null ? "" : value.trim().toLowerCase(java.util.Locale.US);

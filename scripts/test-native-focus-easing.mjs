@@ -4,10 +4,6 @@ import { readFileSync } from 'node:fs';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const popup = read('app/src/main/java/com/havalh6/viewer/NativeFocusPopup.java');
-const html = read('index.html');
-assert.match(html, /\.hv-widget-card::after\s*\{[^}]*transition: opacity \.24s ease/);
-assert.match(html, /\.hv-widget-card\s*\{[^}]*filter \.24s ease, opacity \.24s ease/);
-assert.match(html, /\.hv-card-focus\s*\{[^}]*opacity \.2s ease,transform \.24s cubic-bezier\(\.2,\.75,\.2,1\)/);
 
 // Solve x(u) = elapsed fraction before evaluating y(u).
 function curve(x1, y1, x2, y2) {
@@ -102,7 +98,6 @@ for (const key of ['startMotion', 'startAlpha', 'startDim'])
 assert.throws(() => verify(popup.replace('previous.startDim','dim')));
 
 // The HTML grow and shrink handles fade independently of the card bounds.
-assert.match(html, /\.hv-pop-grow,\.hv-pop-shrink\s*\{[^}]*transition:opacity \.2s ease/);
 function verifyHandles(source) {
   const toggle = source.slice(source.indexOf('private void toggleWidth()'), source.indexOf('private static void fadeResize'));
   const fade = source.slice(source.indexOf('private static void fadeResize'), source.indexOf('private void styleResize'));

@@ -2,7 +2,6 @@
 
 The Android launcher uses framework Views, a native Filament scene, and the existing
 Impulse and media integrations. It targets the Android 9 head unit at 1920×720.
-The browser version at the repository root remains useful for visual comparison.
 
 ## Requirements
 
@@ -19,6 +18,7 @@ The browser version at the repository root remains useful for visual comparison.
 Run these commands from the repository root with the SDK configured.
 
 ```bash
+npm ci
 node scripts/fetch-assets.mjs
 bash gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 bash gradlew :app:assembleRelease
@@ -275,36 +275,18 @@ to Focus and restores the empty layout on exit.
 
 ### Paired Android 9 measurements
 
-For a like-for-like reference, unpack `git archive 8ddc460` in a separate directory.
-In that copy's `app/build.gradle`, set `applicationIdSuffix ".webcomparison"` in
-`buildTypes.release` and use `signingConfig signingConfigs.debug` there. Keep the
-original namespace. Place the same asset bundle in its `assets` directory and build
-with `bash gradlew :app:assembleRelease`. Check that the reference package is
-`com.havalh6.viewer.webcomparison` before installing it on the dedicated emulator.
-Use the benchmark variant from this branch for the native side.
-
-Choose PHEV 34, the Focus desktop and default card destinations on both. Keep the
-native app in front with the model visible. Use an API 28 emulator at 1920×720,
-160 dpi, four virtual CPUs and one WebView renderer. Close other WebView apps.
-With Node 22 or newer, run from the native checkout with a fresh output directory.
+The historical comparison used an API 28 emulator at 1920×720, 160 dpi and
+four virtual CPUs. Use the native instrumentation above for new measurements.
+To check saved pairs offline, put `web1.json` and `native1.json` through
+`web3.json` and `native3.json` in the output directory and run the following command.
 
 ```bash
-node scripts/compare-android9.mjs --runs 3 --output app/build/android9-comparison
-node scripts/compare-android9.mjs --runs 3 --output app/build/android9-comparison --verify
+node scripts/compare-android9.mjs --verify --runs 3 --output app/build/android9-comparison
 ```
 
-The first command sends the native app to the background to save its current frame.
-It alternates complete web and native runs, with a process restart for each one,
-and saves one JSON per build and round. Each run takes about two minutes. The second
-command validates existing JSON without using the emulator. Both commands print
-the median startup times, model speedup and a table by scenario. The table sums
-the Android frame counters and uses medians for rates, memory and action latency.
-The web arm measures
-`__diag(10000)` over CDP at DPR 1, adding CPU and PSS for the app and its renderer.
-The native arm uses the instrumentation described above.
-
-Add `--presentation` to both comparison commands to include SurfaceFlinger data.
-It also works on `scripts/native-perf.mjs --skip-boot --scenario drive`.
+The verifier prints median startup times, model speedup and a table by scenario.
+Add `--presentation` for pairs with SurfaceFlinger data.
+For new runs use `node scripts/native-perf.mjs --skip-boot --scenario drive --presentation`.
 On the API 28 emulator the collector reads the main activity's `#0` layer after
 each continuous-motion window. It samples the final two seconds of the rolling
 history and counts distinct presentation timestamps. Zero entries and pending
@@ -329,12 +311,6 @@ reorder the rail, and swipe between desktops. Enable the camera shortcut and tap
 the car. Verify that the shortcut appears in a free column, stays through the marker
 fade and disappears after ten seconds plus 350 ms. Change the trim and wallpaper,
 then restart the launcher to check persistence.
-
-## Browser preview
-
-Serve the repository locally with a static HTTP server and open `/?nosplash=1&debug=1`
-in a desktop browser. This runs the retained React and three.js reference. Browser tests
-and Chrome DevTools measurements apply only to that version and earlier WebView APKs.
 
 ## Freeform popups (emulator)
 
@@ -694,8 +670,7 @@ re-starting the activity with `REORDER_TO_FRONT | NO_ANIMATION`, which restores
 the window with a visible blink.
 
 Keys are `CarConstants` values and every value arrives as a **string**. The bus
-caches every key it sees; the viewer consumes only the ones in `CAR_SIGNALS`
-(top of the `data-dc-script` block in `index.html`):
+caches incoming values. These keys drive the main scene effects.
 
 | Viewer effect | Car key |
 | --- | --- |
@@ -824,9 +799,6 @@ adb -s <device> logcat -s H6Viewer | Select-String CarSignal
 > reach logcat, while `Log.w` and `Log.e` come through — which is why the capture
 > line uses `Log.w`. If a native log seems to vanish, check its level before
 > assuming the code did not run.
-
-`?cartrace` on the viewer URL adds the JS-side view of the same stream (which
-signals the router actually matched), useful when a key arrives but nothing moves.
 
 Injecting a signal by hand, to test without the car changing state:
 

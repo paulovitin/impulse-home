@@ -50,3 +50,8 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug testDebugUnitTest --console=plain
+
+      - name: Check the native APK for web dependencies and splash assets
+        run: |
+          python3 -B scripts/test-check-native-apk.py
+          python3 scripts/check-native-apk.py app/build/outputs/apk/debug/app-debug.apk

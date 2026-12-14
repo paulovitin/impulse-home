@@ -2713,7 +2713,7 @@ public final class NativeBenchmark extends Instrumentation {
                 View front = byLabel(topLayer(),"Frente");
                 View saved = byLabel(topLayer(),"Vista 1");
                 if (front==null || saved==null) return;
-                // index.html setCameraPreset replaces cameraPreset. Only the matching
+                // Choosing a preset replaces the previous selection. Only the matching
                 // key is active, including when a named pose replaces a custom slot.
                 front.performClick();
                 if (!front.isSelected() || saved.isSelected()) return;

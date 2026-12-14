@@ -3,5 +3,5 @@
 # Any path segment that starts with "_" is always excluded (aapt drops those from
 # the APK anyway), so _archive/, _backup/, _source/ and _blender/ need no entry.
 
-# JavaScript under assets/ is source code and is tracked in git, not bundled.
+# Omit legacy clock scripts if present in a local asset directory.
 clock-*.js

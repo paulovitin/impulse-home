@@ -142,7 +142,7 @@ final class NativePanelDrivingData {
         return group.values[(at + 1) % group.values.length];
     }
 
-    // index.html _carBool is case-sensitive. A braced READY signal uses its first field.
+    // Vehicle boolean parsing is case-sensitive. A braced READY signal uses its first field.
     static boolean ready(String raw) {
         if (raw == null) return false;
         String token = raw.trim();

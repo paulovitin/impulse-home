@@ -281,23 +281,15 @@ that path has to keep right:
 
 ## Range forecast check: native records it, the expanded range popup draws it
 
-**Added 2026-09-22, NOT YET SEEN ON THE CAR.** The history range estimate in
-`_rangeTelemetry` used to be recomputed per render and thrown away, so there
-was no way to tell whether it was right. `RangeLedger` (native, fed by
-`TripRecorder`) now keeps one cycle per charge in `trips.db` (`range_cycles` /
-`range_samples`, DB v5): the forecast at the start (the car's EV range off the
-bus, and the page's history estimate), then a sample per SOC point. The range
-popup's maximised view (`_rangeBurnView`) plots absolute SOC % vs distance, with
-two diagonals from `(0, soc0)` to each starting forecast's empty point (history
-and the car). Above a diagonal = lasting longer than that forecast.
+`RangeLedger`, fed by `TripRecorder`, keeps one cycle per charge in `trips.db`.
+It records the car's EV range and the historical estimate, then samples once per
+SOC point. The expanded range popup plots SOC against distance. A point above
+a forecast line means the charge has lasted longer than that forecast.
 
-Things that are easy to break:
+`NativePanelRange` reports the historical estimate and associated SOC through
+`TripBridge.setRangeForecast` at most every 15 seconds. It clears the forecast
+when either input is unavailable. The ledger rejects a stale SOC after a charge.
 
-- **The history estimate only exists in JS**, so `_startRangeForecastReporter`
-  sends it down (`TripBridge.setRangeForecast`) every 15 s, with the SOC it was
-  worked out for. The ledger ignores it when that SOC is not the car's current
-  one; right after a charge the page is still quoting the old level. Do not copy
-  the formula into Java instead: two copies of it will drift apart.
 - **Charges are detected by the ledger itself** (SOC >= 8 points above the last
   sample), not by TripEngine's CHARGE stop, which becomes final only minutes into
   the next drive; by then that driving would be credited to the old cycle.

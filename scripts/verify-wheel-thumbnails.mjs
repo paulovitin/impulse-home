@@ -4,15 +4,16 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const html = await fs.readFile(path.join(root, 'index.html'), 'utf8');
-const catalogBlock = html.match(/this\._wheelCatalog\s*=\s*\[([\s\S]*?)\n\s*\];/);
-if (!catalogBlock) throw new Error('Could not find _wheelCatalog in index.html');
-
-const keys = [...catalogBlock[1].matchAll(/\{\s*key:\s*'([^']+)'/g)].map((match) => match[1]);
+const assets = process.env.VIEWER_ASSETS_DIR || path.join(root, 'assets');
+const source = await fs.readFile(path.join(root, 'app/src/main/java/com/havalh6/viewer/NativeControls.java'), 'utf8');
+const catalog = source.match(/String\[\]\[\] WHEELS = \{([\s\S]*?)\};/);
+if (!catalog) throw new Error('Could not find NativeControls.WHEELS');
+// The stock selector resolves to the current trim's actual wheel key.
+const keys = [...catalog[1].matchAll(/\{\s*"([^"]+)"/g)].map(m => m[1]).filter(key => key !== 'stock');
 if (!keys.length) throw new Error('Wheel catalog is empty');
 
 for (const key of keys) {
-  const file = path.join(root, 'assets', 'wheel-thumbnails', `${key}.png`);
+  const file = path.join(assets, 'wheel-thumbnails', `${key}.png`);
   const image = sharp(file);
   const metadata = await image.metadata();
   if (metadata.width !== 160 || metadata.height !== 160 || metadata.format !== 'png') {

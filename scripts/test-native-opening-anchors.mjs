@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 
 const modelSource = readFileSync(new URL(
   '../app/src/main/java/com/havalh6/viewer/NativeSceneModel.java', import.meta.url), 'utf8');
-const webSource = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const assets = process.env.VIEWER_ASSETS_DIR
   ?? fileURLToPath(new URL('../assets/', import.meta.url));
 
@@ -82,9 +81,25 @@ function modelGraph(json, model) {
 
 const gt = modelGraph(readGlbJson(resolve(assets, 'haval-h6-gt-lite.glb')), 'GT');
 const hev = modelGraph(readGlbJson(resolve(assets, 'haval-h6-hev-lite.glb')), 'HEV');
-const webTrunk = captures(webSource, /const trunkMeshNamesByVariant\s*=\s*\{[\s\S]*?\bgt:\s*\[([^\]]+)\]/)[0];
-const webDoors = captures(webSource, /const anchorNames\s*=\s*\{([\s\S]*?)\};/)[0];
-const webGtRoof = captures(webSource, /sunroof:\s*\{\s*front:\s*'(15_car_[^']+)',\s*rear:\s*'([^']+)'/);
+const expectedDoors = {"FL": "02_car_lf_door", "FR": "04_car_rf_door", "RL": "03_car_lb_door", "RR": "05_car_rb_door"};
+const expectedRoof = ["15_car_top_glass", "15_car_top_glass_2"];
+const expectedTrunk = [
+  "06_car_trunk",
+  "06_car_trunk_PHEV",
+  "06_car_trunk_cfrp",
+  "06_car_trunk_mirror",
+  "06_car_trunk_mirror_GT",
+  "06_car_trunk_plastic",
+  "11_trunk_licence_map_c",
+  "51_trunk_map_c",
+  "51_trunk_map_c_b",
+  "52_trunk_inner_map_c",
+  "54_trunk_glass",
+  "57_trunk_plastic",
+  "62_trunk_line_plastic",
+  "64_rod_plastic",
+  "Rear_Headlight_Center_(Internals_#1)001"
+];
 // Three.js uses underscores for whitespace and strips characters reserved for animation tracks.
 const threeName = (name) => name.replace(/\s/g, '_').replace(/[\[\].:/]/g, '');
 
@@ -119,8 +134,7 @@ function checkOpenings(source) {
     const hevGlass = hev.mesh(hevWindows[i], `${corner} window`, 'Car glass');
     assert.ok(hev.within(hevGlass, hevHinge), `HEV ${corner} window is below its own door hinge`);
     const anchor = gt.mesh(doors[i], `${corner} door anchor`, 'Body');
-    const [reference] = captures(webDoors, new RegExp(`\\b${corner.toLowerCase()}:\\s*\\['[^']+',\\s*'([^']+)'\\]`));
-    assert.equal(doors[i].toLowerCase(), reference, `GT ${corner} pivots around the outer door skin`);
+    assert.equal(doors[i].toLowerCase(), expectedDoors[corner], `GT ${corner} pivots around the outer door skin`);
     const glass = gt.mesh(gtWindows[i], `${corner} window`, 'Car glass');
     const gtHinge = gt.named(hingeName, `${corner} hinge`, true);
     for (const [name, node] of [[doors[i], anchor], [gtWindows[i], glass], ...(i < 2
@@ -150,7 +164,7 @@ function checkOpenings(source) {
     const fixed = graph.mesh(rear[i], 'fixed roof pane', 'Car glass');
     assert.notEqual(sliding, fixed, 'roof opening and curtain use both roof panes');
   }
-  assert.deepEqual([front[0], rear[0]], webGtRoof, 'GT roof moves the front pane specified by the Web profile');
+  assert.deepEqual([front[0], rear[0]], expectedRoof, 'GT roof moves the front pane in the GT profile');
   assert.deepEqual([front[1], rear[1]], ['Sunroof_Front', 'Sunroof_Back'], 'HEV roof moves its front pane');
 
   const trunkName = captures(source, /\btrunk\s*=\s*find\("([^"]+)"\)/)[0];
@@ -165,8 +179,7 @@ function checkOpenings(source) {
     if (gtTrunk !== undefined) assert.ok(gt.within(member, gtTrunk), `GT tailgate hinge carries "${name}"`);
   }
   assert.ok(lid.includes(gtPlate), 'GT tailgate member list includes the rear plate anchor');
-  assert.deepEqual(lid.map(threeName).sort(), [...webTrunk.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(),
-    'the native and web GT tailgates carry the same parts');
+  assert.deepEqual(lid.map(threeName).sort(), expectedTrunk, 'GT tailgate member list');
 }
 
 checkOpenings(modelSource);

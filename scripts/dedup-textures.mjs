@@ -97,4 +97,4 @@ for (const rel of files) {
     `${hadDraco ? ' (draco re-encoded)' : ' (uncompressed, SEPARATE)'}  ${out.byteLength} bytes`,
   );
 }
-console.log(`\nSaved ${(totalSaved / 1048576).toFixed(2)} MB. Update HEV_BYTES/GT_BYTES in index.html if they changed.`);
+console.log(`\nSaved ${(totalSaved / 1048576).toFixed(2)} MB.`);

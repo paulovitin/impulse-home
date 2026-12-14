@@ -17,7 +17,7 @@
  *   https://github.com/tabler/tabler-icons
  *
  * Run: node scripts/build-drive-mode-glyphs.mjs
- * Paste the output over CAR_DRIVE_MODE_GLYPHS in index.html.
+ * Check the generated paths against the native driving glyphs.
  */
 
 // Raw Tabler path data, concatenated per icon, decorative bounding paths removed.

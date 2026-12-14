@@ -8,7 +8,7 @@
 // Output: assets/power/graphics/approved-<key>-chassis.png, 350x770, front at
 // the TOP, transparent ground. The overlay geometry (battery, motors, routes)
 // is authored below in SOURCE pixels and printed in the 350x770 space that
-// CAR_POWER_GRAPHICS (index.html) and QuickCardGraphicView.drawPower
+// QuickCardGraphicView.drawPower
 // (MainActivity.java) use -- paste the printed block into both.
 //
 // Why the matte is not a colour key: the frame openings show shadowed backdrop

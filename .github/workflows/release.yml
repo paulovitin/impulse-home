@@ -42,7 +42,7 @@ jobs:
         with:
           node-version: 22
       - name: Install Node dependencies
-        # prepare-android-www.mjs (run by Gradle) bundles with esbuild.
+        # Gradle invokes Node to prepare the native scene assets.
         run: npm ci
       - uses: gradle/actions/setup-gradle@v4
 

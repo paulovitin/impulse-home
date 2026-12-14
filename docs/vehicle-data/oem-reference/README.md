@@ -234,7 +234,7 @@ Our card must still disable transport when no active track and no working
    UI state, timeout/error handling, and returned-state acknowledgement.
 5. Preserve the card vocabulary: `LIVE`, `PARTIAL`, `STALE`, `UNAVAILABLE`, and
    `DEMO · SIMULATED · NOT VEHICLE`.
-6. Throttle high-rate telemetry before React `setState`; the render loop can
+6. Limit how often fast signals refresh dashboard views. The render loop can
    consume live fields independently where animation needs full bus cadence.
 7. Validate each integrated card on the `Haval` emulator, then verify signal and
    command behavior on the car. The emulator validates layout and state logic,

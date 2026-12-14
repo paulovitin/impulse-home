@@ -6,45 +6,29 @@ Where the assets live, how models are edited and retired, and how to reach the c
 
 This repository holds code only. The 3D models, textures and images under
 `assets/` come from a pinned bundle (`assets.lock.json`, fetched by
-`node scripts/fetch-assets.mjs`) and are gitignored. The exception is the
-JavaScript that lives there (`assets/clock-*.js`), which is source and is tracked.
+`node scripts/fetch-assets.mjs`) and are gitignored.
 
 Everything below that says "move a retired asset to `assets/_archive/`" describes
 the maintainer's full working tree, where the originals and `_archive`/`_backup`/
 `_source`/`_blender` live. They never enter the bundle (path segments starting
 with `_` are excluded), so they never reach the APK or this repository. A build
 without the bundle compiles and passes its tests but starts without the car.
-Release flow: `docs/RELEASING.md`.
+See the [release procedure](../release/RELEASING.md).
 
-## Retiring an asset: move it, do not delete it
+## Retiring an asset
 
-`aapt` drops any assets directory whose name starts with `_`, so **`assets/_archive/`
-never reaches the APK** — same reason `_backup`, `_source` and `_blender` do not, and
-it holds no matter what `app/build.gradle` excludes. Proof: the Gradle `syncViewerAssets`
-task copies `assets/_blender/**` into the staging dir and the packaged APK still has no
-entry for it.
-
-So a superseded asset **moves to `assets/_archive/<group>/`**. It keeps the design history,
-and it stops costing APK size the moment it lands there. `assets/_archive/README.md` holds
-the log of what went where and why.
-
-Measured 2026-09-24: 42 files, 17.2 MB of the web payload, were never referenced. Archiving
-them took a clean debug APK from **75.05 MB to 57.06 MB (-24%)**.
-
-**Find them against the built APK, not against the tree.** List `assets/www/**` out of the
-APK and check each name against the source. Two traps, both of which produced false
-positives here:
+Move retired assets to `assets/_archive/` outside Git. Check the entries in the built
+APK against Android source and offline generators before moving anything.
 
 - **A path built by concatenation is invisible to a name search.** `backgrounds/`,
   `ui/widget-thumbs/`, `ui/clima/*-day|night.webp`, `wheel-thumbnails/` and `power/tex/`
   are all assembled at runtime or emitted by a build script. Treat those directories as
   live unless you have read the code that builds the name.
-- **Scan the ROOT scripts too.** `support.js` loads React, ReactDOM and Babel from
-  `vendor/react/`; a scan that only reads `index.html` reports 3 MB of live vendor code as
-  dead.
+- Check derived geometry, textures and fonts in the Gradle asset tasks as well as files
+  opened directly by the application.
 
-Then rebuild and load the page: no request for an archived path, and the live ones still
-200. That is the check that actually settles it.
+Rebuild, verify the APK with `python3 scripts/check-native-apk.py --with-models APK`
+and exercise the affected scenes and panels on the emulator.
 
 ## Editing GLB assets
 

@@ -1,8 +1,7 @@
 # Tests that read files from the asset bundle (images, thumbnails, power graphics, body GLBs).
-# run-tests.mjs skips them when assets/.bundle is absent, e.g. on a fork's pull
+# run-tests.mjs skips them without assets/.bundle or VIEWER_ASSETS_DIR, e.g. on a fork's pull
 # request, which cannot read the private bundle. They run wherever it is fetched.
 test-native-opening-anchors.mjs
-test-plate-contract.mjs
 test-power-graphics.mjs
 test-status-card-contract.mjs
 test-widget-thumbs.mjs

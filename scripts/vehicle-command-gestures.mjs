@@ -1,119 +1,4 @@
-// Replay the choices made in the Android gesture capture against the original
-// WebView handlers. Each route gets a fresh model. Nothing here controls a device.
 import assert from 'node:assert/strict';
-
-function alternateGestures(name, {app, calls, ctx}) {
-  const windows = states => app._applyCarWindows('{' + states.split('').join(',') + '}');
-  const glass = corner => app._toggleHotspotWindow(corner);
-  const all = action => app._setAllStatusWindows(action);
-  const sliders = () => {
-    app._setVehicleOpeningLevel('sunroof', 25);
-    app._setVehicleOpeningLevel('curtain', 50);
-  };
-  const choose = (category, label) => {
-    const group = ctx.CAR_MODE_GROUPS.find(g => g.label === category);
-    app._setCarMode(group.stateKey, group.key, group.options.find(o => o.label === label).value);
-  };
-  const write = (field, value) => app._climWrite(field, value);
-  const slide = (field, value) => {
-    app._climStage(field, value, true);
-    app._climRelease(field);
-  };
-  Object.assign(app._climModel(), {power:true, driver:22, pass:22, fan:3, ventMax:3});
-  windows('1111');
-  switch (name) {
-    case 'variants':
-      for (const mode of ['Eco','Normal','Esportivo','Neve','Areia','Lama','AWD']) choose('DRIVE', mode);
-      for (const mode of ['HEV','EVP','EV']) choose('EV', mode);
-      for (const level of ['Baixo','Alto']) choose('REGEN', level);
-      for (const value of ['0','1']) app._setCarMode(ctx.CAR_MODE_ESP.stateKey, ctx.CAR_MODE_ESP.key, value);
-      app._setOnePedal(true);
-      app._cycleRegenMode();
-      for (let mode=0; mode<4; mode++) write('blower', mode);
-      slide('fan', 4);
-      slide('fan', 3);
-      for (const zone of ['driver','pass']) {
-        slide(zone, 22.5);
-        slide(zone, 22);
-      }
-      for (const seat of ['ventD','ventP']) {
-        for (let i=0; i<4; i++) write(seat, ((app._climView()[seat] || 0) + 1) % (app._climView().ventMax + 1));
-      }
-      for (const key of ['ac','auto','sync','recirc','front','rear','anion','aqs',
-                         'autoDefrost','limit','maxAcUnlock','ventWithAc']) write(key, false);
-      for (let curve=1; curve<=3; curve++) write('comfort', curve);
-      write('power', false);
-      app._climPowerOn();
-      write('power', false);
-      delete app._climPend.fan;
-      app._climModel().fan = 0;
-      app._climPowerOn();
-      break;
-    case 'modes':
-      for (let size=0; size<6; size++) {
-        choose('DRIVE', size ? 'Neve' : 'Eco');
-        choose('EV', 'EVP');
-        choose('REGEN', 'Alto');
-      }
-      break;
-    case 'rail':
-      Object.assign(app.state, {carDriveMode:'0', carEvMode:'0', carRegenMode:'0'});
-      app._cycleDriveRoadMode();
-      app._cycleCarMode(1);
-      app._cycleRegenMode();
-      write('power', false);
-      app._climPowerOn();
-      break;
-    case 'air':
-      for (let size=0; size<4; size++) {
-        write('ac', true);
-        if (size) slide('fan', 4);
-        write('power', false);
-      }
-      break;
-    case 'settings':
-      app.toggleSunroofCurtain();
-      app.toggleSunroofCurtain();
-      all('open');
-      break;
-    case 'stale':
-      glass('fl');
-      glass('fl');
-      windows('0111');
-      all('open');
-      all('close');
-      windows('2111');
-      glass('fl');
-      glass('fl');
-      windows('1111');
-      all('open');
-      windows('2222');
-      all('close');
-      break;
-    case 'widget':
-      glass('fl');
-      windows('2111');
-      all('close');
-      windows('1111');
-      all('open');
-      windows('2222');
-      all('close');
-      windows('1111');
-      sliders();
-      glass('fr');
-      windows('1211');
-      all('close');
-      app._toggleStatusTrunk();
-      break;
-    case 'hot':
-      sliders();
-      for (const corner of ['fl','fr','rl','rr']) glass(corner);
-      app._toggleStatusTrunk();
-      break;
-    default: assert.fail('Unknown scenario ' + name);
-  }
-  return calls;
-}
 
 // Successful gestures per route and the zero-based positions of two-message
 // gestures (roof + shade, exiting one-pedal mode, power on with missing fan).
@@ -128,7 +13,8 @@ const api = [
   'toggle_door_rl=', 'toggle_door_rr=', 'toggle_windows=', 'toggle_sunroof=', 'toggle_curtain=',
 ];
 
-export function exerciseGestures(webSession, reference, capture) {
+export function exerciseGestures(sequences, capture) {
+  const reference = sequences.all;
   const extra = [];
   const distinct = new Set();
   if (capture) {
@@ -136,7 +22,7 @@ export function exerciseGestures(webSession, reference, capture) {
     assert.deepEqual(capture.reference, Object.fromEntries(reference), 'Dashboard command summary');
   }
   for (const [name, [count, ...paired]] of Object.entries(routes)) {
-    const calls = name === 'all' ? reference : alternateGestures(name, webSession());
+    const calls = sequences[name];
     const expected = calls.map(pair => pair.join('='));
     assert.equal(calls.length, count + paired.length, name);
     for (const message of expected) distinct.add(message);

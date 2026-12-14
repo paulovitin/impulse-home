@@ -60,10 +60,8 @@ car-uidump.xml
 tmp-font-compare/
 
 # Binary assets are NOT in this repository: scripts/fetch-assets.mjs downloads
-# the pinned bundle named in assets.lock.json. The JavaScript that lives under
-# assets/ is source code and is tracked.
+# the pinned bundle named in assets.lock.json.
 /assets/*
-!/assets/clock-*.js
 /dist/
 *.keystore
 *.jks

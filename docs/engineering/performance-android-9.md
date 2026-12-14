@@ -2127,7 +2127,7 @@ um único toque em Confirmar abriram o último modelo e salvaram essa escolha.
 
 Os resultados estão em `nativeInterfaceValidation` no
 [arquivo de medições](performance-android-9-native.json).
-Para repetir a comparação, use `node scripts/compare-android9.mjs --runs 2 --presentation --window-stats`
+Para conferir os pares salvos, use `node scripts/compare-android9.mjs --verify --runs 2 --presentation --window-stats`
 no [ambiente descrito para o Android 9](../architecture/android-shell.md#paired-android-9-measurements).
 A cobertura em DEMO deixa pendente a validação dos sinais e comandos do
 veículo, das conexões reais de projeção e da fluidez na central física.
@@ -2265,8 +2265,8 @@ A resposta inicial mediana caiu de 47,45 para 34,70 ms nos painéis e de
 34 de 543 prazos da interface e o WebView perdeu 33 de 827. Ainda é
 preciso medir na central física. Os dados das duas rodadas ficam em
 `displayCadence` no [arquivo de medições](performance-android-9-native.json).
-Para reproduzir, use `node scripts/compare-android9.mjs --runs 2 --presentation`
-com os [dois APKs de teste](../architecture/android-shell.md#paired-android-9-measurements).
+Para conferir os pares salvos, use `node scripts/compare-android9.mjs --verify --runs 2 --presentation`
+com os [arquivos das duas versões](../architecture/android-shell.md#paired-android-9-measurements).
 
 ### Retomada da câmera e trajetórias
 
@@ -3553,8 +3553,8 @@ perdeu 0 e 61 prazos. Essa variação impede garantir fluidez constante.
 O par acima antecede as revisões seguintes dos materiais, do histórico e
 dos widgets. Os dados, identificadores dos APKs e controles estão em
 `focusValidation` no [arquivo de medições](performance-android-9-native.json).
-Para repetir o par, use `node scripts/compare-android9.mjs --runs 1 --presentation`
-com os [dois pacotes isolados](../architecture/android-shell.md#paired-android-9-measurements).
+Para conferir o par salvo, use `node scripts/compare-android9.mjs --verify --runs 1 --presentation`
+com os [arquivos das duas versões](../architecture/android-shell.md#paired-android-9-measurements).
 
 ## Versão com iluminação seletiva e desfoque das rodas
 
@@ -4309,14 +4309,15 @@ estado React correspondiam ao destino. A numeração abaixo começa em 1.
 | 2 → 1 | Sim | 42,6 | 40,2 | 43,0 | 42,6 |
 | 1 → 2 | Sim | 50,9 | 36,2 | 59,7 | 50,9 |
 
-## Como repetir a coleta
+## Método de coleta da versão original
+
+O procedimento abaixo descreve a versão WebView de `8ddc460`. Para uma nova coleta
+no aplicativo nativo, consulte o [guia de medição](measuring-and-performance.md).
 
 1. Abra o AVD com `emulator -avd ImpulseHome_Android9`. Com o app instalado, execute
    `adb shell am start -n com.havalh6.viewer/.MainActivity` e aguarde o fim da entrada.
-2. Para uma janela do diagnóstico do projeto, execute `npm run car:perf -- --sec 10 --json`
-   com um único dispositivo conectado. O teste usou `__diag(10000)` no WebView, com
-   `scripts/device-cdp.mjs` como base para a conexão. Verifique `visibility`, `rafAlive`,
-   contexto WebGL, dimensões do canvas e contagem de triângulos.
+2. A coleta original usou `__diag(10000)` no WebView via CDP. Foram conferidos
+   `visibility`, `rafAlive`, o contexto WebGL, as dimensões do canvas e a contagem de triângulos.
 3. Repita a sequência da tabela três vezes, esperando 3,2 s para estabilização em cada cenário
    e 4,8 s no raio X. Mantenha a resolução em DPR 1. Durante a coleta, `_maybeAdaptDPR` ficou
    temporariamente desativado. O teste restaurou o método ao fim das medições.

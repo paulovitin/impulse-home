@@ -9,15 +9,15 @@ even when the private model bundle is unavailable.
 
 | Layer | Run it with | What it covers |
 |---|---|---|
-| Node contract tests | `node scripts/run-tests.mjs` | Card, widget and popup contracts plus pure logic for energy, maps, power, clock and climate. |
+| Node contract tests | `node scripts/run-tests.mjs` | Card, widget and popup contracts plus checks for model geometry, performance reports and vehicle integration. |
 | Vehicle commands | `node scripts/test-vehicle-command-contract.mjs` | Uses the JDK to compile the native router and broadcast builders against in-memory Android doubles. Checks the destination, caller, payload, invalid values, demo isolation, session changes and telemetry for the original 29 writes and 21 body commands. |
 | JVM unit tests | `bash gradlew :app:testDebugUnitTest` | Pure Java tests cover trips, telemetry, energy, desktop settings, legacy import, vehicle geometry, lighting, the resume cache and matching the camera to displayed frames. |
 | Docs guard | `node scripts/test-docs.mjs` (also run by `run-tests.mjs`) | Every relative link in the Markdown resolves; every file under `docs/` is listed in `docs/README.md`; no personal data, local paths or AI-agent memory files are tracked; the repository root holds a single Markdown file, `README.md`. |
 | Android preview | `node scripts/native-perf.mjs --smoke` | [Install both preview APKs](../architecture/android-shell.md#emulator-deploy) to exercise the native UI, GLBs and simulated telemetry on an emulator. |
 | Android functional checks | `node scripts/native-checks.mjs --output checks.json` | Runs the individual preview scenarios, records their status and checks the installed APK hashes at both ends of the run. |
 | Native startup | `node scripts/native-perf.mjs --only-boot --resume --output resume.json` | With the preview focused and the PHEV 34 visible, check that the saved frame draws before the live model takes over. |
-| Web and native comparison | `node scripts/compare-android9.mjs` | [Prepare the two test builds](../architecture/android-shell.md#paired-android-9-measurements) to alternate seven scenarios on the same emulator. Add `--verify` to recheck existing results offline. |
-| Legacy WebView harness | `npm run car:perf`, `scripts/device-cdp.mjs` | Frame rate, main-thread blocking and commit cost, on the car or the emulator. Read the signals in pairs; see [measuring-and-performance](measuring-and-performance.md). |
+| Archived comparison | `node scripts/compare-android9.mjs --verify` | [Check existing Android 9 results offline](../architecture/android-shell.md#paired-android-9-measurements). |
+| Head unit | `npm run car:perf -- --serial DEVICE` | [Read-only sampling](measuring-and-performance.md) of the visible launcher on Android 9. |
 
 ### Native coverage and limits
 
@@ -28,7 +28,7 @@ compares SHA-256 digests of all packaged assets, and rejects web files, the old
 splash video and direct references to WebView or scripting types in DEX.
 Omit `--with-models` for public builds without the private bundle. This static
 check cannot verify runtime behavior or detect dynamic loading by reflection.
-The WebView comparison APK should fail this check.
+The archived WebView APK is expected to fail this check.
 
 For a signed pair, put the SDK's `apkanalyzer` and `apksigner` on the
 path and run `python3 scripts/check-native-apk.py --with-models --companion impulse.apk native-home.apk`.
@@ -226,7 +226,7 @@ discarding their results, so the same resource loader can be reused.
 #### Plate placement
 
 Run `node scripts/test-native-plate-frames.mjs` to compare the generated
-support transforms with the WebView installer. The public fixture covers
+support transforms with the recorded corners in `scripts/fixtures/plate-corners.json`. The public fixture covers
 inverted and missing normals under a tilted parent. With `VIEWER_ASSETS_DIR`
 pointing to the model bundle, the test also compares all four corners
 of each plate on the HEV and GT and checks clearance from its support.
@@ -285,11 +285,11 @@ grant storage again and check that the merged settings retain that key. Use
 the unchanged process ID and the first dashboard draw to distinguish activity
 recreation from a full restart.
 
-`node scripts/test-card-navigation.mjs` compares the browser catalogs with
+`node scripts/test-card-navigation.mjs` compares `scripts/fixtures/catalog.json` with
 `NativeDesktopStore` and the panel dispatcher. All 11 widget types and all
 54 widget and size combinations have Android entries. All 12 rail cards have
 their original primary actions. The check also compares the icon and long-press
-actions declared by the browser. Android additionally offers a 4×2
+actions from the original dashboard. Android additionally offers a 4×2
 Consumption workspace.
 
 The Android 9 smoke test opens 13 panels and seven settings sections, checks
@@ -363,14 +363,10 @@ vertical drag, spread, opening and closing on each of four trims. A separate
 PHEV 34 test checks that a 12× orthographic spread keeps the physical camera
 outside the body. Images from `openingmotion` complement these numeric checks.
 
-For a comparison, install the [separate Web APK](../architecture/android-shell.md)
-with the 1920 × 720 vehicle desktop selected. Set `ANDROID_SERIAL` to the
-dedicated DEMO emulator. The Web capture changes trim and camera in this
-comparison app and closes it afterwards. Both runs use synthetic touch
-events at the viewer and set opening targets directly.
+For comparisons with archived `web.json` motion traces, set `ANDROID_SERIAL` to
+the dedicated DEMO emulator with the native preview in front.
 
 ```sh
-node scripts/web-motion-reference.mjs web.json --repeat-drag
 node scripts/native-checks.mjs --only motionpath --snapshots --output motion.json
 adb pull /sdcard/Android/data/com.havalh6.viewer.nativepreview/files/motion-path/. frames/
 node scripts/compare-native-motion.mjs web.json frames metrics.json
@@ -472,10 +468,10 @@ keys and values in `commands`. The remaining 11 API routes have no active
 control on the original dashboard and are checked by the offline wire test.
 To verify that each captured value reaches the correct Intent builder, run
 the first command on the preview emulator and the second on the host.
-The host test also runs the original WebView handlers from `index.html` with
-a recording bridge and the same control choices. It compares all 39 keys
-and values with the captured controls before replaying them through the
-Android router. Without a capture it uses the WebView output directly.
+The recorded expectations in `scripts/fixtures/vehicle-commands.json` come from
+the original dashboard handlers at revision `8ddc460`. The test compares all 39
+control keys and values against the capture before replaying them through the Android
+router. With no capture it replays the recorded sequence directly.
 The replay uses in-memory doubles for Android broadcasts. It checks the
 destination, caller, action and extras and rejects missing or extra routes.
 Both command actions must have the foreground receiver flag. The test also
@@ -534,7 +530,7 @@ node scripts/test-vehicle-command-contract.mjs --replay commands.json
 
 For an Android performance report that includes the nine gesture routes,
 run `node scripts/test-vehicle-command-contract.mjs --report report.json`.
-The comparison uses the original WebView handlers to check all 153
+The comparison uses the recorded gesture sequences to check all 153
 deliveries and how the controls group them into 147 successful gestures.
 It checks the 11 API-only messages separately. This also catches a reversal
 of the roof and shade commands even when the final key/value map matches.
@@ -700,18 +696,13 @@ It does not establish equal brightness under every camera angle or exposure.
   regression; a listed test that now passes fails the run until it is removed from the list. The list
   may only shrink.
 - `scripts/tests-need-assets.txt`: tests that read the asset bundle. They are skipped when
-  `assets/.bundle` is absent (a fork's pull request cannot read the private bundle) and run wherever
-  `node scripts/fetch-assets.mjs` has fetched it.
+  `assets/.bundle` is absent and `VIEWER_ASSETS_DIR` is unset. To run the full suite with
+  an existing bundle, set `VIEWER_ASSETS_DIR` to the directory containing the GLBs.
 
 CI (`.github/workflows/ci.yml`) runs two jobs: `tests` (the Node suite, with the bundle when the
 token exists) and `android` (`assembleDebug` and the JVM tests, built without the bundle: that proves
-the code compiles and the logic passes, not that the models load).
-
-The template-event and canvas-visibility tests launch headless Chrome/Chromium
-to exercise actual HTML parsing and DOM behavior. They use the browser CLI,
-without a Node browser-driver dependency. Install Chrome/Chromium on `PATH`, or
-set `CHROME_BIN` to its executable when running `node scripts/run-tests.mjs`.
-An unavailable browser fails these tests; it is not counted as an asset skip.
+the code compiles and the logic passes, not that the models load). The Android job also
+runs the APK checker tests and scans the debug APK for web dependencies and splash assets.
 
 ### Keeping the base current
 
@@ -719,74 +710,6 @@ An unavailable browser fails these tests; it is not counted as an asset skip.
   possible. Put logic in a pure function or method so it can be tested without a device.
 - Negative-control every new assertion: break the source and confirm the test then fails.
 - Never edit a test until it passes. If a deliberate change fails a contract test, fix the property
-  the test should have asserted (see the next section).
+  the test should have asserted.
 - Layout and function can be checked on the emulator; frame rate, load time and memory only count
   when measured on the car. Say which one you did.
-
-## The card contract tests pin literals, and that makes them lie twice
-
-`scripts/test-*-card-contract.mjs` are the local gate and worth keeping, but
-several assertions pin an exact value rather than the property that matters.
-Both failure modes turned up in a single session:
-
-- **They fail on deliberate change.** An exact `VIEWER_ASSET_REVISION` string,
-  an exact `left:-52%`, exact `imageH = h * 1.05f` and `w * .31f` multipliers.
-  Every intentional retune failed the contract, which trains you to edit the
-  test until it passes -- the opposite of what a gate is for. Assert the shape
-  instead: the revision parses and has increased, the offset is negative, the
-  size derives from `w` / `h`.
-- **They pass vacuously.** An assertion that the quick-card canvas sets
-  `FILTER_BITMAP_FLAG` searched the whole file and matched an unrelated paint
-  that already had it, so it could never have failed. Scope the match to the
-  block or class it is about.
-
-**Negative-control every assertion you add**: mutate the source to break it and
-confirm it then fails. Two checks written that session did not bite, and the
-first control run was itself mis-scoped and reported a false failure. It costs
-one `node -e`, and it is the only thing separating a gate from decoration.
-
-These tests read source text, `MainActivity.java` has **mixed line endings** and git can flip
-`index.html` between LF and CRLF -- a patch keyed to one will silently fail to match a region
-written with the other. Try LF and CRLF before concluding the text moved.
-
-And two ways to invalidate your own experiment:
-
-- **Setting `.visible = false` on wheel meshes does nothing.**
-  `_applyWheelTransforms` rewrites visibility on every disc and spoke mesh each
-  frame from the current speed. To take a mesh out of a test, detach it from its
-  parent and re-add it afterwards.
-- **Poking texture state from devtools corrupts the run.** See the render-target
-  `needsUpdate` note below; after any such poke, reload before believing
-  anything.
-
-## Checking the legacy WebView without rebuilding its APK
-
-These commands apply to older WebView releases. For native changes, rebuild the
-[Android preview](../architecture/android-shell.md#emulator-deploy). The
-[Android 9 comparison](performance-android-9.md) uses a dedicated head-unit emulator.
-
-`scripts/device-cdp.mjs` wraps the CDP harness this file keeps referring to and
-works against the emulator or the car:
-
-```bash
-node scripts/device-cdp.mjs serve        # host server + adb reverse + navigate
-node scripts/device-cdp.mjs eval "__wheelSpin()"
-node scripts/device-cdp.mjs spin 3 12,20,27,35,45 --fps 18
-node scripts/device-cdp.mjs shot out.png
-node scripts/device-cdp.mjs reset        # WebView back on the APK's own copy
-```
-
-`serve` is the fast loop: the app loads index.html through a WebViewAssetLoader
-from inside the APK, so `serve` puts the working tree on an `adb reverse`d port
-and navigates the WebView at it. Edit, then `eval "location.reload()"`. No
-gradle, no install. `--serial` picks the device; nothing is hardcoded.
-
-**The original WebView test emulator** runs Android 16 / WebView 150 on
-a desktop GPU and renders this scene at 40-60 fps against the MMI's 14-22, and
-its WebView is 59 versions newer than the car's. What it IS good for is anything
-frame-rate *dependent*, because `spin --fps <n>` gates rAF in the page and
-reproduces the car's sampling rate exactly — and holds it steady, which the car
-does not. Confirm the final numbers on the car regardless.
-
-**Emulator deploy uses the `Haval` AVD only** (`scripts/deploy-emulator.ps1`
-auto-starts it). Do not deploy to a phone/tablet AVD — use the head-unit profile.

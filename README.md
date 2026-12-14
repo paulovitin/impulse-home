@@ -66,7 +66,6 @@ a clock; wallpaper presets.
 The Android app draws the dashboard with Android Views. Filament loads the GLBs on a dedicated
 renderer thread and redraws the car on demand. The dashboard opens directly. On a return visit, a cached image of the car
 can cover the short wait for the model to resume at its previous camera angle.
-The browser version remains available as a reference for features and animations.
 
 To keep the original app on the head unit, build [Impulse Home Nativo](docs/architecture/android-shell.md#side-by-side-install-on-a-head-unit).
 It has a separate name, package and backup directory.
@@ -77,7 +76,7 @@ to verify the two command receivers without sending a vehicle request.
 
 See the [native build and test instructions](docs/architecture/android-shell.md) for a side-by-side
 emulator install, and the [Android 9 measurements](docs/engineering/performance-android-9.md)
-for startup, CPU, memory and animation results. Vehicle integration still needs head-unit testing.
+for startup, CPU, memory and animation results. The remaining vehicle commands need confirmation on a parked head unit.
 
 ## Install
 
@@ -116,8 +115,7 @@ Trip maps also download OpenStreetMap tiles. The details are in
 | Path | What |
 |---|---|
 | `app/` | Native launcher, Filament renderer, desktop, controls, vehicle integration and trip recorder |
-| `index.html`, `support.js` | Standalone browser reference (React and three.js) |
-| `vendor/` | Browser reference libraries |
+| `vendor/` | Offline Draco decoder and source font for the registration plate |
 | `scripts/` | build tooling for models and textures, device harnesses, tests |
 | `assets/` | fetched, not tracked (see `assets.lock.json`) |
 | `docs/` | engineering notes measured on the car, architecture, feature contracts, vehicle data ([index](docs/README.md)) |

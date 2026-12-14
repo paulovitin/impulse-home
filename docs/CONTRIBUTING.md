@@ -16,6 +16,7 @@ measurement.
 Requirements: JDK 21, the Android SDK (platform 36), Node 22.
 
 ```bash
+npm ci
 node scripts/fetch-assets.mjs     # 3D models and images; needs access, see below
 ./gradlew assembleDebug testDebugUnitTest
 node scripts/run-tests.mjs        # Node contract tests
@@ -37,9 +38,8 @@ models under `assets/` with the same file names.
   you wrote the change, or have the right to submit it under this project's license.
 * Code is AGPL-3.0, like the rest of the repository. Do not submit code you do not
   have the right to relicense.
-* A signal that arrives from the vehicle bus must never reach React `setState`;
-  route it through the `_live*` seam (explained in the
-  [engineering notes](engineering/measuring-and-performance.md)).
+* Keep telemetry updates local to the affected views and measure the result using the
+  [engineering notes](engineering/measuring-and-performance.md).
 * Contract tests live in `scripts/test-*.mjs`. A test listed in
   `scripts/tests-known-failing.txt` is known debt; fixing one is a welcome PR.
 * Do not add 3D models, textures or images to a PR. Open an issue first: assets

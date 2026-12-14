@@ -49,10 +49,10 @@ receiving even a warning without pressures removes the demonstration values.
 | Widget | What is connected | What is simulated, local or unavailable | Required truthfulness behavior |
 | --- | --- | --- | --- |
 | Media | `MediaBridge` transport, notification-backed now-playing metadata, and the source app's icon and launchability from `PackageManager` | A missing track is an idle state, not vehicle media data. Media is never simulated, so this card has no DEMO form | Controls are disabled and `_mediaTransport` is a no-op unless both an active track and `MediaBridge` are present. The idle card says `MEDIA · NO TRACK` or `MEDIA ACCESS REQUIRED`; a shell with no bridge says `MEDIA UNAVAILABLE · NO MEDIA BRIDGE`. Only the three commands `MediaBridge` exposes are offered: no seek, shuffle or repeat. See [media-card](../features/media-card.md). |
-| Modes | Selected mode-state keys are consumed; the native allow-list owns the supported body commands | A browser selection is local preview state; a native selection is only pending until the car sends a state update | Browser cards say `LOCAL PREVIEW · not a vehicle setting`. Android mode writes require `READY` plus the installed `TelemetryBridge.setCarData`; otherwise the controls are disabled and no bridge call is made. |
+| Modes | Selected mode-state keys are consumed; the native allow-list owns the supported body commands | A selection is only pending until the car sends a state update | Android mode writes require `READY` plus the installed `TelemetryBridge.setCarData`; otherwise the controls are disabled and no bridge call is made. |
 | Graphs | Battery voltage and current, fuel consumption and selected aggregate consumption signals from `carTelemetry` | `_graphDemoValue()` produces animated desktop fallback curves; derived EV consumption is an estimate from pack power and speed | Every fallback readout says `DEMO · SIMULATED`; it is not vehicle history. |
 | Power | SOC, range, fuel level and `haval.power.flow` when published | `CAR_POWER_DEMO_PACKED` and the graph fallback animate when no bus signal exists | The source badge says `DEMO · SIMULATED · NOT VEHICLE` for the fallback, compact cards included. See [power-flow](../features/power-flow.md). |
-| Climate | The `car.hvac.*` keys (power, fan speed, driver and passenger temperature, AUTO, A/C, SYNC, air-cycle, blower mode, defrost, comfort curve) are read and written through the bridge by way of Impulse. The outside temperature is `car.basic.outside_temp`. The four-day forecast and an outdoor PM2.5 figure come from Open-Meteo (the PM2.5 tile labels its source) | The desktop browser has no bridge and shows persisted local preview values. The forecast is the only part that needs the network | A value that has not arrived is shown as unavailable, never as an invented temperature. Writes are debounced (about 320 ms) before they are sent; the card follows the values the car publishes. |
+| Climate | The `car.hvac.*` keys (power, fan speed, driver and passenger temperature, AUTO, A/C, SYNC, air-cycle, blower mode, defrost, comfort curve) are read and written through the bridge by way of Impulse. The outside temperature is `car.basic.outside_temp`. The four-day forecast and an outdoor PM2.5 figure come from Open-Meteo (the PM2.5 tile labels its source) | The forecast is the only part that needs the network | A value that has not arrived is shown as unavailable, never as an invented temperature. Writes are debounced (about 320 ms) before they are sent; the card follows the values the car publishes. |
 | Energy (type `consumption`) | NOW: `instant_fuel_consumption` (vehicle) and pack kW. TRIP and HISTORY: trips recorded on the head unit by `TripRecorder`, read through `window.TripBridge` | The electric NOW figure is derived (pack kW divided by speed) and labelled `· EST`. A desktop without `TripBridge` shows `DEMO · SIMULATED · NOT VEHICLE` data | Trip and history figures are the viewer's own recording, labelled `RECORDED` / `RECORDING`, never presented as the car's trip computer. No trip yet reads `NO TRIP YET`; a trip that burned under 0.05 L shows no km/L. See [energy-workspace](../features/energy-workspace.md). |
 
 ## Climate and weather
@@ -127,9 +127,8 @@ cannot prevent the user from retrying.
 The animation may anticipate the destination, but the request does not replace
 the confirmed state; the 3D menu shows `MOVENDO…` while waiting. If the bridge is
 unavailable or the command times out, geometry returns to the last received
-reading. Other windows remain usable. `node scripts/test-window-command-race.mjs`
-covers delayed telemetry, repeated taps, overlap with collective commands,
-timeouts and an unavailable bridge.
+reading. Other windows remain usable. The [Android command checks](../engineering/testing.md#native-coverage-and-limits)
+cover delayed telemetry, repeated taps and canceled gestures.
 
 The status widget's collective window and tailgate buttons show `MOVENDO…` and
 are disabled while a command is pending. The tailgate does not allow a reversal
@@ -140,7 +139,7 @@ tailgate slots remain unknown in status surfaces without discarding the last
 valid 0/100 control position. Both toggle selection and timeout reconciliation
 use that position, falling back to the normalized pre-command local state only
 when no valid telemetry exists. The wait is armed before the optimistic update.
-Regression coverage: `node scripts/test-trunk-command-echo.mjs`.
+The native `openings` scenario covers the tailgate.
 
 The sunroof's special tilt/slide signal is converted to a percentage before
 passing through the same echo buffer as the curtain. Open, close and slider
@@ -152,4 +151,4 @@ previous command's buffered echo; timeout reconciles only a new buffered sample.
 For example, reversing from a mapped 40% to closed waits 4.8 s, not just the
 400 ms command margin. Release, buttons and timeout end the per-control drag
 marker. Ventilation still maps to 25%.
-Regression coverage: `node scripts/test-roof-command-echo.mjs`.
+The native `openingtiming` scenario checks late feedback and reversals.

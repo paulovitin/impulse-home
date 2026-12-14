@@ -1,55 +1,4 @@
-/**
- * Strip Draco compression from the boot-critical car models, leaving plain
- * float32 geometry the WebView can upload with no decode step at all.
- *
- * Draco is a *bandwidth* optimization, and this viewer has no bandwidth cost:
- * every GLB ships inside the APK and is served from local flash through
- * MainActivity's shouldInterceptRequest. Draco therefore buys nothing at
- * startup and costs a great deal — Draco decode was the single largest item in
- * the viewer's cold start.
- *
- * Measured on the target head unit (Snapdragon SA8155, WebView 91), parsing
- * haval-h6-hev.glb end to end (fetch excluded; includes JPEG texture decode and
- * scene/material setup):
- *
- *   Draco, JS decoder (was shipping)   5.48 MB   10326 ms
- *   Draco, WASM decoder                5.48 MB    3422 ms
- *   meshopt + quantized                7.00 MB    1765 ms
- *   quantized, uncompressed            9.19 MB    1736 ms
- *   raw float32                       10.79 MB    1771 ms   <- used here
- *
- * ~1.75s of that is texture decode and scene setup, so every uncompressed
- * option hits the same floor and the only real question is file size.
- *
- * WHY ONLY THESE FILES, and why float32 rather than the smaller meshopt:
- *
- *  - Uncompressed geometry is big. Decompressing *everything* took the asset
- *    tree from 21 MB to 81 MB, mostly because the GT car (605k tris) expands to
- *    19 MB and the wheel catalog has 25 entries. Only the HEV car is on the cold
- *    path — the GT is lazy-loaded on the first MODEL toggle and the wheels are
- *    small — so only the HEV pair is converted. Everything else keeps Draco and
- *    now decodes with the WASM decoder (index.html), which is ~3x faster than
- *    the JS one that was previously forced on Android.
- *
- *  - meshopt would be 3.8 MB smaller at the same speed, but it requires
- *    quantized attributes, and quantization rewrites POSITION as normalized
- *    SHORT with the dequantization folded into the node transform. three.js
- *    r137's `Vector3.fromBufferAttribute()` returns the *raw* stored value and
- *    does not denormalize, so roughly fifteen sites in index.html that walk
- *    vertices on the CPU — headlight/fog component splitting, door-hinge
- *    detection, tire and wheel fitting, the uploaded-wheel normalizer — would
- *    silently compute in 0..32767 space instead of metres. The uploaded-wheel
- *    path measured a radius of 16071 instead of ~0.24 when this was tried.
- *    Adopting meshopt means auditing and fixing those reads first (or
- *    dequantizing to float32 at load); it is a worthwhile follow-up for APK
- *    size, but it needs on-car verification. Plain float32 changes no attribute
- *    semantics, so none of that code is affected.
- *
- * Idempotent: files carrying no compression extension are skipped. Originals
- * are copied to assets/_backup/pre-decompress/ on first run.
- *
- * Usage: npm run build:fast-models
- */
+// Expand the boot model into uncompressed float32 geometry offline.
 import { NodeIO, VertexLayout } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
@@ -62,11 +11,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const assetsDir = path.join(root, 'assets');
 const backupDir = path.join(assetsDir, '_backup', 'pre-decompress');
 
-/**
- * Boot-critical models only — these are what componentDidMount loads before the
- * loader overlay can clear (HEV_URL, picked by the perf tier). Keep in sync with
- * the HEV_URL/HEV_BYTES constants in index.html.
- */
 const TARGETS = [
   'haval-h6-hev-lite.glb',
 ];
@@ -164,6 +108,5 @@ for (const rel of TARGETS) {
 console.log(
   `\n${converted} converted, ${skipped} skipped. ` +
   `${(before / 1048576).toFixed(2)} -> ${(after / 1048576).toFixed(2)} MB. ` +
-  `Originals in assets/_backup/pre-decompress/\n` +
-  `Remember to update HEV_BYTES in index.html to the byte counts above.`,
+  `Originals in assets/_backup/pre-decompress/`,
 );

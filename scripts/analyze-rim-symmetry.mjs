@@ -1,5 +1,4 @@
-// Offline audit of every catalogue rim, mirroring the two measurements the
-// viewer now makes at runtime (index.html):
+// Offline audit of two measurements for each catalogue rim.
 //   - the rim's rotational repeat period, which decides at what speed a
 //     spinning render starts to alias (freeze / run backwards) -- and hence
 //     where the blur sprite has to take over;
@@ -157,9 +156,8 @@ for (const f of files) {
   const fit = bx.length > 30 ? circleFit(bx, by) : null;
   const cx = fit ? fit[0] : 0, cy = fit ? fit[1] : 0;
 
-  // Lateral + radial runout of the outer lip, measured the way the viewer's
-  // own normalisation now corrects it (index.html, _handleUploadedWheelModel
-  // step 7b): fit the lip's axial coordinate as z ~ z0 + A*cos(t) + B*sin(t).
+  // Measure lateral and radial runout by fitting the lip's axial coordinate
+  // as z ~ z0 + A*cos(t) + B*sin(t).
   // A seated wheel has A = B = 0; a tilt of the spin axis away from the rim's
   // real axis of revolution shows up as exactly this once-per-revolution term.
   // Deliberately NOT a PCA of the vertex cloud: several catalogue rims are not

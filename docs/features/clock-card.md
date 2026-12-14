@@ -22,7 +22,7 @@ Unknown values fall back to the default without overwriting a valid saved settin
 ## Settings
 
 Each desktop stores separate widget and rail settings. Android normalizes them in
-`NativeDesktopStore`. The browser uses `assets/clock-core.js` with the same setting keys.
+`NativeDesktopStore`.
 
 ```json
 { "bottomClock": { "version": 2, "face": "panorama", "hourFormat": "system",
@@ -43,8 +43,6 @@ alterações** restores both clock settings from when the editor opened.
 - Android draws the faces with `NativeDesktopClock` on a Canvas in the rail card and the `1x1`,
   `1x2`, `2x1` and `2x2` widget sizes. `NativeDesktopClockModel` holds their design dimensions,
   the wall-time snapshot and the rules for the hands and sweep.
-- The browser's `assets/clock-elements.js` hosts the SVG faces from `assets/clock-faces.js`.
-  Use those layouts as the reference for the Android coordinates and proportions.
 - Android records the minute-level face as a `Picture`. A seconds tick replays that face and
   draws Órbita's sweep along its rounded perimeter.
 
@@ -74,6 +72,5 @@ The clock lives on a main thread that is already the bottleneck, so a tick must 
 ## Tests
 
 `NativeDesktopClockModelTest` covers the Android view boxes, sweep geometry, hour formats, calendar
-and scheduler boundaries. `scripts/test-clock-face-labels.mjs` and `scripts/test-clock-sweep.mjs`
-cover the browser asset. Check the visual layouts on the emulator and measure performance on the
-car. [Measuring and performance](../engineering/measuring-and-performance.md).
+and scheduler boundaries. `scripts/test-native-clock-period.mjs` checks period labels
+in every Monogram layout. Check the [timing on the head unit](../engineering/measuring-and-performance.md).

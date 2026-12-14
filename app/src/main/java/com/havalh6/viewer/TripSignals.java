@@ -17,7 +17,7 @@ final class TripSignals {
 
     private TripSignals() {}
 
-    /** Mirrors index.html {@code _carBool}: a braced vector reads its first slot. */
+    /** A braced boolean vector reads its first slot. */
     static Boolean parseBool(String raw) {
         if (raw == null) return null;
         String s = raw.trim();
@@ -50,7 +50,7 @@ final class TripSignals {
         return !("0".equals(s) || "-1".equals(s));
     }
 
-    /** Mirrors index.html {@code _carNumber}: a braced pair reads its second slot. */
+    /** A braced numeric pair reads its second slot. */
     static double parseNumber(String raw) {
         if (raw == null) return Double.NaN;
         String s = raw.trim();
@@ -67,8 +67,8 @@ final class TripSignals {
     }
 
     /**
-     * Unavailable-value sentinels the bus uses. Same list as index.html
-     * {@code _graphAcceptKpi}.
+     * Unavailable-value sentinels from the vehicle bus.
+     * Exclude these from trip calculations.
      */
     static boolean isSentinel(double n) {
         return n == 65535 || n == 6553.5 || n == 1023 || n == 2047;

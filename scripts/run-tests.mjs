@@ -7,7 +7,7 @@
 //   * a test that fails and is NOT on the known list  -> the run fails (a regression)
 //   * a test that is on the known list and now passes -> the run fails (remove it from the list)
 //   * a test that is on the known list and still fails -> reported, does not fail the run
-//   * a test that needs the bundle, when assets/.bundle is absent -> skipped, not failed
+//   * a test that needs the bundle, when neither assets/.bundle nor VIEWER_ASSETS_DIR is present -> skipped, not failed
 //
 // The known list exists because several contract tests pin exact strings and fell
 // behind the UI. Hiding them would lose the information; making them block every
@@ -29,7 +29,7 @@ const readList = (name) =>
   );
 const known = readList('tests-known-failing.txt');
 const needAssets = readList('tests-need-assets.txt');
-const haveAssets = existsSync(join(root, 'assets', '.bundle'));
+const haveAssets = Boolean(process.env.VIEWER_ASSETS_DIR) || existsSync(join(root, 'assets', '.bundle'));
 
 const tests = readdirSync(join(root, 'scripts'))
   .filter((f) => /^test-.*\.mjs$/.test(f))
