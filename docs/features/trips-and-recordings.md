@@ -40,7 +40,7 @@ On by default since 2026-12-14; choosing "Lista" in the old Dados screen (`h6_tr
 - **No export per trip and no selection** (owner, 2026-12-14): USB and the cloud replace them. The export code and the phone's QR code stay for head units without a recorder.
 - **Armazenamento e nuvem** (the labelled button beside close): Câmera, Armazenamento and Nuvem, sized for the 436 px the car leaves a popup. Units and prices stay in ENERGIA's gear. EXPORTAR is gone here (owner, 2026-12-14); only head units without a recorder still have it.
   - *Armazenamento* has one line on what is where: recordings left in LOCAL while USB is chosen (MOVER), recordings that stay on the USB after going back to LOCAL, or "Sem USB: gravando em LOCAL".
-  - *Nuvem* shows the connected account, or Conectar / Indisponível under each provider. Indisponível: the build has no keys for it (`cloudGoogleCan`, `cloudDropboxCan`). TODAS only takes trips that end after it is chosen, so after connecting the dialog asks whether to send the earlier ones, and the card keeps that offer until they are sent.
+  - *Nuvem* shows the connected account, or Conectar / Indisponível under each provider. Indisponível: the build has no keys for it (`cloudGoogleCan`, `cloudDropboxCan`). Every trip with video that ends after connecting is sent by itself; after connecting, the dialog asks whether to send the earlier ones too, and the card keeps that offer until they are sent. *Rede* is QUALQUER (the car's mobile data included), WI-FI (the default) or one Wi-Fi out of those saved in the car. Below: trips sent and pending, what the queue waits for, and the account's used, total and free space (read on connecting, after each trip, and when the sheet opens). DESCONECTAR asks once more.
 - **USB pulled while recording:** the recorder closes the clip and starts the next in LOCAL; at most the open clip (up to one minute) is lost. With the stick back, the next clip goes to it. Trips whose video is on the missing stick read "Sem USB", never "Expirado". Not yet tried on the car.
 
 ## What exists today (surveyed 2026-12-06)
@@ -243,14 +243,16 @@ Phone, after the car:
       the one-time code, at most 10 minutes, until the car takes it. The QR code carries only hashes:
       the car keeps the key that collects the code and the verifier that makes it usable, so neither
       the page nor someone who photographs the screen can use it. No token, video or trip goes there.
-    - Sends only in P, not while recording, over any joined Wi-Fi that Android does not call metered
-      (a phone's hotspot usually is), through that network explicitly: never the car's mobile data.
-      Signing in may use any network. An upload cut short goes on where it stopped, after a restart
+    - Sends only in P, not while recording, and only through the network *Rede* allows: any joined
+      Wi-Fi that Android does not call metered (a phone's hotspot usually is), one chosen by name
+      (metered or not), or any, which falls back to the car's mobile data. Signing in and reading
+      the account's space may use any network. An upload cut short goes on where it stopped, after a restart
       too. The video in the car stays.
-    - "Enviar" (the gear): Escolhidas, the default, or Todas, which sends each trip with video that
-      ends after it was switched on.
+    - Always sends each trip with video that ends after the account was connected (owner, 2026-12-14);
+      signing in again to the same account goes on from where it was.
     - The access token and the queue are in the app's private storage. Desconectar withdraws the
-      access at the provider and forgets everything.
+      access at the provider and forgets the account, except a hash of it with the list of trips
+      sent, so connecting it again does not send them twice.
     - **Keys.** The repository is public, so none are in it: `cloud.relayUrl`, `drive.clientId`,
       `drive.clientSecret` and the other provider's key in `local.properties` or the environment
       (`app/build.gradle`). The Google client is of type "Web application" with the page's `/done` as

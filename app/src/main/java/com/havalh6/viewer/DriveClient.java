@@ -63,6 +63,12 @@ final class DriveClient extends CloudStore {
     }
 
     @Override
+    long[] space(Net net, String access) throws IOException {
+        String r = request(net, "GET", api + "/drive/v3/about?fields=storageQuota(limit,usage)", access, null);
+        return new long[]{number(r, "usage", 0), number(r, "limit", 0)};
+    }
+
+    @Override
     boolean isFull(Refused e) {
         return "storageQuotaExceeded".equals(e.reason);
     }

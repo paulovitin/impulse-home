@@ -34,6 +34,14 @@ final class DropboxClient extends CloudStore {
         return mail == null ? "" : mail;
     }
 
+    /** In a team's shared space, "allocation" has the team's own "used" beside what it is out of. */
+    @Override
+    long[] space(Net net, String access) throws IOException {
+        String r = request(net, "POST", api + "/2/users/get_space_usage", access, null);
+        String all = r.substring(Math.max(0, r.indexOf("\"allocation\"")));
+        return new long[]{number(all, "used", number(r, "used", 0)), number(all, "allocated", 0)};
+    }
+
     @Override
     boolean isFull(Refused e) {
         return e.code == 409 && e.reason.contains("insufficient_space");

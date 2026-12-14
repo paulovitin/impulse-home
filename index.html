@@ -2040,11 +2040,6 @@ window.HavalSplash = (function () {
                 <p class="hv-studio-note">{{ recCloudStatus }}</p>
               </div>
             </div>
-            <div class="hv-studio-label">ENVIAR VIAGENS NOVAS</div>
-            <div class="hv-studio-chip-row">
-              <button type="button" class="{{ recCloudAutoOnClass }}" onClick="{{ recCloudAutoOn }}">Sim</button>
-              <button type="button" class="{{ recCloudAutoOffClass }}" onClick="{{ recCloudAutoOff }}">Não</button>
-            </div>
             <div class="hv-studio-actions">
               <sc-if value="{{ recCloudExpired }}" hint-placeholder-val="{{ false }}"><button type="button" class="on" onClick="{{ recCloudRetry }}">Conectar de novo</button></sc-if>
               <sc-if value="{{ recCloudFull }}" hint-placeholder-val="{{ false }}"><button type="button" class="on" onClick="{{ recCloudRetrySend }}">Tentar de novo</button></sc-if>
@@ -2126,9 +2121,11 @@ window.HavalSplash = (function () {
             <section>
               <p class="hv-energy-zlabel hv-energy-cardhead"><span>NUVEM</span><small class="{{ focusedConsumptionCloudHeadClass }}">{{ focusedConsumptionCloudHead }}</small></p>
               <sc-if value="{{ focusedConsumptionCloudOff }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-cloud-tile {{ focusedConsumptionDriveClass }}" onClick="{{ focusedConsumptionCloudDrive }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg><span><strong>Google Drive</strong><small>{{ focusedConsumptionCloudDriveState }}</small></span></button><button type="button" class="hv-cloud-tile {{ focusedConsumptionDropboxClass }}" onClick="{{ focusedConsumptionCloudDropbox }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg><span><strong>Dropbox</strong><small>{{ focusedConsumptionCloudDropboxState }}</small></span></button><sc-if value="{{ focusedConsumptionCloudNote }}" hint-placeholder-val="{{ false }}"><small class="hv-energy-setnote">{{ focusedConsumptionCloudNote }}</small></sc-if></sc-if>
-              <sc-if value="{{ focusedConsumptionCloudOn }}" hint-placeholder-val="{{ false }}"><div class="hv-cloud-tile on"><sc-if value="{{ focusedConsumptionCloudIsDrive }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg></sc-if><sc-if value="{{ focusedConsumptionCloudIsDropbox }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg></sc-if><span><strong>{{ focusedConsumptionCloudName }}</strong><small>{{ focusedConsumptionCloudAccount }}</small></span><svg class="ok" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg></div>
-              <div class="hv-energy-setrow line"><small>Enviar</small><div class="hv-energy-seg hv-energy-setone"><sc-for list="{{ focusedConsumptionCloudAuto }}" as="ca" hint-placeholder-count="2"><button type="button" class="{{ ca.cls }}" onClick="{{ ca.onClick }}">{{ ca.label }}</button></sc-for></div></div>
-              <div class="hv-energy-recnote"><span>{{ focusedConsumptionCloudState }}</span><sc-if value="{{ focusedConsumptionCloudRetry }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionCloudRetryTap }}">{{ focusedConsumptionCloudRetry }}</button></sc-if><button type="button" onClick="{{ focusedConsumptionCloudLeave }}">DESCONECTAR</button></div><sc-if value="{{ focusedConsumptionCloudOld }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-recnote"><span>{{ focusedConsumptionCloudOld }}</span><button type="button" onClick="{{ focusedConsumptionCloudOldSend }}">ENVIAR</button></div></sc-if></sc-if>
+              <sc-if value="{{ focusedConsumptionCloudOn }}" hint-placeholder-val="{{ false }}"><div class="hv-cloud-tile on"><sc-if value="{{ focusedConsumptionCloudIsDrive }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg></sc-if><sc-if value="{{ focusedConsumptionCloudIsDropbox }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg></sc-if><span><strong>{{ focusedConsumptionCloudName }}</strong><small>{{ focusedConsumptionCloudAccount }}</small></span><button type="button" class="{{ focusedConsumptionCloudLeaveClass }}" onClick="{{ focusedConsumptionCloudLeave }}">{{ focusedConsumptionCloudLeaveLabel }}</button></div>
+              <div class="hv-energy-setrow line"><small>Rede</small><div class="hv-energy-seg hv-energy-setone"><sc-for list="{{ focusedConsumptionCloudNets }}" as="cn" hint-placeholder-count="3"><button type="button" class="{{ cn.cls }}" onClick="{{ cn.onClick }}">{{ cn.label }}</button></sc-for></div></div>
+              <div class="hv-energy-recnote"><span>{{ focusedConsumptionCloudCount }}</span><small>{{ focusedConsumptionCloudState }}</small><sc-if value="{{ focusedConsumptionCloudRetry }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionCloudRetryTap }}">{{ focusedConsumptionCloudRetry }}</button></sc-if></div>
+              <sc-if value="{{ focusedConsumptionCloudSpace }}" hint-placeholder-val="{{ false }}"><div class="hv-cloud-space"><sc-if value="{{ focusedConsumptionCloudSpaceBar }}" hint-placeholder-val="{{ false }}"><i><b class="{{ focusedConsumptionCloudSpaceClass }}" style="{{ focusedConsumptionCloudSpaceBar }}"></b></i></sc-if><small>{{ focusedConsumptionCloudSpace }}</small></div></sc-if>
+              <sc-if value="{{ focusedConsumptionCloudOld }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-recnote"><span>{{ focusedConsumptionCloudOld }}</span><button type="button" onClick="{{ focusedConsumptionCloudOldSend }}">ENVIAR</button></div></sc-if></sc-if>
             </section>
             </sc-if>
             <sc-if value="{{ focusedConsumptionCfgShow }}" hint-placeholder-val="{{ true }}">
@@ -2240,6 +2237,16 @@ window.HavalSplash = (function () {
               <strong>{{ focusedConsumptionExportDialogTitle }}</strong>
               <p>{{ focusedConsumptionExportNote }}</p>
               <div class="hv-energy-confirm-actions"><sc-if value="{{ focusedConsumptionExportCanQr }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionExportQrOpen }}">QR CODE</button></sc-if><sc-if value="{{ focusedConsumptionExportCanSend }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionExportSend }}">BLUETOOTH</button></sc-if><sc-if value="{{ focusedConsumptionExportCanDrive }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionDriveOpen }}">NUVEM</button></sc-if><button type="button" onClick="{{ focusedConsumptionExportDialogClose }}">OK</button></div>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ focusedConsumptionWifisOpen }}" hint-placeholder-val="{{ false }}">
+          <div class="hv-energy-confirm hv-energy-qrdialog" role="alertdialog" aria-label="Wi-Fi para enviar" data-wifi-dialog="1">
+            <div class="hv-energy-confirm-box hv-cloud-wifis">
+              <strong>Enviar só neste Wi-Fi</strong>
+              <div><sc-for list="{{ focusedConsumptionWifis }}" as="wf" hint-placeholder-count="2"><button type="button" class="{{ wf.cls }}" onClick="{{ wf.onClick }}"><span>{{ wf.label }}</span><small>{{ wf.note }}</small></button></sc-for></div>
+              <sc-if value="{{ focusedConsumptionWifisNone }}" hint-placeholder-val="{{ false }}"><p>Nenhum Wi-Fi salvo no carro</p></sc-if>
+              <div class="hv-energy-confirm-actions"><button type="button" onClick="{{ focusedConsumptionWifisClose }}">CANCELAR</button></div>
             </div>
           </div>
         </sc-if>
@@ -8669,7 +8676,21 @@ window.HavalSplash = (function () {
     .hv-cloud-tile small { font-size:var(--hv-fp-label); color:var(--hv-text-secondary); }
     .hv-cloud-tile .hv-rec-brand { width:34px; height:34px; margin:0; }
     .hv-cloud-tile.on { border-color:#5dcaa5; background:rgba(93,202,165,.12); }
-    .hv-cloud-tile > svg.ok { flex:none; width:30px; height:30px; color:#5dcaa5; }
+    #hv-root .hv-cloud-tile > button { flex:none; height:44px; padding:0 14px; border:0; border-radius:12px; background:rgba(127,145,160,.22); color:inherit; font:600 var(--hv-fp-label)/1 var(--hv-font); }
+    #hv-root .hv-cloud-tile > button.ask { background:#b8433f; color:#fff; }
+    .hv-energy-recnote > small { flex:none; font:inherit; }
+    .hv-energy-setrow.line > .hv-energy-seg > button { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .hv-cloud-space { display:flex; flex-direction:column; gap:6px; }
+    .hv-cloud-space > i { height:6px; border-radius:3px; overflow:hidden; background:rgba(127,145,160,.28); }
+    .hv-cloud-space b { display:block; height:100%; border-radius:3px; background:#5dcaa5; }
+    .hv-cloud-space b.warn { background:#f0bd65; }
+    .hv-cloud-space > small { font:600 var(--hv-fp-label)/1.2 var(--hv-font); color:var(--hv-text-secondary); }
+    .hv-cloud-wifis { width:560px; max-height:calc(100% - 24px); display:flex; flex-direction:column; }
+    .hv-cloud-wifis > div:first-of-type { min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin:12px 0; }
+    #hv-root .hv-cloud-wifis > div:first-of-type > button { flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px; height:52px; padding:0 16px; border:1px solid transparent; border-radius:12px; background:rgba(127,145,160,.18); color:inherit; font:600 var(--hv-fp-body)/1.2 var(--hv-font); }
+    #hv-root .hv-cloud-wifis > div:first-of-type > button.on { border-color:#5dcaa5; background:rgba(93,202,165,.12); }
+    .hv-cloud-wifis span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .hv-cloud-wifis button small { flex:none; color:#5dcaa5; font-size:var(--hv-fp-label); }
     .hv-cloud-tile.off { opacity:.5; }
     .hv-energy-price { height:44px; padding:0 12px; border:1px solid rgba(255,255,255,.18); border-radius:12px; background:rgba(255,255,255,.06); color:inherit; font:600 var(--hv-fp-body)/1 var(--hv-font); }
     /* Overlays live inside .hv-energy-mapwrap so they stay on the map (owner, 2026-09-26).
@@ -42971,7 +42992,7 @@ class Component extends DCLogic {
 
   _closeFocusedCard() {
     if (this.state.focusedCardType === 'climate') this._clearClimatePanelHold();
-    if (this.state.focusedCardType) this.setState({ focusedCardType: null, energyFinishConfirm: false, energyMapMax: false, energyTripPick: null, energyExportDialog: false, energyExportQr: null, energyDrive: null, energyTripFilter: 'all', tripMgr: false, tripMgrBack: false, energySettingsOpen: false, rangeSettingsOpen: false });
+    if (this.state.focusedCardType) this.setState({ focusedCardType: null, energyFinishConfirm: false, energyMapMax: false, energyTripPick: null, energyExportDialog: false, energyExportQr: null, energyDrive: null, energyWifis: null, energyTripFilter: 'all', tripMgr: false, tripMgrBack: false, energySettingsOpen: false, rangeSettingsOpen: false });
   }
 
   _setRangeSettingsOpen(open, ev) {
@@ -45893,8 +45914,6 @@ class Component extends DCLogic {
     const status = !on ? '' : held || (left ? left + ' na fila' : 'Em dia');
     const paint = () => this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
     const act = (action) => (ev) => this._cloudAct(action, ev);
-    // Nothing is chosen trip by trip here: connecting sends every new one.
-    const connect = (action) => (ev) => { this._cloudAct(action, ev); this._cloudAct('auto-on'); };
     return {
       recCloudOpen: (ev) => {
         this._cardControlEvent(ev);
@@ -45909,15 +45928,11 @@ class Component extends DCLogic {
         paint();
       },
       recCloudCancel: act('cancel'),
-      recCloudGoogle: connect('google'),
-      recCloudDropbox: connect('dropbox'),
+      recCloudGoogle: act('google'),
+      recCloudDropbox: act('dropbox'),
       recCloudDisconnect: act('disconnect'),
       recCloudRetry: act(drop ? 'dropbox' : 'google'),
       recCloudRetrySend: act('connect'),
-      recCloudAutoOn: act('auto-on'),
-      recCloudAutoOff: act('auto-off'),
-      recCloudAutoOnClass: st.cloudAuto ? 'on' : '',
-      recCloudAutoOffClass: st.cloudAuto ? '' : 'on',
       recCloudAria: (who || 'Nuvem') + (status ? ', ' + status : ', Google Drive e Dropbox'),
       recCloudLabel: who || 'Nuvem',
       recCloudStatus: status,
@@ -48576,6 +48591,7 @@ class Component extends DCLogic {
     const f = this._recorderStudioFields();
     const account = !!st.cloudOn;
     const again = st.cloudProvider === 'dropbox' ? 'dropbox' : 'google';
+    const stuck = st.cloud === 'expired' || st.cloud === 'full';
     const short = (items, label) => items.map((it, i) => Object.assign({}, it, { label: label(it, i) }));
     return Object.assign(out, {
       consumptionRecModes: short(f.recModeItems, (it, i) => (REC_MODES[i][0] === 'trip' ? 'NAS VIAGENS' : 'NÃO')),
@@ -48591,16 +48607,16 @@ class Component extends DCLogic {
       ...this._cloudCardFields(st, account),
       consumptionCloudName: again === 'dropbox' ? 'Dropbox' : 'Google Drive',
       consumptionCloudAccount: st.cloudAccount || '',
-      consumptionCloudAuto: [
-        { label: 'ESCOLHIDAS', cls: st.cloudAuto ? '' : 'on', onClick: (ev) => this._cloudAct('auto-off', ev) },
-        { label: 'TODAS', cls: st.cloudAuto ? 'on' : '', onClick: (ev) => this._cloudAct('auto-on', ev) },
-      ],
       consumptionCloudRetry: st.cloud === 'expired' ? 'RECONECTAR' : st.cloud === 'full' ? 'TENTAR' : '',
       consumptionCloudRetryTap: (ev) => (st.cloud === 'expired' ? this._openEnergyCloud(null, ev, again) : this._cloudAct('connect', ev)),
-      consumptionCloudOld: this._cloudOldText(this._cloudOldTrips().length),
+      consumptionCloudOld: stuck ? '' : this._cloudOldText(this._cloudOldTrips().length),
       consumptionCloudOldSend: (ev) => this._sendOldTrips(ev),
-      consumptionCloudLeave: (ev) => this._cloudAct('disconnect', ev),
-      consumptionCloudState: this._energyCloudState(st) || (Number(st.cloudPending) ? st.cloudPending + ' na fila' : 'Em dia'),
+      ...this._cloudLeaveFields(),
+      ...this._cloudNetFields(st),
+      consumptionCloudCount: this._cloudCountText(st),
+      // Expired or full: the card's head says it, and nothing more can go until that is solved.
+      consumptionCloudState: stuck ? '' : this._energyCloudState(st) || (Number(st.cloudPending) ? '' : 'Em dia'),
+      ...this._cloudSpaceFields(st),
     });
   }
 
@@ -48637,7 +48653,7 @@ class Component extends DCLogic {
     const tap = (k) => (ev) => (can[k] ? this._openEnergyCloud(null, ev, k) : this._cardControlEvent(ev));
     const bad = { expired: 'Acesso expirado', full: 'Nuvem cheia' }[st.cloud];
     return {
-      consumptionCloudHead: !account ? 'Não conectado' : bad || 'Conectado',
+      consumptionCloudHead: !account ? 'Não conectado' : bad || '✓ Conectado',
       consumptionCloudHeadClass: !account ? '' : bad ? 'warn' : 'ok',
       consumptionDriveClass: can.google ? '' : 'off',
       consumptionDropboxClass: can.dropbox ? '' : 'off',
@@ -48651,16 +48667,90 @@ class Component extends DCLogic {
     };
   }
 
-  /** Finished trips with video that were never sent: TODAS only takes the ones that end after it is chosen. */
+  /** Trips with video from before the account was connected, never sent: later ones go by themselves. */
   _cloudOldTrips() {
     const st = this._recorderState();
     if (!st.cloudOn) return [];
     const sent = st.cloudTrips || {};
-    return ((this._recordings || {}).trips || []).filter((t) => !t.open && !sent[String(t.start)]).map((t) => t.start);
+    return ((this._recordings || {}).trips || []).filter((t) => !t.open && !sent[String(t.start)] && t.end < (Number(st.cloudSince) || Infinity)).map((t) => t.start);
+  }
+
+  /** Pure: "12 enviadas · 3 pendentes". */
+  _cloudCountText(st) {
+    const sent = Number(st.cloudSent) || 0;
+    const left = Number(st.cloudPending) || 0;
+    return sent + (sent === 1 ? ' enviada' : ' enviadas') + ' · ' + left + (left === 1 ? ' pendente' : ' pendentes');
+  }
+
+  /** Pure: the account's room; nothing until the provider has answered once. */
+  _cloudSpaceFields(st) {
+    if (st.cloudUsed == null) return { consumptionCloudSpace: '', consumptionCloudSpaceBar: '', consumptionCloudSpaceClass: '' };
+    const used = Number(st.cloudUsed) || 0;
+    const total = Number(st.cloudSpace) || 0;
+    const pct = total ? Math.min(100, 100 * used / total) : 0;
+    return {
+      consumptionCloudSpace: this._fmtBytes(used) + (total ? ' de ' + this._fmtBytes(total) + ' · ' + this._fmtBytes(total - used) + ' livres' : ' usados'),
+      consumptionCloudSpaceBar: total ? 'width:' + pct.toFixed(1) + '%' : '',
+      consumptionCloudSpaceClass: pct >= 90 ? 'warn' : '',
+    };
+  }
+
+  /** DESCONECTAR gives up the queue and takes the phone to undo, so the first tap only asks. */
+  _cloudLeaveFields() {
+    const asked = () => Date.now() < (this._cloudLeaveUntil || 0);
+    const again = () => this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
+    return {
+      consumptionCloudLeaveLabel: asked() ? 'CONFIRMAR?' : 'DESCONECTAR',
+      consumptionCloudLeaveClass: asked() ? 'ask' : '',
+      consumptionCloudLeave: (ev) => {
+        clearTimeout(this._cloudLeaveTimer);
+        if (asked()) {
+          this._cloudLeaveUntil = 0;
+          this._cloudAct('disconnect', ev);
+          return;
+        }
+        this._cardControlEvent(ev);
+        this._cloudLeaveUntil = Date.now() + 4000;
+        this._cloudLeaveTimer = setTimeout(again, 4100);
+        again();
+      },
+    };
+  }
+
+  /** What uploads may use: any internet, any Wi-Fi, or one Wi-Fi picked from those saved in the car. */
+  _cloudNetFields(st) {
+    const net = st.cloudNet || 'wifi';
+    const one = net === 'one';
+    const nets = this.state.energyWifis;
+    const close = (ev) => { this._cardControlEvent(ev); this._uiOnlySetState({ energyWifis: null }); };
+    return {
+      consumptionCloudNets: [
+        { label: 'QUALQUER', cls: net === 'any' ? 'on' : '', onClick: (ev) => this._cloudAct('net-any', ev) },
+        { label: 'WI-FI', cls: net === 'wifi' ? 'on' : '', onClick: (ev) => this._cloudAct('net-wifi', ev) },
+        { label: one && st.cloudNetName ? st.cloudNetName : 'ESCOLHER', cls: one ? 'on' : '', onClick: (ev) => this._openCloudWifis(ev) },
+      ],
+      consumptionWifisOpen: !!nets,
+      consumptionWifisNone: !!nets && !nets.names.length,
+      consumptionWifis: ((nets || {}).names || []).map((name) => ({
+        label: name,
+        note: name === nets.joined ? 'Conectado' : '',
+        cls: one && name === st.cloudNetName ? 'on' : '',
+        onClick: (ev) => { this._cloudAct('net:' + name, ev); close(ev); },
+      })),
+      consumptionWifisClose: close,
+    };
+  }
+
+  _openCloudWifis(ev) {
+    this._cardControlEvent(ev);
+    const b = this._recorderBridge();
+    let nets = null;
+    try { nets = JSON.parse(b.cloudNetworks()); } catch (e) { nets = null; }
+    this._uiOnlySetState({ energyWifis: { joined: (nets || {}).joined || '', names: (nets || {}).names || [] } });
   }
 
   _cloudOldText(n) {
-    return n ? n + (n === 1 ? ' viagem não enviada' : ' viagens não enviadas') : '';
+    return n ? n + (n === 1 ? ' viagem antiga' : ' viagens antigas') : '';
   }
 
   _sendOldTrips(ev) {
@@ -48740,7 +48830,7 @@ class Component extends DCLogic {
     if (rec.cloud === 'expired') return 'Acesso expirado';
     if (rec.cloud === 'full') return 'Nuvem cheia';
     if (rec.cloud === 'sending') return 'Enviando ' + this._recCloudPct(rec) + '%';
-    if (rec.cloud === 'nowifi') return 'Espera o Wi-Fi';
+    if (rec.cloud === 'nowifi') return rec.cloudNet === 'any' ? 'Sem internet' : 'Espera ' + (rec.cloudNet === 'one' && rec.cloudNetName ? rec.cloudNetName : 'o Wi-Fi');
     if (rec.cloudWait === 'driving') return 'Espera estacionar';
     if (rec.cloudWait === 'recording') return 'Espera a gravação';
     return '';
@@ -49033,7 +49123,8 @@ class Component extends DCLogic {
 
   _setEnergySettingsOpen(open, ev) {
     this._cardControlEvent(ev);
-    this._uiOnlySetState({ energySettingsOpen: !!open, energyMapMax: false });
+    if (open && this._recorderState().cloudOn) this._cloudAct('space');
+    this._uiOnlySetState({ energySettingsOpen: !!open, energyMapMax: false, energyWifis: null });
   }
 
   _setEnergyChart(patch, ev) {

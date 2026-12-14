@@ -62,6 +62,9 @@ public class CloudStoreTest {
         assertEquals("1/refresh", t.refresh);
         assertNull(drive.refresh(net, t.refresh).refresh);
         assertEquals("a@example.com", drive.account(net, "access-1"));
+        assertArrayEquals(new long[]{8200000000L, 16106127360L}, drive.space(net, "access-1"));
+        google.unlimited = true;
+        assertEquals("no limit", 0, drive.space(net, "access-1")[1]);
         drive.revoke(net, t.refresh);
         refused(400, "invalid_grant", () -> drive.refresh(net, t.refresh));
         google.taken = "{\"error\":\"denied\"}";
@@ -108,6 +111,9 @@ public class CloudStoreTest {
         assertTrue(drive.exists(net, "access-1", "id:1"));
         assertFalse(drive.exists(net, "access-1", "id:2"));
         assertEquals("b@example.com", drive.account(net, "access-1"));
+        assertArrayEquals(new long[]{314159265L, 10000000000L}, drive.space(net, "access-1"));
+        google.team = true;
+        assertArrayEquals(new long[]{900L, 1000L}, drive.space(net, "access-1"));
     }
 
     @Test
@@ -314,7 +320,7 @@ public class CloudStoreTest {
     private static final class Google implements Closeable {
         final ServerSocket socket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         final String url = "http://127.0.0.1:" + socket.getLocalPort();
-        volatile boolean approved, revoked, full;
+        volatile boolean approved, revoked, full, unlimited, team;
         volatile String taken = "{\"error\":\"pending\"}";
         volatile int folders, sessions;
         volatile long dropAfter = -1, received, length;
@@ -379,6 +385,12 @@ public class CloudStoreTest {
                 answer(s, 200, "", "{}");
             } else if (!auth.equals("Bearer access-1")) {
                 answer(s, 401, "", "{\"error\": {\"code\": 401, \"errors\": [{\"reason\": \"authError\"}]}}");
+            } else if (path.startsWith("/drive/v3/about?fields=storageQuota")) {
+                answer(s, 200, "", "{\"storageQuota\": {" + (unlimited ? "" : "\"limit\": \"16106127360\", ") + "\"usage\": \"8200000000\"}}");
+            } else if (path.equals("/2/users/get_space_usage")) {
+                answer(s, 200, "", team
+                        ? "{\"used\": 5, \"allocation\": {\".tag\": \"team\", \"used\": 900, \"allocated\": 1000}}"
+                        : "{\"used\": 314159265, \"allocation\": {\".tag\": \"individual\", \"allocated\": 10000000000}}");
             } else if (path.startsWith("/drive/v3/about")) {
                 answer(s, 200, "", "{\"user\": {\"emailAddress\": \"a@example.com\"}}");
             } else if (path.equals("/2/users/get_current_account")) {

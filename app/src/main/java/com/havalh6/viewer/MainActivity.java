@@ -214,7 +214,7 @@ public final class MainActivity extends Activity {
      * can retain an appassets response across a same-version debug reinstall,
      * otherwise leaving the native shell paired with a previous index.html.
      */
-    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v147-storage-cloud-cards";
+    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v148-cloud-network-space";
     private static final String VIEWER_URL =
             "https://" + ASSET_HOST + ASSET_PREFIX + "www/index.html?android&assets="
                     + VIEWER_ASSET_REVISION;
@@ -929,6 +929,12 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void cloudRecorder(String action) {
             CloudCopy.get(MainActivity.this).act(action);
+        }
+
+        /** The Wi-Fis the cloud copy can be held to (CloudCopy.networksJson). */
+        @JavascriptInterface
+        public String cloudNetworks() {
+            return CloudCopy.get(MainActivity.this).networksJson();
         }
 
         /** Move the recordings in the car's memory to the USB stick; getRecorderState has progress. */

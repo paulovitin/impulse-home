@@ -5,6 +5,9 @@ import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.wifi.WifiConfiguration;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -21,12 +24,13 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Copies trips to the driver's own Google Drive or Dropbox (CloudStore): the ones the driver sends,
- * or every new one with video when "Todas" is on. No video goes through a server of ours, and the
- * video in the car stays.
+ * Copies trips to the driver's own Google Drive or Dropbox (CloudStore): every one with video that
+ * ends after the account was connected, and earlier ones when the driver sends them. No video goes
+ * through a server of ours, and the video in the car stays.
  *
- * <p>Sends only in P, only when the camera is not recording, and only over the Wi-Fi the unit has
- * joined, unless that is metered (a phone's hotspot usually is): never the car's own mobile data.
+ * <p>Sends only in P, only when the camera is not recording, and only over the network the driver
+ * allows ({@link #netMode}): any joined Wi-Fi unless it is metered (a phone's hotspot usually is),
+ * one chosen Wi-Fi, or whatever there is, the car's mobile data included.
  * Anything in the way just holds the queue; an upload goes on where it stopped, after a restart too.
  *
  * <p>The refresh token and the queue stay in this app's private storage. The page gets only what it
@@ -41,6 +45,11 @@ final class CloudCopy {
     private static final long RETRY_MIN_MS = 30_000;
     private static final long RETRY_MAX_MS = 10 * 60_000;
     private static final int SENT_KEPT = 300;
+    private static final long SPACE_MS = 60_000;
+    /** {@link #netMode}. */
+    private static final String NET_ANY = "any";
+    private static final String NET_WIFI = "wifi";
+    private static final String NET_ONE = "one";
 
     private static CloudCopy instance;
 
@@ -64,8 +73,15 @@ final class CloudCopy {
     private volatile String account;
     /** Signed in with Google's short code: its client renews the access, and no other can. */
     private volatile boolean byCode;
-    /** Trips that ended after this are sent unasked; 0: only the ones the driver sends. */
+    /** When the account was connected: trips that end after this are sent unasked. */
     private volatile long autoFrom;
+    /** Which network uploads may use; {@link #netName} is the Wi-Fi of NET_ONE. */
+    private volatile String netMode;
+    private volatile String netName;
+    /** The account's bytes, as last read; total 0: no limit. {@link #spaceKnown} until then. */
+    private volatile long spaceUsed;
+    private volatile long spaceTotal;
+    private volatile boolean spaceKnown;
     /** "pick" or "login" while the driver is connecting; "" otherwise. */
     private volatile String login = "";
     /** The sign-in under way: a CloudLogin or a DriveClient.Device. */
@@ -82,6 +98,8 @@ final class CloudCopy {
     private volatile long total;
     /** Signing out or giving up the queue ends an upload under way. */
     private volatile int era;
+    /** So does another choice of network, but what finished by then still counts as sent. */
+    private volatile int way;
 
     // Worker thread only.
     private String access;
@@ -89,6 +107,7 @@ final class CloudCopy {
     private long codeUntil;
     private long nextAutoAt;
     private long nextTryAt;
+    private long spaceAt = -SPACE_MS;
     private long retryMs = RETRY_MIN_MS;
 
     static synchronized CloudCopy get(Context c) {
@@ -105,6 +124,13 @@ final class CloudCopy {
         autoFrom = prefs.getLong("autoFrom", 0);
         byCode = prefs.getBoolean("byCode", false);
         if (prefs.contains("wifiMode")) adopt();
+        netMode = prefs.getString("netMode", NET_WIFI);
+        netName = prefs.getString("netName", "");
+        spaceKnown = prefs.contains("spaceUsed");
+        spaceUsed = prefs.getLong("spaceUsed", 0);
+        spaceTotal = prefs.getLong("spaceTotal", 0);
+        // Connected when sending every new trip was still a choice.
+        if (refresh != null && autoFrom == 0) setAuto();
         try {
             sent = new JSONObject(prefs.getString("sent", "{}"));
             JSONArray a = new JSONArray(prefs.getString("queue", "[]"));
@@ -125,8 +151,15 @@ final class CloudCopy {
     /**
      * An account connected by the clip-by-clip copy that came before this one (be426ce): Google's
      * goes on, with every new trip sent as it did. Dropbox's lacks permissions this needs: sign in again.
+     * Its choice of network stays in both cases.
      */
     private void adopt() {
+        String mode = prefs.getString("wifiMode", "");
+        String one = prefs.getString("wifiId", "");
+        if ("always".equals(mode)) prefs.edit().putString("netMode", NET_ANY).apply();
+        else if ("network".equals(mode) && one.startsWith("ssid:")) {
+            prefs.edit().putString("netMode", NET_ONE).putString("netName", bare(one.substring(5))).apply();
+        }
         SharedPreferences.Editor e = prefs.edit().remove("wifiMode").remove("wifiId").remove("access").remove("accessUntil");
         if ("gdrive".equals(provider) && refresh != null && !refresh.isEmpty()) {
             byCode = true;
@@ -147,16 +180,21 @@ final class CloudCopy {
     void putState(JSONObject o) throws JSONException {
         String phase = phase();
         o.put("cloudGoogleCan", can("gdrive")).put("cloudDropboxCan", can("dropbox"));
-        o.put("cloud", phase).put("cloudError", error).put("cloudAuto", autoFrom > 0);
+        o.put("cloud", phase).put("cloudError", error).put("cloudNet", netMode).put("cloudNetName", netName);
         if (refresh != null || !login.isEmpty()) o.put("cloudProvider", provider);
-        if (refresh != null) o.put("cloudOn", true).put("cloudAccount", account);
+        if (refresh != null) {
+            o.put("cloudOn", true).put("cloudAccount", account).put("cloudSince", autoFrom);
+            if (spaceKnown) o.put("cloudUsed", spaceUsed).put("cloudSpace", spaceTotal);
+        }
         if ("login".equals(phase)) o.put("cloudQr", codeQr).put("cloudQrSize", codeQrSize).put("cloudCode", codeText);
         if ("sending".equals(phase)) o.put("cloudDone", done).put("cloudTotal", total);
         if ("ready".equals(phase)) o.put("cloudWait", held);
         JSONObject trips;
         synchronized (this) {
             trips = new JSONObject();
-            for (java.util.Iterator<String> it = sent.keys(); it.hasNext(); ) trips.put(it.next(), "sent");
+            // Kept after Desconectar (disconnect), but nothing is "sent" without an account.
+            if (refresh != null) for (java.util.Iterator<String> it = sent.keys(); it.hasNext(); ) trips.put(it.next(), "sent");
+            o.put("cloudSent", refresh == null ? 0 : sent.length());
             for (java.util.Iterator<String> it = ended.keys(); it.hasNext(); ) {
                 String k = it.next();
                 trips.put(k, ended.getString(k));
@@ -183,6 +221,10 @@ final class CloudCopy {
     /** A button of the page's cloud panel. */
     void act(String action) {
         if (action == null) return;
+        if (action.startsWith("net:")) {
+            allow(NET_ONE, action.substring(4));
+            return;
+        }
         switch (action) {
             case "connect":
                 error = "";
@@ -200,11 +242,14 @@ final class CloudCopy {
             case "dropbox":
                 startLogin("dropbox");
                 break;
-            case "auto-on":
-                setAuto(System.currentTimeMillis());
+            case "net-any":
+                allow(NET_ANY, netName);
                 break;
-            case "auto-off":
-                setAuto(0);
+            case "net-wifi":
+                allow(NET_WIFI, netName);
+                break;
+            case "space":
+                worker.execute(() -> readSpace(false));
                 break;
             case "cancel":
                 login = "";
@@ -213,8 +258,6 @@ final class CloudCopy {
                 // Back to the account that was there, if signing in again was given up.
                 provider = prefs.getString("provider", "gdrive");
                 byCode = prefs.getBoolean("byCode", false);
-                // Dados asks for "all" before the account is there (recCloudGoogle).
-                if (refresh == null) setAuto(0);
                 break;
             case "disconnect":
                 disconnect();
@@ -247,9 +290,17 @@ final class CloudCopy {
         }
     }
 
-    private void setAuto(long from) {
-        autoFrom = from;
-        prefs.edit().putLong("autoFrom", from).apply();
+    private void setAuto() {
+        autoFrom = System.currentTimeMillis();
+        prefs.edit().putLong("autoFrom", autoFrom).apply();
+    }
+
+    private void allow(String mode, String name) {
+        netMode = mode;
+        netName = name;
+        prefs.edit().putString("netMode", mode).putString("netName", name).apply();
+        // An upload on a network that may no longer be used stops; it goes on from there on the next.
+        way++;
         soon();
     }
 
@@ -264,12 +315,16 @@ final class CloudCopy {
         held = "";
         account = "";
         autoFrom = 0;
+        spaceKnown = false;
+        // What was sent stays known for the same account, or connecting again would send it all twice.
+        // The account itself does not: only a hash of it.
+        String of = prefs.getString("sentOf", null);
         synchronized (this) {
             queue.clear();
-            sent = new JSONObject();
             ended = new JSONObject();
+            prefs.edit().clear().putString("sent", sent.toString()).putString("sentOf", of)
+                    .putString("netMode", netMode).putString("netName", netName).apply();
         }
-        prefs.edit().clear().apply();
         worker.execute(() -> {
             access = null;
             if (old == null) return;
@@ -302,7 +357,7 @@ final class CloudCopy {
     private void tick() {
         try {
             if (!login.isEmpty()) return;
-            if (refresh != null && autoFrom > 0) addNew();
+            if (refresh != null) addNew();
             if (refresh != null && pending()) work();
             else if (!"expired".equals(held) && !"full".equals(held)) held = "";
         } catch (RuntimeException e) {
@@ -446,7 +501,8 @@ final class CloudCopy {
             Log.w(TAG, "account: " + e.getMessage());
         }
         // Another account knows nothing of the old one's folder and files.
-        boolean other = !provider.equals(prefs.getString("provider", provider)) || !mail.equals(prefs.getString("account", mail));
+        String of = CloudLogin.hash(provider + " " + mail);
+        boolean other = !of.equals(prefs.getString("sentOf", of));
         synchronized (this) {
             if (other) {
                 sent = new JSONObject();
@@ -459,7 +515,12 @@ final class CloudCopy {
         }
         SharedPreferences.Editor e = prefs.edit();
         if (other) e.remove("folder").remove("sent");
-        e.putBoolean("byCode", byCode).putString("refresh", t.refresh).putString("provider", provider).putString("account", mail).apply();
+        // Signing in again to the same account goes on from where it was.
+        if (other || autoFrom == 0) {
+            autoFrom = System.currentTimeMillis();
+            e.putLong("autoFrom", autoFrom);
+        }
+        e.putBoolean("byCode", byCode).putString("sentOf", of).putString("refresh", t.refresh).putString("provider", provider).putString("account", mail).apply();
         account = mail;
         refresh = t.refresh;
         took(t);
@@ -468,6 +529,7 @@ final class CloudCopy {
         login = "";
         nextTryAt = 0;
         Log.w(TAG, "connected");
+        readSpace(true);
     }
 
     private void fail(String why, IOException e) {
@@ -478,7 +540,7 @@ final class CloudCopy {
         login = "pick";
     }
 
-    /** "Todas": each finished trip with video that ended since it was switched on, once. */
+    /** Each finished trip with video that ended since the account was connected, once. */
     private void addNew() {
         long now = SystemClock.elapsedRealtime();
         if (now < nextAutoAt || !holding().isEmpty()) return;
@@ -488,7 +550,7 @@ final class CloudCopy {
             JSONArray trips = new JSONObject(CameraRecorder.get(app).listJson()).optJSONArray("trips");
             for (int i = 0; trips != null && i < trips.length(); i++) {
                 JSONObject t = trips.getJSONObject(i);
-                if (t.optBoolean("open") || t.optBoolean("parked") || t.getLong("end") < autoFrom) continue;
+                if (t.optBoolean("open") || t.getLong("end") < autoFrom) continue;
                 String start = Long.toString(t.getLong("start"));
                 synchronized (this) {
                     if (!sent.has(start) && !ended.has(start)) found.add(t.getLong("start"));
@@ -507,8 +569,9 @@ final class CloudCopy {
 
     private void work() {
         if ("expired".equals(held) || "full".equals(held)) return;
-        Network wifi = joinedWifi();
-        if (wifi == null) {
+        int path = way;
+        Network allowed = allowedNetwork();
+        if (allowed == null) {
             held = "nowifi";
             return;
         }
@@ -521,10 +584,10 @@ final class CloudCopy {
         }
         int mine = era;
         CloudStore drive = store();
-        CloudStore.Net net = url -> (HttpURLConnection) wifi.openConnection(url);
+        CloudStore.Net net = url -> (HttpURLConnection) allowed.openConnection(url);
         try {
             if (access == null || SystemClock.elapsedRealtime() > accessUntil) took(drive.refresh(net, refresh));
-            String id = sendTrip(drive, net, job, mine);
+            String id = sendTrip(drive, net, job, mine, path);
             synchronized (this) {
                 if (mine != era) return;
                 queue.remove(job);
@@ -534,6 +597,7 @@ final class CloudCopy {
             }
             retryMs = RETRY_MIN_MS;
             Log.w(TAG, id == null ? "trip has no video left" : "trip sent");
+            readSpace(true);
         } catch (CloudUpload.Paused e) {
             Log.w(TAG, "paused");
         } catch (CloudStore.Refused e) {
@@ -574,13 +638,39 @@ final class CloudCopy {
         }
     }
 
+    /** Worker thread. The account's room, for the page: a few bytes, so over any network. */
+    private void readSpace(boolean now) {
+        if (refresh == null || !now && SystemClock.elapsedRealtime() - spaceAt < SPACE_MS) return;
+        spaceAt = SystemClock.elapsedRealtime();
+        int mine = era;
+        try {
+            CloudStore s = store();
+            if (access == null || SystemClock.elapsedRealtime() > accessUntil) took(s.refresh(CloudCopy::anyNetwork, refresh));
+            long[] space = s.space(CloudCopy::anyNetwork, access);
+            if (mine != era) return;
+            spaceUsed = space[0];
+            spaceTotal = space[1];
+            spaceKnown = true;
+            prefs.edit().putLong("spaceUsed", spaceUsed).putLong("spaceTotal", spaceTotal).apply();
+        } catch (CloudStore.Refused e) {
+            if (e.code == 401) access = null;
+            if (mine == era && "invalid_grant".equals(e.reason)) {
+                access = null;
+                held = "expired";
+            }
+            Log.w(TAG, "space: " + e.getMessage());
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "space: " + e.getMessage());
+        }
+    }
+
     private void later() {
         nextTryAt = SystemClock.elapsedRealtime() + retryMs;
         retryMs = Math.min(RETRY_MAX_MS, retryMs * 2);
     }
 
     /** The trip's last file in the Drive; null when its video is gone from the car. */
-    private String sendTrip(CloudStore drive, CloudStore.Net net, CloudUpload.Job job, int mine) throws IOException {
+    private String sendTrip(CloudStore drive, CloudStore.Net net, CloudUpload.Job job, int mine, int path) throws IOException {
         String before;
         synchronized (this) {
             before = sent.optString(Long.toString(job.trip), "");
@@ -604,7 +694,7 @@ final class CloudCopy {
         return CloudUpload.send(drive, net, access, folder, videos, job, new CloudUpload.Host() {
             @Override
             public boolean go() {
-                return mine == era && holding().isEmpty();
+                return mine == era && path == way && holding().isEmpty();
             }
 
             @Override
@@ -635,17 +725,68 @@ final class CloudCopy {
         return (HttpURLConnection) url.openConnection();
     }
 
-    /** The joined Wi-Fi that costs nothing to use; null when there is none. */
-    private Network joinedWifi() {
+    /** The network an upload may use now (netMode); null when there is none. */
+    private Network allowedNetwork() {
         ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null) return null;
+        // A Wi-Fi chosen by name may be a phone's hotspot: the driver knows what it costs.
+        boolean one = NET_ONE.equals(netMode);
+        if (one && !netName.equals(joinedName())) return null;
         for (Network n : cm.getAllNetworks()) {
             NetworkCapabilities c = cm.getNetworkCapabilities(n);
             if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                     && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) return n;
+                    && (one || c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))) return n;
         }
-        return null;
+        if (!NET_ANY.equals(netMode)) return null;
+        Network n = cm.getActiveNetwork();
+        NetworkCapabilities c = n == null ? null : cm.getNetworkCapabilities(n);
+        return c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ? n : null;
+    }
+
+    private WifiManager wifi() {
+        return (WifiManager) app.getSystemService(Context.WIFI_SERVICE);
+    }
+
+    private static String bare(String ssid) {
+        if (ssid == null || "<unknown ssid>".equals(ssid)) return "";
+        return ssid.length() >= 2 && ssid.startsWith("\"") && ssid.endsWith("\"") ? ssid.substring(1, ssid.length() - 1) : ssid;
+    }
+
+    /** The joined Wi-Fi's name; "" when there is none. Android hides it while location is off, but not which saved one it is. */
+    private String joinedName() {
+        try {
+            WifiInfo info = wifi().getConnectionInfo();
+            if (info == null || info.getNetworkId() < 0 && info.getIpAddress() == 0) return "";
+            String name = bare(info.getSSID());
+            if (!name.isEmpty()) return name;
+            for (WifiConfiguration c : wifi().getConfiguredNetworks()) if (c.networkId == info.getNetworkId()) return bare(c.SSID);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "wifi name: " + e.getClass().getSimpleName());
+        }
+        return "";
+    }
+
+    /** The unit's saved Wi-Fis, by name, the joined one first: {"joined": "", "names": []}. No passwords: Android gives none. */
+    String networksJson() {
+        java.util.TreeSet<String> saved = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        String joined = joinedName();
+        try {
+            List<WifiConfiguration> all = wifi().getConfiguredNetworks();
+            if (all != null) for (WifiConfiguration c : all) saved.add(bare(c.SSID));
+        } catch (RuntimeException e) {
+            Log.w(TAG, "saved wifis: " + e.getClass().getSimpleName());
+        }
+        saved.remove("");
+        saved.remove(joined);
+        JSONArray names = new JSONArray();
+        if (!joined.isEmpty()) names.put(joined);
+        for (String n : saved) names.put(n);
+        try {
+            return new JSONObject().put("joined", joined).put("names", names).toString();
+        } catch (JSONException e) {
+            return "{}";
+        }
     }
 
     // ── storage (guarded by this) ───────────────────────────────────────────

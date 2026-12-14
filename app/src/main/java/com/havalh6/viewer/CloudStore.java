@@ -24,7 +24,7 @@ abstract class CloudStore {
     static final long CHUNK = 8L << 20;
     private static final int TIMEOUT_MS = 30_000;
 
-    /** How to reach the network: CloudCopy sends uploads through the joined Wi-Fi only. */
+    /** How to reach the network: CloudCopy sends uploads through the one the driver allows only. */
     interface Net {
         HttpURLConnection open(URL url) throws IOException;
     }
@@ -104,6 +104,9 @@ abstract class CloudStore {
 
     /** Whose account it is, as the driver knows it (an e-mail address): shown, never sent anywhere. */
     abstract String account(Net net, String access) throws IOException;
+
+    /** {used, total} bytes of the account; total 0 when it has no limit. */
+    abstract long[] space(Net net, String access) throws IOException;
 
     // ── files ───────────────────────────────────────────────────────────────
 

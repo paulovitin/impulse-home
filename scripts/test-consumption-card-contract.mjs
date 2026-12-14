@@ -265,11 +265,11 @@ const CHECKS = {
     && (method(html, '_energyExportCanDrive') || '').includes('(this.state.energyExportStarts || []).length > 0')
     && html.split('{{ focusedConsumptionDriveOpen }}').length === 2
     && html.indexOf('{{ focusedConsumptionDriveOpen }}') > html.indexOf('data-export-dialog="1"'),
-  // Without an account nothing offers to send; with one, only finished trips never sent count as old.
+  // Without an account nothing offers to send; with one, only unsent trips from before it count as old.
   'sending needs a connected account': ({ html }) => {
     const old = (st) => new Function(`return ({ ${method(html, '_cloudOldTrips')} });`)()._cloudOldTrips.call({
-      _recorderState: () => st, _recordings: { trips: [{ start: 1 }, { start: 2 }, { start: 3, open: true }] } });
-    return old({ cloudOn: true, cloudTrips: { 1: 'sent' } }).join() === '2' && old({}).length === 0
+      _recorderState: () => st, _recordings: { trips: [{ start: 1, end: 2 }, { start: 2, end: 3 }, { start: 3, end: 4, open: true }, { start: 6, end: 9 }] } });
+    return old({ cloudOn: true, cloudSince: 8, cloudTrips: { 1: 'sent' } }).join() === '2' && old({}).length === 0
       && (method(html, '_energyRecActions') || '').includes('!!this._recorderState().cloudOn');
   },
   // One place for trips and video: every way in opens the trip manager, and Dados is gone. Consumo
