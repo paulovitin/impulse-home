@@ -69,9 +69,13 @@ and the three legacy quick cards did exactly that. The legacy `cycleDriveMode`
 / `cyclePowerMode` / `cycleRegenMode` dock commands stay wired and allow-listed
 for native shells installed before this merge.
 
-Writes are disabled — not silently dropped — when the vehicle is not `READY` or
-the installed `TelemetryBridge` has no `setCarData`. Nothing reaches the bridge
-in that state.
+Real commands from the widget, popup and rail require a live vehicle feed.
+They read `READY` as a boolean, including the first element of a braced
+vector. The recorder has separate rules for interpreting trip state.
+A repeated vehicle reading keeps an unchanged `READY` valid. After 20
+seconds of silence the controls show stale data and check the feed again at
+tap time. A change of service requires a new `READY` report. The registered
+launcher also checks access before staging a command.
 
 ## The rail cards wear a soft wash
 
@@ -153,7 +157,8 @@ Each rail tile carries up to three:
 | --- | --- |
 | tap the text | opens the DRIVING popup ("Controles de condução") |
 | tap the graphic | quick change for that one mode |
-| hold Energy recovery | opens the popup at the one-pedal control |
+| hold the Energy recovery graphic | opens the configured DRIVING destination with the one-pedal control |
+| hold the card body | opens the rail editor |
 
 The drive icon cycles **Eco → Normal → Sport only**. Stepping a driver into
 Neve/Areia/Lama from a rail tap is a surprise, not a quick action; the terrain

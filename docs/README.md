@@ -27,12 +27,18 @@ Hard-won facts about this hardware. Everything here was measured on the car, not
 | [testing](engineering/testing.md) | The test base, the lists that shape a run, CI, and how to keep it current |
 | [cluster-ab-plan](engineering/cluster-ab-plan.md) | A measured A/B procedure for the cluster-lag investigation |
 
+## Emulator measurements
+
+| Document | What it covers |
+|---|---|
+| [Android 9 performance](engineering/performance-android-9.md) | Official 1.0.2 and native preview at 1920 × 720 in DEMO mode, including startup, restored camera, 3D rendering, CPU, memory and interactions |
+
 ## Architecture
 
 | Document | What it covers |
 |---|---|
 | [ui-surfaces](architecture/ui-surfaces.md) | The vocabulary: card (native rail), widget (the board), popup (the focused workspace) and how they connect |
-| [android-shell](architecture/android-shell.md) | The Android host: WebView, bridges, broadcasts, the settings it persists |
+| [android-shell](architecture/android-shell.md) | Native Android build, Filament, desktop, broadcasts, preference migration and emulator tests |
 | [modularization](architecture/modularization.md) | The plan for breaking `index.html` into modules without a runtime cost |
 
 ## Features

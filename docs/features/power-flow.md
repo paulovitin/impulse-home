@@ -74,6 +74,11 @@ only the displayed percentage is rounded. At 12% the first face is fully lit, th
 and eight are dark. Faces never resize with charge. Unknown, non-numeric, out-of-range or stale SOC
 is dark with a dash, never a fabricated zero; 0% is shown as `0%`.
 
+The native diagram uses the same module positions on the popup and the widget.
+PHEV layouts reserve the top of the pack for the percentage and caption. The
+smaller HEV pack places them on a plate above it. A 2.4 second charging sweep
+crosses the entire cell grid in 16 steps. It stays below the caption.
+
 ### Flow and motion
 
 - **Standby:** steady, no animation. **Charging or recovery:** the boundary module breathes between 30% and
@@ -81,8 +86,15 @@ is dark with a dash, never a fabricated zero; 0% is shown as `0%`.
   colour. **Supplying:** the shimmer runs back toward the rear row.
 - **Routes:** a soft ribbon, a core line and a comet (tail and bright head) every 48 units, ordered
   in the direction energy travels. Regeneration reverses every segment, wheel branches included,
-  from the same geometry: never draw separate regen arrows. The web speed follows pack power in
-  three tiers (`flowTier`); native uses the middle one.
+  from the same geometry. On Android, the card, widget and popup advance one interval
+  every 1.5 seconds below 8 kW, 1 second from 8 to under 30 kW and 0.6 seconds from
+  30 kW. Missing power uses the middle speed. A running engine at idle with both
+  axles inactive lights the generator path to the pack. The two larger widgets
+  (2×2 and 3×2) display the same history as the popup.
+- In DEMO the panel, rail and 3D renderer use the same ten example packets. Each
+  step lasts 4.2 seconds on Android's elapsed realtime clock. Vehicle readings
+  take precedence. The `powerwidgets` check covers all six sizes and verifies
+  that the example curve leaves the recorded history empty.
 - **Driven wheels:** a ring radiates out on drive and gathers in on regeneration. Working motors and
   a running engine get a breathing outline.
 - Mixed axle directions leave the pack edge neutral, because the net battery direction is not

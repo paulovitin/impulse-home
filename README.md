@@ -3,7 +3,7 @@
 ![Impulse Launcher on the Haval H6 head unit](docs/images/hero.webp)
 
 A live 3D home screen for the **Haval H6** head unit (Snapdragon SA8155, 1920x720
-panel, Android 9 WebView). It draws your car, its doors, lights and wheels, and puts
+panel, Android 9). It draws your car, its doors, lights and wheels, and puts
 climate, energy, trips and driving controls next to it, all fed in real time from
 the vehicle bus.
 
@@ -61,12 +61,23 @@ Drive mode, energy mode, regeneration, steering feel, one-pedal and ESP from one
 now-playing media; a workspace for apps and phone projection (Android Auto and CarPlay);
 a clock; wallpaper presets.
 
-## Built for a slow main thread
+## Native Android preview
 
-The head unit's WebView is the constraint, not the GPU, so the viewer renders on demand and
-keeps vehicle-bus signals away from React. The [engineering notes](docs/engineering/measuring-and-performance.md)
-record every number it is built on, measured on the car, including the ones that proved earlier
-assumptions wrong.
+The Android app draws the dashboard with Android Views. Filament loads the GLBs on a dedicated
+renderer thread and redraws the car on demand. The dashboard opens directly. On a return visit, a cached image of the car
+can cover the short wait for the model to resume at its previous camera angle.
+The browser version remains available as a reference for features and animations.
+
+To keep the original app on the head unit, build [Impulse Home Nativo](docs/architecture/android-shell.md#side-by-side-install-on-a-head-unit).
+It has a separate name, package and backup directory.
+Its vehicle controls need a companion that recognizes the native package
+and shares its signing certificate. Public telemetry can still appear with
+an older companion. [Check the installed pair](docs/engineering/testing.md#native-coverage-and-limits)
+to verify the two command receivers without sending a vehicle request.
+
+See the [native build and test instructions](docs/architecture/android-shell.md) for a side-by-side
+emulator install, and the [Android 9 measurements](docs/engineering/performance-android-9.md)
+for startup, CPU, memory and animation results. Vehicle integration still needs head-unit testing.
 
 ## Install
 
@@ -104,9 +115,9 @@ Trip maps also download OpenStreetMap tiles. The details are in
 
 | Path | What |
 |---|---|
-| `index.html`, `support.js` | the viewer (React + three.js, no bundler) |
-| `app/` | Android shell: WebView host, vehicle-bus bridges, trip recorder |
-| `vendor/` | vendored runtime libraries |
+| `app/` | Native launcher, Filament renderer, desktop, controls, vehicle integration and trip recorder |
+| `index.html`, `support.js` | Standalone browser reference (React and three.js) |
+| `vendor/` | Browser reference libraries |
 | `scripts/` | build tooling for models and textures, device harnesses, tests |
 | `assets/` | fetched, not tracked (see `assets.lock.json`) |
 | `docs/` | engineering notes measured on the car, architecture, feature contracts, vehicle data ([index](docs/README.md)) |

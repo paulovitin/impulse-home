@@ -1,9 +1,9 @@
 # Measuring and performance
 
-The viewer runs in the head unit's system WebView on a **Snapdragon SA8155 / Adreno 640**,
-WebView 91, driving a 1920x720 panel. Everything in these notes was **measured on that
-hardware**, not assumed. Please keep it that way: they exist because several rounds of
-plausible-sounding optimisation were undone by a single measurement.
+The original viewer uses the head unit's WebView 91 on a **Snapdragon SA8155 / Adreno 640**
+with a 1920×720 panel. These notes describe that version. For the native Android
+preview, see the [Android 9 emulator measurements](performance-android-9.md).
+Keep emulator samples separate from results on the head unit.
 
 ## The one rule
 

@@ -16,6 +16,34 @@ allow-listed `invokeVehicleCommand(command, value)` and `reportPerf(json)`. Read
 separate: a readable key does not authorise a command. Writes need the native allow-list, the
 vehicle `READY` state where relevant, and a pending state in the UI.
 
+### Native status and climate signals
+
+The Android panels keep a known door, window, roof, tyre, climate or drive
+mode value current while the vehicle bus is active. A repeated voltage
+reading extends the 20-second window. Navigation, media and app settings
+leave the deadline unchanged. The rail updates on expiry and recovery, even
+when the vehicle value itself stays the same. Unknown states remain unknown.
+Each telemetry sample retains its own timestamp for the time series.
+
+Window code `0` indicates movement. A new transition to this code starts
+a 3.6-second display interval per corner. When the launcher already has a
+pending command, the original deadline applies. Repeated samples and other
+windows changing cannot extend it. After expiry, an unconfirmed corner
+keeps its previous drawing, shows `INDISPONÍVEL` and blocks the collective
+action. The other confirmed windows remain usable. A report of `1`, `2` or
+`3` restores the available actions.
+
+At startup, the launcher replays the last value for each key in order of
+last receipt. While SYNC is active the vehicle may report only the driver's
+temperature. The passenger control then uses that setpoint as its reference
+even after unlinking, until a passenger reading arrives. The reference is
+separate from the raw signal and is cleared on a service change.
+
+TPMS values are normalised to bar before formatting. A warning map must
+contain at least four entries in front-left, front-right, rear-left and
+rear-right order. A lone lamp signal has no wheel position. In the emulator,
+receiving even a warning without pressures removes the demonstration values.
+
 ## Widget by widget
 
 | Widget | What is connected | What is simulated, local or unavailable | Required truthfulness behavior |

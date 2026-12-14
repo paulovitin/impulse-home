@@ -1,5 +1,9 @@
 # ENERGY workspace
 
+For the native Android panels, see the [current dashboard behavior](../architecture/ui-surfaces.md#native-android-implementation)
+and [offline trip and map tests](../architecture/android-shell.md#desktop-and-card-smoke-test).
+The browser implementation below remains the reference for chart and route behavior.
+
 Status: **implemented.** One ENERGY workspace replaces the old CONSUMPTION card, widget and
 popup and covers instant, trip and long-term data. It was designed from source reading and
 then built in the order listed under *Implementation notes*; the sections below describe how it
@@ -106,7 +110,12 @@ only flushes the recorder.
   merge gap (start at 10 min, tunable) so a fuel stop stays one trip.
 - **Power-off.** The MMI can shut down the moment the car is switched off, so
   checkpoint the open trip to disk continuously. On boot, close any trip whose
-  last sample is older than the merge gap.
+  last sample is older than the merge gap. A close commits the trip, compact
+  route, daily totals and checkpoint removal in one SQLite transaction.
+  A repeated close keeps the first summary for that start time. On startup,
+  a checkpoint left by an older build for a trip already in the history can
+  restore a missing route from retained points without recounting the trip.
+  Retention skips raw points while their compact route is missing.
 - **Sampling.** Accumulate integrals on every signal (cheap); store a point
   every ~1 s or ~20 m, whichever first.
 - **Storage: SQLite.**
@@ -232,6 +241,9 @@ quantity, applied to every surface — rail, widget and popup never disagree.
      (`_energyOverlayFrame`), coloured by SPEED / ELECTRIC / FUEL
      (`_energyRouteSegments`, same bands on the live map). v4 resets
      `snapshot_path` so old snapshots with a baked route are redrawn.
+     In the native app, new snapshots frame both sides of a date-line crossing
+     at the same zoom. The saved frame still uses `z,ox,oy` and can start at a
+     negative world x. Existing images retain their original framing.
    - **Refuel / charge stops.** `TripEngine` compares `remain_fuel_percentage`
      (≥ 4 pts → litres = Δ% × 55 / 100) and SOC (≥ 8 pts, in %) across a
      READY-off stop, settling for 3 min after setting off; a change noticed while
@@ -390,7 +402,11 @@ are detected. DADOS, the list row and the header repaint each second.
 EXPORTAR TUDO, in the popup's settings sheet (gear in the header), writes every
 saved trip to shared storage, so the history can leave the head unit (a USB stick,
 a file manager, `adb pull`). The section only shows when `window.TripBridge` has
-`exportTrips`.
+`exportTrips`. The Android panel uses the trip recorder directly through
+`TripBridge`. While the panel is open it checks the export status once per
+second. Starting another export replaces the previous result and its QR and
+Bluetooth controls together. Both actions check that the displayed ZIP still
+belongs to the latest completed export before sharing it.
 
 - **Files.** `/sdcard/HavalH6Viewer/exports/viagens-<yyyyMMdd-HHmmss>.json` and
   `.csv` (`TripExport`). The JSON (`format` `impulse-trips`, `version` 1) holds the
@@ -406,8 +422,11 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
   only the ticked trips (`TripBridge.exportTripsOf`, start times
   comma-separated). The files are the same, with `scope` `selection` and without
   `totals` and `days`, which cover every trip. The result, and ENVIAR POR
-  BLUETOOTH, show in a dialog over the popup. Selection is popup-only and resets
-  when the popup closes or the tab changes. Only the listed trips can be ticked:
+  BLUETOOTH, show in a dialog over the popup. Submitting the selection,
+  closing the popup or changing tabs clears the check marks. A busy exporter
+  leaves them in place. The native panel can retry the same saved trip IDs
+  after an error while that request is still the latest result.
+  Only the listed trips can be ticked:
   the list shows the last 30.
 - **Cost.** `TripRecorder.exportTrips` runs `TripStore.exportTrips` on a thread of
   its own at minimum priority: on the worker it would hold back the signals being
