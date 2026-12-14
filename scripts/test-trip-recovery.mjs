@@ -91,6 +91,28 @@ assert.equal(value('SELECT route FROM trips'), route);
 close('[]');
 assert.equal(value('SELECT route FROM trips'), route);
 assert.deepEqual(totals(), [1,1,10,0]);
+// A small export should seek IDs even in a long history. Test the plan
+// independently of wall time, which includes Android's cursor and JSON costs.
+db.exec(`WITH RECURSIVE ids(id) AS (VALUES(2) UNION ALL SELECT id+1 FROM ids WHERE id<10000)
+         INSERT INTO trips(start_ms,end_ms,day,km) SELECT id,id+1,'day',10 FROM ids`);
+const exportBody = store.slice(store.indexOf('ExportCount exportTrips('), store.indexOf('private static String csvRow('));
+const selection = exportBody.match(/query \+= "([^"]+)" \+ android\.text\.TextUtils\.join/);
+assert(selection && exportBody.includes('only.size() <= DETAIL_TRIPS'));
+const select = sql('SELECT start_ms FROM trips', exportBody);
+const order = sql(' ORDER BY start_ms', exportBody);
+function checkSelection(predicate, ids) {
+    const query = select + predicate + ids.map(() => '?').join(',') + ')' + order;
+    const plan = db.prepare('EXPLAIN QUERY PLAN ' + query).all(...ids);
+    assert(plan.some(row => row.detail.startsWith('SEARCH trips ')), JSON.stringify(plan));
+    assert(!plan.some(row => row.detail.startsWith('SCAN ')), JSON.stringify(plan));
+    assert.deepEqual(db.prepare(query).all(...ids).map(row => row.start_ms),
+        ids.filter(id => id <= 10000).sort((a, b) => a - b));
+}
+for (const count of [1, 10, 30]) {
+    checkSelection(selection[1], Array.from({length: count}, (_, i) => 10000 - i * 3));
+}
+checkSelection(selection[1], [3, 10001, 1]);
+assert.throws(() => checkSelection(' WHERE +start_ms IN (', [9999]), assert.AssertionError);
 db.close();
 
 // A shared copy may contain different trips from the same day. Every ordered

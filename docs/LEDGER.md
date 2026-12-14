@@ -12,6 +12,8 @@ The [phase 6 results](#phase-6--fixes-and-removals) cover the remaining
 correctness findings, privacy, dependencies and verified removals.
 The [phase 7 results](#phase-7--measured-optimizations) compare desktop,
 trip, frame, export and import workloads against phase 6.
+The [phase 8 checks](#phase-8--ci-regression-checks) enforce coverage
+and performance limits in CI.
 See [local checks](AGENTS.md#local-checks) for the short commands.
 
 The [six review passes](#module-verdicts) originally produced **36 findings** across
@@ -930,3 +932,58 @@ API 23 are **not verified** in this phase.
 Six local patches reproduce the phase 7 tree in a separate index.
 Reversing the combined patch recovered the phase 6 tree
 (`patch-validation.log`).
+
+## Phase 8 · CI regression checks
+
+The [host checks](engineering/testing.md#host-regression-checks) run on
+pushes to main and pull requests. The existing JVM task runs the seeded
+properties. The workflow now also runs the isolated indicator suite, the
+PowerShell installer simulation, the critical TLC search, result checks
+and seven benchmarks without private assets. The Node suite still runs
+asset checks when a bundle is available.
+
+The CI checker requires 97 passing properties across eight named suites
+with a separate minimum per suite, three indicator tests, both TLC
+digests matching the current sources, at least the phase 7 model coverage
+and zero critical violations. The model runner still enforces each
+individual graph size and bound. The SQLite contract requires a primary
+key search for small exports over 10,000 trips. Forcing a scan failed it.
+
+**Local evidence** lives in `build/prove-and-prune-00c7158/phase8/`.
+The first benchmark run caught a stale output value after a frame miss.
+Each operation now starts with an empty output. A separate calculation
+of the newest eligible timestamp gives sums of 228,960 and 214,058 per
+480 submissions (`trial-1.log`, `measured-1.log` through `measured-3.log`).
+Three fresh JDK 21 runs passed. The table gives the median of their
+reported medians. The benchmarks use a synthetic 1 MiB plus one byte
+import and the six phase 7 desktop, trip and frame workloads.
+
+| Workload | Observed µs | Limit µs | Observed heap bytes | Limit bytes |
+|---|---:|---:|---:|---:|
+| `desktop` | 67.848 | 400 | 172,440 | 235,520 |
+| `saved` | 160.416 | 950 | 335,459 | 440,320 |
+| `trip` | 9.876 | 60 | 8,248 | 16,384 |
+| `traffic` | 29.530 | 180 | 8,376 | 16,384 |
+| `frames` | 3.758 | 45 | 0 | 128 |
+| `late` | 5.470 | 55 | 0 | 128 |
+| `import` | 120.167 | 1,800 | 1,114,848 | 1,228,800 |
+
+These initial ceilings target large regressions on shared runners. The
+heap budgets are tighter where phase 7 eliminated copies. They exclude
+native allocations. Tightening the desktop time ceiling to 1 µs failed
+the check. Replacing the debug classes with the pre-optimization build
+failed the heap budget at 353,488 bytes against 235,520. The other
+negative controls included a missing benchmark, a changed checksum,
+missing or skipped cases, a removed obligation, reduced coverage, a stale
+digest and a counterexample. All 19 were rejected (`controls.log`).
+
+`actionlint` passed. The shell commands extracted from both jobs passed
+in a separate local checkout using cached tools, without the asset token
+(`ci-steps.sh`, `ci.log`, `jvm-counts.log`). The public run passed 40 Node
+checks with four skips, 936 debug JVM tests, three indicator tests, 14
+Python tests and APK inspection. The simulated installer passed 77 cases,
+one watcher case and six destination cases. TLC checked 577,987 Java
+prefixes and 96 lifecycle states, then 105,434 critical prefixes and
+376 graph states with zero counterexamples. All seven benchmarks passed.
+All 44 Node contracts passed with the local bundle (`node-full.log`).
+The hosted Ubuntu runner and actual vehicle performance are **not verified**.

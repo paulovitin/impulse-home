@@ -47,7 +47,8 @@ checks on the host and in the Android preview.
 
 ## Critical models
 
-Run the additional searches independently of the standard CI checks.
+The Android CI job runs the critical searches after the standard checks.
+To repeat just the critical searches locally, run the following command.
 
 ```sh
 python3 scripts/formal/check.py --critical

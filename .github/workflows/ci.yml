@@ -27,6 +27,8 @@ jobs:
           if [ -n "$GH_TOKEN" ]; then node scripts/fetch-assets.mjs; fi
       - name: Node contract tests
         run: node scripts/run-tests.mjs
+      - name: Exercise installer and target selection with a simulated device
+        run: pwsh -NoProfile -NonInteractive -File scripts/test-install-update.ps1
 
   android:
     runs-on: ubuntu-latest
@@ -43,13 +45,11 @@ jobs:
         # Gradle runs the native scene asset generators.
         run: npm ci
       - uses: gradle/actions/setup-gradle@v4
-      - name: Debug build and JVM tests
+      - name: Debug build, JVM properties and isolated indicator tests
         # Built WITHOUT the asset bundle: this proves the code compiles and the
         # trip-engine tests pass. The 3D models are not needed for either, and PRs
         # from forks cannot read the private bundle anyway.
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug testDebugUnitTest --console=plain
+        run: bash gradlew -I scripts/mutation.gradle :app:assembleDebug :app:testDebugUnitTest :app:indicatorTest --console=plain
 
       - name: Check the native APK for web dependencies and splash assets
         run: |
@@ -58,3 +58,9 @@ jobs:
 
       - name: Compare TLA+ transitions with the debug classes
         run: python3 scripts/formal/check.py
+
+      - name: Check critical invariants and liveness
+        run: python3 scripts/formal/check.py --critical
+
+      - name: Enforce test coverage and host benchmark budgets
+        run: python3 -B scripts/check-regressions.py

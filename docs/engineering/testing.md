@@ -11,6 +11,8 @@ even when the private model bundle is unavailable.
 |---|---|---|
 | Node contract tests | `node scripts/run-tests.mjs` | Card, widget and popup contracts plus checks for model geometry, performance reports and vehicle integration. |
 | State transitions | `python3 scripts/formal/check.py` | [TLA+ model checks](state-machines.md), debug-class replay and a Java field inventory. The Android CI job runs these checks on the host. |
+| Critical transitions | `python3 scripts/formal/check.py --critical` | [Critical histories, safety and liveness](state-machines.md#critical-models) with a separate search per obligation. |
+| Host budgets | `python3 -B scripts/check-regressions.py` | [Check property and model results, then benchmark the debug classes](#host-regression-checks). |
 | Vehicle commands | `node scripts/test-vehicle-command-contract.mjs` | Uses the JDK to compile the native router and broadcast builders against in-memory Android doubles. Checks the destination, caller, payload, invalid values, demo isolation, session changes and telemetry for the original 29 writes and 21 body commands. |
 | JVM unit tests | `bash gradlew :app:testDebugUnitTest` | Pure Java tests cover trips, telemetry, energy, desktop settings, legacy import, vehicle geometry, lighting, the resume cache and matching the camera to displayed frames. |
 | Docs guard | `node scripts/test-docs.mjs` (also run by `run-tests.mjs`) | Every relative link in the Markdown resolves; every file under `docs/` is listed in `docs/README.md`; no personal data, local paths or AI-agent memory files are tracked; the repository root holds a single Markdown file, `README.md`. |
@@ -783,12 +785,38 @@ It does not establish equal brightness under every camera angle or exposure.
   `assets/.bundle` is absent and `VIEWER_ASSETS_DIR` is unset. To run the full suite with
   an existing bundle, set `VIEWER_ASSETS_DIR` to the directory containing the GLBs.
 
-CI (`.github/workflows/ci.yml`) runs two jobs: `tests` (the Node suite, with the bundle when the
-token exists) and `android` (`assembleDebug` and the JVM tests, built without the bundle: that proves
-the code compiles and the logic passes, not that the models load). The Android job also
-runs the APK checker tests and scans the debug APK for web dependencies and splash assets.
+CI (`.github/workflows/ci.yml`) runs the Node suite and a PowerShell
+installer simulation in `tests`. The `android` job builds without the
+private bundle and runs the JVM tests, the APK checker tests and a scan
+of the debug APK for web dependencies and splash assets. It also runs
+both model searches and the host regression checks.
 If the asset token is present, a failed fetch fails the tests job. Without
 the token, CI runs the public subset and lists the skipped asset checks.
+
+### Host regression checks
+
+Use the [host command](../AGENTS.md#local-checks) for a clean run.
+The Gradle init script adds the isolated `indicatorTest` task. PIT runs
+only on request. The [regression checker](../../scripts/check-regressions.py)
+requires at least the reviewed number of distinct passing tests in each
+of eight property suites (97 total) and three indicator tests, with no
+skips. It checks both model reports against the current sources, minimum
+coverage and zero critical violations. A missing report fails the job.
+
+The [benchmark](../../scripts/benchmarks/ViewerBenchmark.java) uses JDK 21
+and the model checker's compiled debug classes. Each operation has its
+own batch size, checksum, wall-time ceiling in microseconds and heap
+allocation ceiling in bytes. The harness checks all batches, discards six
+warm-ups and compares the median of eleven measured batches to each
+ceiling. The 512 MiB heap and two JVM processors are fixed. The time
+limits allow for different CI hosts. The tighter heap limits catch extra
+copies even on fast hosts. The synthetic import excludes direct memory.
+The SQLite recovery contract also checks for indexed selection on 10,000
+rows. Android UI and storage latency require separate device measurements.
+
+When a limit trips, reproduce it with the same fixtures and inspect the
+printed workload, checksum and medians. Update a budget or fixture only
+after measuring and documenting the reason for the change.
 
 ### Keeping the base current
 

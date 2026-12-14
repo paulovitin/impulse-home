@@ -40,7 +40,8 @@ where the wrapper lacks its executable bit.
 | Goal | Command |
 |---|---|
 | Build the debug APK | `bash gradlew :app:assembleDebug` |
-| Run the host checks used in CI | `node scripts/run-tests.mjs && bash gradlew :app:assembleDebug :app:testDebugUnitTest && python3 -B scripts/test-check-native-apk.py && python3 -B scripts/check-native-apk.py app/build/outputs/apk/debug/app-debug.apk && python3 scripts/formal/check.py` |
+| Run the host checks used in CI | `node scripts/run-tests.mjs && bash gradlew -I scripts/mutation.gradle :app:assembleDebug :app:testDebugUnitTest :app:indicatorTest && python3 -B scripts/test-check-native-apk.py && python3 -B scripts/check-native-apk.py app/build/outputs/apk/debug/app-debug.apk && python3 scripts/formal/check.py && python3 scripts/formal/check.py --critical && python3 -B scripts/check-regressions.py` |
+| Check installer recovery and target selection with PowerShell 7 | `pwsh -NoProfile -NonInteractive -File scripts/test-install-update.ps1` |
 | Check links and replay the vehicle command contract in memory | `node scripts/test-docs.mjs && node scripts/test-vehicle-command-contract.mjs` |
 | Explore [critical state machines](engineering/state-machines.md#critical-models) and list counterexamples | `python3 scripts/formal/check.py --critical` |
 
@@ -49,7 +50,7 @@ The Node runner reports asset skips. For an existing local bundle, set
 to the same directory. See [testing](engineering/testing.md) for the separate
 Android scenarios and their device requirements. The [model checker](engineering/state-machines.md)
 downloads a verified jar on first use or accepts a local `TLA2TOOLS_JAR`.
-The optional critical search reports open violations in
+The critical search also runs in CI. It reports open violations in
 `build/formal/critical/results.json` and exits with status 1 when it finds any.
 
 ## Guidelines
