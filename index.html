@@ -1131,7 +1131,7 @@ window.HavalSplash = (function () {
                   <sc-for list="{{ wg.cameraMenuViews }}" as="cv" hint-placeholder-count="3"><button type="button" class="{{ cv.cls }}" onClick="{{ cv.onClick }}">{{ cv.label }}</button></sc-for>
                 </div>
                 <sc-if value="{{ wg.cameraMenuRecordings }}" hint-placeholder-val="{{ false }}">
-                  <button type="button" class="hv-cam-menu-rec" onClick="{{ wg.onCameraRecordings }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg><span>Gravações</span></button>
+                  <button type="button" class="hv-cam-menu-rec" onClick="{{ wg.onCameraRecordings }}"><svg class="hv-trips-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.5" cy="19.5" r="2"></circle><path class="r" d="M6.5 19.5H16A3.2 3.2 0 0 0 16 13.1H8A3.6 3.6 0 0 1 8 5.9H8.6"></path><path class="c" transform="translate(8.8 -2.5) scale(.7)" d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg><span>Viagens</span></button>
                 </sc-if>
                 </sc-if>
               </div>
@@ -1698,6 +1698,7 @@ window.HavalSplash = (function () {
         <button type="button" class="{{ desksTabCardsClass }}" onClick="{{ desksOpenCards }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h4v11H2zM7 19h10V4H7zM18 6h4v11h-4z"></path></svg><span>Cards</span></button>
         <button type="button" class="{{ desksTabWidgetsClass }}" onClick="{{ desksOpenWidgets }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 13v8h8v-8h-8zM3 21h8v-8H3v8zM3 3v8h8V3H3zm13.66-1.31L11 7.34 16.66 13l5.66-5.66-5.66-5.65z"></path></svg><span>Widgets</span></button>
         <button type="button" class="{{ desksTabAppearanceClass }}" onClick="{{ desksOpenAppearance }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 000 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm3-4a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm5 0a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm3 4a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"></path></svg><span>Aparência</span></button>
+        <sc-if value="{{ desksShowTrips }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ desksOpenTrips }}"><svg class="hv-trips-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.5" cy="19.5" r="2"></circle><path class="r" d="M6.5 19.5H16A3.2 3.2 0 0 0 16 13.1H8A3.6 3.6 0 0 1 8 5.9H8.6"></path><path class="c" transform="translate(8.8 -2.5) scale(.7)" d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg><span>Viagens</span></button></sc-if>
         <sc-if value="{{ desksShowData }}" hint-placeholder-val="{{ false }}">
           <button type="button" class="{{ desksTabDataClass }}" onClick="{{ desksOpenData }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 15.18V7c0-2.21-1.79-4-4-4s-4 1.79-4 4v10c0 1.1-.9 2-2 2s-2-.9-2-2V8.82C8.16 8.4 9 7.3 9 6c0-1.66-1.34-3-3-3S3 4.34 3 6c0 1.3.84 2.4 2 2.82V17c0 2.21 1.79 4 4 4s4-1.79 4-4V7c0-1.1.9-2 2-2s2 .9 2 2v8.18A3 3 0 0015 18c0 1.66 1.34 3 3 3s3-1.34 3-3c0-1.3-.84-2.4-2-2.82z"></path></svg><span>Gestor de viagens</span></button>
         </sc-if>
@@ -2104,7 +2105,7 @@ window.HavalSplash = (function () {
 </template>
 <template id="hv-focusPanelView-template">
 <section class="hv-card-focus {{ focusedCardPopupClass }}" role="dialog" aria-label="{{ focusedCardTitle }}" onTouchStart="{{ desktopSwipeStart }}" onTouchMove="{{ desktopSwipeMove }}" onTouchEnd="{{ desktopSwipeEnd }}" onTouchCancel="{{ desktopSwipeCancel }}" onMouseDown="{{ desktopSwipeStart }}" onMouseMove="{{ desktopSwipeMove }}" onMouseUp="{{ desktopSwipeEnd }}">
-    <header class="hv-card-focus-head {{ focusedCardHeadClass }}"><button type="button" class="hv-pop-x {{ focusedSettingsBackClass }}" onClick="{{ closeFocusedCard }}" aria-label="{{ focusedCloseAria }}"><sc-if value="{{ focusedSettingsBack }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg><span>VOLTAR</span></sc-if><sc-if value="{{ focusedSettingsBackOff }}" hint-placeholder-val="{{ true }}">×</sc-if></button><span class="hv-card-focus-title">{{ focusedCardTitle }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tabs hv-energy-headtabs" role="tablist" aria-label="Visões de consumo"><button type="button" role="tab" class="{{ focusedConsumptionTabNowClass }}" aria-selected="{{ focusedConsumptionTabNowOn }}" onClick="{{ focusedConsumptionTabNow }}">AGORA</button><button type="button" role="tab" class="{{ focusedConsumptionTabTripsClass }}" aria-selected="{{ focusedConsumptionTabTripsOn }}" onClick="{{ focusedConsumptionTabTrips }}">VIAGENS</button><button type="button" role="tab" class="{{ focusedConsumptionTabHistoryClass }}" aria-selected="{{ focusedConsumptionTabHistoryOn }}" onClick="{{ focusedConsumptionTabHistory }}">HISTÓRICO</button></div><button type="button" class="hv-energy-gear {{ focusedConsumptionSettingsClass }}" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Configurações de consumo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsRange }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-gear {{ focusedRangeSettingsClass }}" onClick="{{ focusedRangeSettingsToggle }}" aria-label="Configurações de autonomia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsClimate }}" hint-placeholder-val="{{ false }}"><div class="hv-clim hv-clim-headx"><span class="cap meta"><span class="hv-clim-tq" title="Dentro"><svg viewBox="6 6 88 88" aria-hidden="true"><path fill-rule="evenodd" d="m75 63.043c3.6406 1.2891 6.25 4.75 6.25 8.832 0 5.1797-4.1953 9.375-9.375 9.375s-9.375-4.1953-9.375-9.375c0-4.082 2.6094-7.543 6.25-8.832v-31.793h6.25zm-3.125 5.707c-1.7266 0-3.125 1.3984-3.125 3.125s1.3984 3.125 3.125 3.125 3.125-1.3984 3.125-3.125-1.3984-3.125-3.125-3.125z"></path><path fill-rule="evenodd" d="m71.875 6.0586c8.6289 0 15.625 6.9961 15.625 15.625v34.891c3.8594 3.9414 6.25 9.3438 6.25 15.301 0 12.082-9.793 21.875-21.875 21.875s-21.875-9.793-21.875-21.875c0-5.957 2.3906-11.359 6.25-15.301v-34.891c0-8.6289 6.9961-15.625 15.625-15.625zm0 6.25c-5.1758 0-9.375 4.1953-9.375 9.375v37.613l-1.0391 0.92969c-3.2031 2.8633-5.2109 7.0234-5.2109 11.648 0 8.6289 6.9961 15.625 15.625 15.625s15.625-6.9961 15.625-15.625c0-4.625-2.0078-8.7852-5.2109-11.648l-1.0391-0.92969v-37.613c0-5.1797-4.1992-9.375-9.375-9.375z"></path><path d="m50 18.75h-20.91l-4.3047 20.074-9.1602 12.215v30.211h9.375v-11.539h18.75v6.25h-12.5v11.539h-21.875v-38.539l6.2539-8.3359h-6.2539v-6.25h9.9727l4.6875-21.875h25.965z"></path><path d="m46.875 59.375h-21.875v-6.25h21.875z"></path></svg></span><b data-cv="inside">—</b><span class="hv-clim-tq" title="Fora"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg></span><b data-cv="outside">—</b> · <span data-cv="mode"></span></span></div></sc-if><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><span class="hv-head-spacer"></span><div class="hv-energy-headtrip"><sc-if value="{{ focusedConsumptionHeadDetail }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-bartitle hv-energy-headtitle {{ focusedConsumptionHeadTitleClass }}"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div></sc-if><sc-if value="{{ focusedConsumptionDetailHasVideo }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-trip-open" onClick="{{ focusedConsumptionDetailOpen }}" aria-label="Assistir ao vídeo da viagem"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg>ABRIR ›</button></sc-if><sc-if value="{{ focusedConsumptionRecActions }}" hint-placeholder-val="{{ false }}"><sc-if value="{{ focusedConsumptionRecCanSend }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-trip-open hv-trip-act {{ focusedConsumptionRecCloudClass }}" onClick="{{ focusedConsumptionRecSend }}" aria-label="{{ focusedConsumptionRecCloudLabel }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg><b>{{ focusedConsumptionRecCloudLabel }}</b></button></sc-if><button type="button" class="hv-trip-open hv-trip-act icon {{ focusedConsumptionRecKeepClass }}" onClick="{{ focusedConsumptionRecKeep }}" aria-label="Não apagar sozinha"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"></path></svg></button><button type="button" class="hv-trip-open hv-trip-act icon {{ focusedConsumptionRecDelClass }}" onClick="{{ focusedConsumptionRecDel }}" aria-label="Apagar o vídeo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"></path></svg>{{ focusedConsumptionRecDelLabel }}</button></sc-if></div></sc-if></header>
+    <header class="hv-card-focus-head {{ focusedCardHeadClass }}"><button type="button" class="hv-pop-x {{ focusedSettingsBackClass }}" onClick="{{ closeFocusedCard }}" aria-label="{{ focusedCloseAria }}"><sc-if value="{{ focusedSettingsBack }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg><span>VOLTAR</span></sc-if><sc-if value="{{ focusedSettingsBackOff }}" hint-placeholder-val="{{ true }}">×</sc-if></button><span class="hv-card-focus-title">{{ focusedCardTitle }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tabs hv-energy-headtabs" role="tablist" aria-label="Visões de consumo"><button type="button" role="tab" class="{{ focusedConsumptionTabNowClass }}" aria-selected="{{ focusedConsumptionTabNowOn }}" onClick="{{ focusedConsumptionTabNow }}">AGORA</button><button type="button" role="tab" class="{{ focusedConsumptionTabTripsClass }}" aria-selected="{{ focusedConsumptionTabTripsOn }}" onClick="{{ focusedConsumptionTabTrips }}">VIAGENS</button><button type="button" role="tab" class="{{ focusedConsumptionTabHistoryClass }}" aria-selected="{{ focusedConsumptionTabHistoryOn }}" onClick="{{ focusedConsumptionTabHistory }}">HISTÓRICO</button></div><sc-if value="{{ focusedConsumptionMgr }}" hint-placeholder-val="{{ false }}"><div class="hv-tm-title"><svg class="hv-trips-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.5" cy="19.5" r="2"></circle><path class="r" d="M6.5 19.5H16A3.2 3.2 0 0 0 16 13.1H8A3.6 3.6 0 0 1 8 5.9H8.6"></path><path class="c" transform="translate(8.8 -2.5) scale(.7)" d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg><strong>Viagens</strong></div><button type="button" class="hv-energy-recbtn {{ focusedConsumptionRecToggleClass }}" onClick="{{ focusedConsumptionRecToggle }}" aria-label="{{ focusedConsumptionRecToggleLabel }}"><i></i><b>{{ focusedConsumptionRecToggleLabel }}</b></button></sc-if><button type="button" class="hv-energy-gear {{ focusedConsumptionSettingsClass }}" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Configurações de consumo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsRange }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-gear {{ focusedRangeSettingsClass }}" onClick="{{ focusedRangeSettingsToggle }}" aria-label="Configurações de autonomia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsClimate }}" hint-placeholder-val="{{ false }}"><div class="hv-clim hv-clim-headx"><span class="cap meta"><span class="hv-clim-tq" title="Dentro"><svg viewBox="6 6 88 88" aria-hidden="true"><path fill-rule="evenodd" d="m75 63.043c3.6406 1.2891 6.25 4.75 6.25 8.832 0 5.1797-4.1953 9.375-9.375 9.375s-9.375-4.1953-9.375-9.375c0-4.082 2.6094-7.543 6.25-8.832v-31.793h6.25zm-3.125 5.707c-1.7266 0-3.125 1.3984-3.125 3.125s1.3984 3.125 3.125 3.125 3.125-1.3984 3.125-3.125-1.3984-3.125-3.125-3.125z"></path><path fill-rule="evenodd" d="m71.875 6.0586c8.6289 0 15.625 6.9961 15.625 15.625v34.891c3.8594 3.9414 6.25 9.3438 6.25 15.301 0 12.082-9.793 21.875-21.875 21.875s-21.875-9.793-21.875-21.875c0-5.957 2.3906-11.359 6.25-15.301v-34.891c0-8.6289 6.9961-15.625 15.625-15.625zm0 6.25c-5.1758 0-9.375 4.1953-9.375 9.375v37.613l-1.0391 0.92969c-3.2031 2.8633-5.2109 7.0234-5.2109 11.648 0 8.6289 6.9961 15.625 15.625 15.625s15.625-6.9961 15.625-15.625c0-4.625-2.0078-8.7852-5.2109-11.648l-1.0391-0.92969v-37.613c0-5.1797-4.1992-9.375-9.375-9.375z"></path><path d="m50 18.75h-20.91l-4.3047 20.074-9.1602 12.215v30.211h9.375v-11.539h18.75v6.25h-12.5v11.539h-21.875v-38.539l6.2539-8.3359h-6.2539v-6.25h9.9727l4.6875-21.875h25.965z"></path><path d="m46.875 59.375h-21.875v-6.25h21.875z"></path></svg></span><b data-cv="inside">—</b><span class="hv-clim-tq" title="Fora"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg></span><b data-cv="outside">—</b> · <span data-cv="mode"></span></span></div></sc-if><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><span class="hv-head-spacer"></span><div class="hv-energy-headtrip"><sc-if value="{{ focusedConsumptionHeadDetail }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-bartitle hv-energy-headtitle {{ focusedConsumptionHeadTitleClass }}"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div></sc-if><sc-if value="{{ focusedConsumptionVideoLink }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-trip-open hv-trip-link" onClick="{{ focusedConsumptionOpenMgr }}" aria-label="Ver o vídeo em Viagens"><svg class="hv-trips-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.5" cy="19.5" r="2"></circle><path class="r" d="M6.5 19.5H16A3.2 3.2 0 0 0 16 13.1H8A3.6 3.6 0 0 1 8 5.9H8.6"></path><path class="c" transform="translate(8.8 -2.5) scale(.7)" d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg>VÍDEO ›</button></sc-if></div></sc-if></header>
     <span class="hv-card-focus-badge {{ focusedCardBadgeClass }}">{{ focusedCardBadge }}</span>
         <sc-if value="{{ focusedConsumptionSettingsOpen }}" hint-placeholder-val="{{ false }}">
           <div class="hv-energy-settings slim-scrollbar {{ focusedConsumptionRecSheetClass }}" role="dialog" aria-label="Configurações de consumo">
@@ -2128,6 +2129,7 @@ window.HavalSplash = (function () {
               <sc-if value="{{ focusedConsumptionCloudOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-cloudacc"><strong>{{ focusedConsumptionCloudName }}</strong><small>{{ focusedConsumptionCloudAccount }}</small></div><div class="hv-energy-setrow"><small>Enviar</small><div class="hv-energy-seg hv-energy-setone"><sc-for list="{{ focusedConsumptionCloudAuto }}" as="ca" hint-placeholder-count="2"><button type="button" class="{{ ca.cls }}" onClick="{{ ca.onClick }}">{{ ca.label }}</button></sc-for></div></div><div class="hv-energy-seg hv-energy-setone"><sc-if value="{{ focusedConsumptionCloudRetry }}" hint-placeholder-val="{{ false }}"><button type="button" class="on" onClick="{{ focusedConsumptionCloudRetryTap }}">{{ focusedConsumptionCloudRetry }}</button></sc-if><button type="button" onClick="{{ focusedConsumptionCloudLeave }}">DESCONECTAR</button></div><small class="hv-energy-setnote">{{ focusedConsumptionCloudState }}</small></sc-if>
             </section>
             </sc-if>
+            <sc-if value="{{ focusedConsumptionCfgShow }}" hint-placeholder-val="{{ true }}">
             <section class="hv-energy-set-tall">
               <p class="hv-energy-zlabel">UNIDADES DE CONSUMO</p>
               <div class="hv-energy-setrow"><small>Combustível</small><div class="hv-energy-seg"><button type="button" class="{{ focusedConsumptionCfgFuelKmlClass }}" onClick="{{ focusedConsumptionCfgFuelKml }}">km/L</button><button type="button" class="{{ focusedConsumptionCfgFuelL100Class }}" onClick="{{ focusedConsumptionCfgFuelL100 }}">L/100 km</button></div></div>
@@ -2148,14 +2150,15 @@ window.HavalSplash = (function () {
               <p class="hv-energy-zlabel">MAPA E GRÁFICO</p>
               <div class="hv-energy-seg hv-energy-setfull"><button type="button" class="{{ focusedConsumptionCfgMapOldClass }}" onClick="{{ focusedConsumptionCfgMapOld }}">CLÁSSICO</button><button type="button" class="{{ focusedConsumptionCfgMapNewClass }}" onClick="{{ focusedConsumptionCfgMapNew }}">NOVO</button></div>
             </section>
-            <sc-if value="{{ focusedConsumptionExportAvailable }}" hint-placeholder-val="{{ false }}">
+            </sc-if>
+            <sc-if value="{{ focusedConsumptionExportInSheet }}" hint-placeholder-val="{{ false }}">
             <section class="hv-energy-set-export">
               <p class="hv-energy-zlabel">EXPORTAR VIAGENS</p>
               <div class="hv-energy-export-actions">
                 <div class="hv-energy-seg hv-energy-setone"><button type="button" class="{{ focusedConsumptionExportClass }}" onClick="{{ focusedConsumptionExportStart }}">{{ focusedConsumptionExportLabel }}</button></div>
                 <sc-if value="{{ focusedConsumptionExportHasShare }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-seg hv-energy-setone hv-energy-export-share"><sc-if value="{{ focusedConsumptionExportCanSend }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionExportSend }}" aria-label="Enviar por Bluetooth">BLUETOOTH</button></sc-if><sc-if value="{{ focusedConsumptionExportCanQr }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionExportQrOpen }}" aria-label="Baixar no celular por QR code">QR CODE</button></sc-if></div></sc-if>
               </div>
-              <small class="hv-energy-setnote">{{ focusedConsumptionExportNote }}</small>
+              <small class="hv-energy-setnote">{{ focusedConsumptionExportSheetNote }}</small>
             </section>
             </sc-if>
           </div>
@@ -2304,16 +2307,14 @@ window.HavalSplash = (function () {
         <sc-if value="{{ focusedConsumptionShowTrips }}" hint-placeholder-val="{{ false }}">
           <div class="hv-energy-trips">
             <div class="hv-energy-tripcol">
-              <sc-if value="{{ focusedConsumptionRecOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-recbar"><div class="hv-energy-seg" role="group" aria-label="Filtrar"><sc-for list="{{ focusedConsumptionTripFilters }}" as="tf" hint-placeholder-count="3"><button type="button" class="{{ tf.cls }}" onClick="{{ tf.onClick }}" aria-label="{{ tf.label }}"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ tf.icon }}"></path></svg></button></sc-for></div><sc-if value="{{ focusedConsumptionCanPick }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-recbtn" onClick="{{ focusedConsumptionPickStart }}" aria-label="Selecionar"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-9 14-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg></button></sc-if><button type="button" class="hv-energy-recbtn {{ focusedConsumptionRecToggleClass }}" onClick="{{ focusedConsumptionRecToggle }}" aria-label="{{ focusedConsumptionRecToggleLabel }}"><i></i><b>{{ focusedConsumptionRecToggleLabel }}</b></button></div></sc-if>
               <div class="hv-energy-list slim-scrollbar">
-                <sc-for list="{{ focusedConsumptionTrips }}" as="tr" hint-placeholder-count="5"><button type="button" class="{{ tr.cls }}" onClick="{{ tr.onClick }}"><strong data-en-live="{{ tr.liveTitle }}">{{ tr.title }}</strong><small data-en-live="{{ tr.liveMeta }}">{{ tr.meta }}</small><sc-if value="{{ tr.vidOn }}" hint-placeholder-val="{{ false }}"><i class="hv-trip-vid" aria-label="Com vídeo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg></i></sc-if><sc-if value="{{ tr.vidGone }}" hint-placeholder-val="{{ false }}"><i class="hv-trip-vid gone" aria-label="Vídeo expirado"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 6.5l-4 4V7a1 1 0 0 0-1-1H9.82L21 17.18zM3.27 2L2 3.27 4.73 6H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73z"></path></svg><span>expirado</span></i></sc-if><sc-if value="{{ tr.cloudOn }}" hint-placeholder-val="{{ false }}"><i class="hv-trip-vid hv-trip-cloud {{ tr.cloudCls }}" aria-label="{{ tr.cloudLabel }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg></i></sc-if></button></sc-for>
+                <sc-for list="{{ focusedConsumptionTrips }}" as="tr" hint-placeholder-count="5"><button type="button" class="{{ tr.cls }}" onClick="{{ tr.onClick }}"><strong data-en-live="{{ tr.liveTitle }}">{{ tr.title }}</strong><small data-en-live="{{ tr.liveMeta }}">{{ tr.meta }}</small><sc-if value="{{ tr.vidOn }}" hint-placeholder-val="{{ false }}"><i class="hv-trip-vid" aria-label="Com vídeo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg></i></sc-if><sc-if value="{{ tr.vidGone }}" hint-placeholder-val="{{ false }}"><i class="hv-trip-vid gone" aria-label="Vídeo expirado"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 6.5l-4 4V7a1 1 0 0 0-1-1H9.82L21 17.18zM3.27 2L2 3.27 4.73 6H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73z"></path></svg><span>expirado</span></i></sc-if></button></sc-for>
                 <sc-if value="{{ focusedConsumptionTripsEmptyShow }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">{{ focusedConsumptionTripsEmpty }}</p></sc-if>
               </div>
               <sc-if value="{{ focusedConsumptionShowToggles }}" hint-placeholder-val="{{ true }}"><div class="hv-energy-seg hv-energy-tripseg" role="group" aria-label="Mostrar"><button type="button" class="{{ focusedConsumptionTripMapClass }}" onClick="{{ focusedConsumptionTripViewMap }}" aria-label="Mapa"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9a.5.5 0 0 0-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9a.5.5 0 0 0 .36-.48V3.5a.5.5 0 0 0-.5-.5zM15 19l-6-2.11V5l6 2.11z"></path></svg></button><button type="button" class="{{ focusedConsumptionTripDataClass }}" onClick="{{ focusedConsumptionTripViewData }}" aria-label="Dados"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zm2 4v3h6V7zm8 0v3h6V7zm-8 5v3h6v-3zm8 0v3h6v-3zm-8 5v2h6v-2zm8 0v2h6v-2z"></path></svg></button></div></sc-if>
               <sc-if value="{{ focusedConsumptionCanPick }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-seg hv-energy-setone"><button type="button" onClick="{{ focusedConsumptionPickStart }}">SELECIONAR</button></div></sc-if>
               <sc-if value="{{ focusedConsumptionPicking }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-seg hv-energy-tripseg hv-energy-pickseg" role="group" aria-label="Exportar seleção"><button type="button" onClick="{{ focusedConsumptionPickCancel }}">CANCELAR</button><button type="button" class="{{ focusedConsumptionPickExportClass }}" onClick="{{ focusedConsumptionPickExport }}">{{ focusedConsumptionPickExportLabel }}</button></div></sc-if>
             </div>
-            <sc-if value="{{ focusedConsumptionRecOnly }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-detail"><button type="button" class="hv-energy-recplay" onClick="{{ focusedConsumptionDetailOpen }}" aria-label="Assistir"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></button></div></sc-if>
             <sc-if value="{{ focusedConsumptionShowDetail }}" hint-placeholder-val="{{ false }}">
               <div class="hv-energy-detail">
                 <sc-if value="{{ focusedConsumptionTripShowMap }}" hint-placeholder-val="{{ false }}">
@@ -2352,6 +2353,29 @@ window.HavalSplash = (function () {
                     <p class="hv-energy-note">{{ focusedConsumptionDetailNote }}</p>
                   </div>
                 </sc-if>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+        <sc-if value="{{ focusedConsumptionMgr }}" hint-placeholder-val="{{ false }}">
+          <div class="hv-tm" data-trip-manager="1">
+            <div class="hv-tm-col">
+              <div class="hv-energy-recbar"><div class="hv-energy-seg" role="group" aria-label="Filtrar"><sc-for list="{{ focusedConsumptionTripFilters }}" as="tf" hint-placeholder-count="3"><button type="button" class="{{ tf.cls }}" onClick="{{ tf.onClick }}" aria-label="{{ tf.label }}"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ tf.icon }}"></path></svg></button></sc-for></div><sc-if value="{{ focusedConsumptionCanPick }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-recbtn" onClick="{{ focusedConsumptionPickStart }}" aria-label="Selecionar"><svg class="hv-en-bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-9 14-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg></button></sc-if></div>
+              <div class="hv-energy-list hv-tm-list slim-scrollbar">
+                <sc-for list="{{ focusedConsumptionTrips }}" as="tr" hint-placeholder-count="5"><button type="button" class="{{ tr.cls }}" onClick="{{ tr.onClick }}"><strong data-en-live="{{ tr.liveTitle }}">{{ tr.title }}</strong><small data-en-live="{{ tr.liveMeta }}">{{ tr.meta }}</small><span class="hv-tm-marks"><sc-for list="{{ tr.marks }}" as="mk" hint-placeholder-count="3"><i class="{{ mk.cls }}" aria-label="{{ mk.label }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{ mk.icon }}"></path></svg></i></sc-for></span></button></sc-for>
+                <sc-if value="{{ focusedConsumptionTripsEmptyShow }}" hint-placeholder-val="{{ false }}"><p class="hv-energy-empty">{{ focusedConsumptionTripsEmpty }}</p></sc-if>
+              </div>
+              <sc-if value="{{ focusedConsumptionPicking }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-seg hv-energy-tripseg hv-energy-pickseg" role="group" aria-label="Exportar seleção"><button type="button" onClick="{{ focusedConsumptionPickCancel }}">CANCELAR</button><button type="button" class="{{ focusedConsumptionPickExportClass }}" onClick="{{ focusedConsumptionPickExport }}">{{ focusedConsumptionPickExportLabel }}</button></div></sc-if>
+            </div>
+            <sc-if value="{{ focusedConsumptionMgrDetail }}" hint-placeholder-val="{{ false }}">
+              <div class="hv-tm-main">
+                <div class="hv-tm-name"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div>
+                <div class="hv-tm-vis {{ focusedConsumptionMgrVisClass }}">
+                  <sc-if value="{{ focusedConsumptionMgrHasTrip }}" hint-placeholder-val="{{ false }}"><div class="hv-tm-map"><sc-if value="{{ focusedConsumptionDetailLiveMap }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-livemap" data-trip="{{ focusedConsumptionMapKey }}"></div></sc-if><sc-if value="{{ focusedConsumptionDetailSnapshot }}" hint-placeholder-val="{{ false }}"><svg class="hv-energy-overlay" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa da rota"><rect class="bg" x="-640" y="-400" width="1920" height="1200"></rect><sc-if value="{{ focusedConsumptionDetailHasMap }}" hint-placeholder-val="{{ false }}"><image class="hv-energy-map" href="{{ focusedConsumptionDetailMap }}" x="0" y="0" width="640" height="400" preserveAspectRatio="none"></image></sc-if><sc-for list="{{ focusedConsumptionDetailSegments }}" as="sg" hint-placeholder-count="3"><polyline class="{{ sg.cls }}" points="{{ sg.points }}"></polyline></sc-for><circle class="start" cx="{{ focusedConsumptionDetailStartX }}" cy="{{ focusedConsumptionDetailStartY }}" r="7"></circle><circle class="end" cx="{{ focusedConsumptionDetailEndX }}" cy="{{ focusedConsumptionDetailEndY }}" r="7"></circle></svg></sc-if><sc-if value="{{ focusedConsumptionDetailNoMapView }}" hint-placeholder-val="{{ false }}"><div class="hv-tm-none"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"></path></svg><span>Sem rota</span></div></sc-if></div></sc-if>
+                  <button type="button" class="hv-tm-lapse {{ focusedConsumptionMgrLapseClass }}" onClick="{{ focusedConsumptionMgrLapseTap }}" aria-label="{{ focusedConsumptionMgrLapseLabel }}"><sc-if value="{{ focusedConsumptionMgrLapseSrc }}" hint-placeholder-val="{{ false }}"><img src="{{ focusedConsumptionMgrLapseSrc }}" alt="" /></sc-if><sc-if value="{{ focusedConsumptionMgrLapseIcon }}" hint-placeholder-val="{{ false }}"><span class="hv-tm-none"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{ focusedConsumptionMgrLapseIcon }}"></path></svg><span>{{ focusedConsumptionMgrLapseText }}</span></span></sc-if><sc-if value="{{ focusedConsumptionMgrVideoLen }}" hint-placeholder-val="{{ false }}"><em><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"></path></svg>{{ focusedConsumptionMgrVideoLen }}</em></sc-if></button>
+                </div>
+                <ul class="hv-tm-nums"><sc-for list="{{ focusedConsumptionMgrNums }}" as="nm" hint-placeholder-count="4"><li class="{{ nm.cls }}"><small>{{ nm.k }}</small><b>{{ nm.v }}</b></li></sc-for></ul>
+                <div class="hv-tm-acts"><sc-if value="{{ focusedConsumptionDetailHasVideo }}" hint-placeholder-val="{{ false }}"><button type="button" class="main" onClick="{{ focusedConsumptionDetailOpen }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>ABRIR</button></sc-if><sc-if value="{{ focusedConsumptionMgrCanData }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionMgrToData }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"></path></svg>CONSUMO</button></sc-if><span class="sp"></span><sc-if value="{{ focusedConsumptionRecCanSend }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ focusedConsumptionRecCloudClass }}" onClick="{{ focusedConsumptionRecSend }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg>{{ focusedConsumptionRecCloudLabel }}</button></sc-if><sc-if value="{{ focusedConsumptionCanExportTrip }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionExportTrip }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"></path></svg>EXPORTAR</button></sc-if><sc-if value="{{ focusedConsumptionRecActions }}" hint-placeholder-val="{{ false }}"><button type="button" class="icon {{ focusedConsumptionRecKeepClass }}" onClick="{{ focusedConsumptionRecKeep }}" aria-label="Não apagar sozinha"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"></path></svg></button><button type="button" class="icon {{ focusedConsumptionRecDelClass }}" onClick="{{ focusedConsumptionRecDel }}" aria-label="Apagar o vídeo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"></path></svg>{{ focusedConsumptionRecDelLabel }}</button></sc-if></div>
               </div>
             </sc-if>
           </div>
@@ -8315,29 +8339,13 @@ window.HavalSplash = (function () {
     .hv-energy-recbar > .hv-energy-seg { flex:1; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
     .hv-energy-recbtn { display:flex; align-items:center; gap:8px; min-height:48px; padding:0 16px; border:0; border-radius:14px; background:rgba(127,145,160,.18); color:inherit; font:600 var(--hv-fp-label)/1 var(--hv-font); cursor:pointer; }
     /* SELECIONAR is a tick in the bar here, and the trip's title gives its place to the buttons: the list keeps both. */
-    .hv-energy-recbar ~ .hv-energy-setone { display:none; }
-    #hv-root .hv-card-focus.consumption-popup.wide .hv-energy-headtitle.acts { display:none; }
-    .hv-energy-recbtn > b,.hv-trip-act > b { font:inherit; }
+    .hv-energy-recbtn > b { font:inherit; }
     /* The compact popup has room for the icons only. */
-    .hv-card-focus.consumption-popup:not(.wide) .hv-energy-recbar { gap:4px; }
-    .hv-card-focus.consumption-popup:not(.wide) .hv-energy-recbtn { padding:0 10px; }
-    .hv-card-focus.consumption-popup:not(.wide) .hv-energy-recbar button { min-width:0; }
-    .hv-card-focus.consumption-popup:not(.wide) .hv-energy-recbar > .hv-energy-seg button { padding:0; }
-    .hv-card-focus.consumption-popup:not(.wide) .hv-energy-recbtn > b,
-    .hv-card-focus.consumption-popup:not(.wide) .hv-trip-act > b,
-    .hv-card-focus.consumption-popup:not(.wide) .hv-energy-headtitle.acts { display:none; }
     #hv-root .hv-card-focus.consumption-popup:not(.wide) .hv-card-focus-head .hv-trip-open { margin-left:8px; padding:0 10px; }
     .hv-energy-recbtn > i { width:14px; height:14px; border-radius:50%; background:#e5484d; }
     .hv-energy-recbtn.on { background:#e5484d; color:#fff; }
     .hv-energy-recbtn.on > i { border-radius:3px; background:#fff; }
-    .hv-trip-cloud { right:44px; color:var(--hv-text-secondary); }
-    .hv-trip-cloud.sent { color:#35c98a; }
-    .hv-trip-act.icon { padding:0 12px; }
-    .hv-trip-act.keep { color:#f5c451; }
-    .hv-trip-act.sent > svg { color:#35c98a; }
-    .hv-trip-act.ask { background:#e5484d; color:#fff; }
-    .hv-energy-recplay { flex:1; display:grid; place-items:center; border:0; border-radius:12px; background:rgba(0,0,0,.28); color:#c9a6ff; cursor:pointer; }
-    .hv-energy-recplay > svg { width:96px; height:96px; }
+
     .hv-energy-cloudacc > strong,.hv-energy-cloudacc > small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .hv-energy-cloudacc > strong { font:600 var(--hv-fp-body)/1.3 var(--hv-font); }
     .hv-energy-cloudacc > small { color:var(--hv-text-secondary); font-size:var(--hv-fp-label); }
@@ -8644,6 +8652,12 @@ window.HavalSplash = (function () {
     .hv-energy-settings > .hv-energy-set-tall { grid-row:span 2; }
     .hv-energy-settings > .hv-energy-set-export { grid-column:2; grid-row:2; }
     .hv-energy-settings.rec > section { grid-column:auto; grid-row:auto; }
+    /* CÂMERA | ARMAZENAMENTO | NUVEM over EXPORTAR. */
+    .hv-card-focus > .hv-energy-settings.rec { background:#0f161d; grid-template-rows:auto 1fr; }
+    #hv-root.hv-widgets-light .hv-card-focus > .hv-energy-settings.rec { background:#eef2f5; }
+    .hv-card-focus > .hv-energy-settings.rec ~ .hv-energy-focus { visibility:hidden; }
+    .hv-energy-settings.rec > section:nth-of-type(-n+2) { grid-row:1 / span 2; }
+    .hv-energy-settings.rec > .hv-energy-set-export { grid-column:3; grid-row:2; }
     .hv-energy-price { height:44px; padding:0 12px; border:1px solid rgba(255,255,255,.18); border-radius:12px; background:rgba(255,255,255,.06); color:inherit; font:600 var(--hv-fp-body)/1 var(--hv-font); }
     /* Overlays live inside .hv-energy-mapwrap so they stay on the map (owner, 2026-09-26).
        Keep all four edges pinned — left/bottom:auto after inset:0 collapses the bar to 0×0. */
@@ -10277,6 +10291,66 @@ window.HavalSplash = (function () {
     .hv-card-focus.consumption-popup.wide .hv-energy-now2 > .hv-energy-z-instant,
     .hv-card-focus.consumption-popup.wide .hv-energy-history { padding-top: 78px; }
     .hv-card-focus.consumption-popup.wide .hv-energy-tripcol { padding-top: 94px; }
+    /* The trip manager (VIAGENS): a list, and the chosen trip's map, video and quick figures. */
+    .hv-trips-icon { flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .hv-trips-icon .r { stroke:#5dcaa5; fill:none; }
+    .hv-trips-icon .c { fill:#b48cff; stroke:none; }
+    #hv-root .hv-card-focus.consumption-popup.tripmgr { display:flex; flex-direction:column; height:var(--hv-pop-tall-height,var(--hv-pop-height,460px)); }
+    #hv-root .hv-card-focus.consumption-popup.tripmgr .hv-card-focus-head { position:relative; top:auto; left:auto; width:100%; height:52px; display:flex; align-items:center; gap:10px; pointer-events:auto; }
+    .hv-card-focus.tripmgr .hv-energy-headtabs,#hv-root .hv-card-focus.consumption-popup.tripmgr .hv-energy-headtrip { display:none; }
+    .hv-tm-title { order:1; flex:1; display:flex; align-items:center; gap:10px; font:600 22px/1 var(--hv-font); }
+    .hv-tm-title > svg { width:32px; height:32px; }
+    #hv-root .hv-card-focus.tripmgr .hv-card-focus-head > .hv-energy-recbtn { order:3; width:auto; height:48px; }
+    #hv-root .hv-card-focus.consumption-popup.tripmgr .hv-card-focus-head .hv-energy-gear { order:4; }
+    .hv-card-focus.consumption-popup.tripmgr .hv-energy-focus { height:auto; flex:1; min-height:0; }
+    .hv-tm { flex:1; min-height:0; display:grid; grid-template-columns:minmax(300px,.32fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:16px; }
+    .hv-tm-col { min-height:0; display:flex; flex-direction:column; gap:10px; }
+    .hv-tm-list { flex:1; }
+    .hv-tm-marks { grid-row:3; display:flex; gap:12px; margin-top:2px; min-height:20px; }
+    .hv-tm-list > button.live .hv-tm-marks { display:none; }
+    .hv-tm-list > button.picking > .hv-tm-marks { grid-column:2; }
+    .hv-tm-list > button.picking::before { grid-row:1 / span 3; }
+    .hv-tm-marks > i { display:flex; color:var(--hv-text-secondary); }
+    .hv-tm-marks svg { width:20px; height:20px; }
+    .hv-tm-marks .vid { color:#b48cff; }
+    .hv-tm-marks .use,.hv-tm-marks .sent { color:#5dcaa5; }
+    .hv-tm-marks .kept { color:#f5c542; }
+    .hv-tm-marks .gone { opacity:.6; }
+    .hv-tm-marks .sending { color:var(--hv-readable-accent,var(--hv-accent)); }
+    .hv-tm-main { min-width:0; min-height:0; display:flex; flex-direction:column; gap:10px; }
+    .hv-tm-name { display:flex; align-items:baseline; gap:14px; min-width:0; white-space:nowrap; }
+    .hv-tm-name > strong { min-width:0; overflow:hidden; text-overflow:ellipsis; font:600 22px/1.2 var(--hv-font); }
+    .hv-tm-name > small { font-size:var(--hv-fp-label); color:var(--hv-text-secondary); }
+    .hv-tm-vis { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:12px; }
+    .hv-tm-vis.solo { grid-template-columns:minmax(0,1fr); }
+    .hv-tm-map,#hv-root .hv-tm-lapse { position:relative; min-width:0; min-height:0; padding:0; border:0; border-radius:16px; overflow:hidden; background:rgba(127,145,160,.16); color:inherit; }
+    .hv-tm-map { pointer-events:none; }
+    .hv-tm-map .hv-energy-livemap-controls,.hv-tm-map .hv-energy-livemap-bubble { display:none; }
+    #hv-root .hv-tm-lapse { width:100%; height:100%; }
+    /* The clip is the bird's-eye beside the camera; the camera is the part worth a small picture. */
+    .hv-tm-lapse > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:100% 50%; }
+    .hv-tm-vis.solo .hv-tm-lapse > img { object-fit:contain; object-position:50% 50%; }
+    .hv-tm-none { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; font:600 var(--hv-fp-label)/1.2 var(--hv-font); color:var(--hv-text-secondary); }
+    .hv-tm-none > svg { width:52px; height:52px; opacity:.55; }
+    .hv-tm-lapse.open .hv-tm-none > svg { color:#b48cff; opacity:.9; }
+    .hv-tm-lapse.busy .hv-tm-none > svg { animation:hv-tm-busy 1.2s ease-in-out infinite alternate; }
+    @keyframes hv-tm-busy { to { opacity:.35; } }
+    @media (prefers-reduced-motion: reduce) { .hv-tm-lapse.busy .hv-tm-none > svg { animation:none; } }
+    .hv-tm-lapse > em { position:absolute; left:10px; bottom:10px; display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:10px; background:rgba(10,16,24,.78); color:#fff; font:600 var(--hv-fp-label)/1 var(--hv-font); }
+    .hv-tm-lapse > em > svg { width:18px; height:18px; color:#c9a6ff; }
+    .hv-tm-nums { list-style:none; margin:0; padding:0; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:10px; }
+    .hv-tm-nums > li { padding:10px 14px; border-radius:14px; background:rgba(127,145,160,.12); white-space:nowrap; }
+    .hv-tm-nums small { display:block; font-size:var(--hv-fp-label); color:var(--hv-text-secondary); }
+    .hv-tm-nums b { font:600 22px/1.25 var(--hv-font); }
+    .hv-tm-acts { display:flex; gap:10px; align-items:center; }
+    .hv-tm-acts > .sp { flex:1; }
+    #hv-root .hv-tm-acts > button { display:inline-flex; align-items:center; justify-content:center; gap:8px; width:auto; min-width:52px; height:52px; padding:0 18px; border:0; border-radius:14px; background:rgba(127,145,160,.18); color:inherit; font:600 var(--hv-fp-label)/1 var(--hv-font); white-space:nowrap; }
+    #hv-root .hv-tm-acts > button.icon { padding:0 14px; }
+    #hv-root .hv-tm-acts > button.main { min-width:170px; background:#b48cff; color:#170b2b; }
+    #hv-root .hv-tm-acts > button.keep { color:#f5c542; }
+    #hv-root .hv-tm-acts > button.ask { background:#e5484d; color:#fff; }
+    #hv-root .hv-tm-acts > button.sent { color:#5dcaa5; }
+    .hv-tm-acts svg { width:24px; height:24px; }
     /* Other popups: close stays on the bottom-left corner, outside the content.
        A popup with nothing else to say in its header drops the row. */
     #hv-root .hv-card-focus { overflow: visible; }
@@ -11523,6 +11597,15 @@ const H6_CUSTOM_ACCENT_SLOTS = 4;
 const STREAM_STATE_UNAVAILABLE = 0;
 const STREAM_STATE_AVAILABLE = 1;
 const STREAM_STATE_LIVE = 2;
+/** The trip manager's status icons (24 px paths). */
+const TRIP_ICONS = {
+  cam: 'M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z',
+  camOff: 'M21 6.5l-4 4V7a1 1 0 0 0-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z',
+  chart: 'M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z',
+  cloudUp: 'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z',
+  cloudDone: 'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17l5.18-5.17 1.41 1.41L10 17z',
+  star: 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
+};
 const CAMERA_VARIANTS = ['birdseye', 'camera', 'full'];
 // ImpulseHubClient.HUB_*: 0 checking, 1 ready, 2 Impulse missing/too old, 3 hub outdated, 4 refused.
 const IMPULSE_HUB_READY = 1;
@@ -12504,6 +12587,7 @@ class Component extends DCLogic {
     focusedCardType: null,
     energyTab: 'now',
     energyTripStart: '',
+    tripMgr: false,
     energyRange: '7d',
     energyRouteMetric: 'speed',
     energyHistChart: 'period',
@@ -42674,7 +42758,7 @@ class Component extends DCLogic {
     // Popups that have a compact layout always open on the extended one.
     if (type === 'range' || type === 'consumption' || type === 'climate') this._forcePopupWide(type);
     if (type === 'consumption' && this._energyRecOn()) setTimeout(() => { if (!this._unmounted) this._refreshRecordings(); }, 0);
-    this.setState({ focusedCardType: type, desktopStudioOpen: false, panelOpen: false, energySettingsOpen: false, rangeSettingsOpen: false });
+    this.setState({ focusedCardType: type, desktopStudioOpen: false, panelOpen: false, tripMgr: false, energySettingsOpen: false, rangeSettingsOpen: false });
   }
 
   /**
@@ -42854,7 +42938,7 @@ class Component extends DCLogic {
 
   _closeFocusedCard() {
     if (this.state.focusedCardType === 'climate') this._clearClimatePanelHold();
-    if (this.state.focusedCardType) this.setState({ focusedCardType: null, energyFinishConfirm: false, energyMapMax: false, energyTripPick: null, energyExportDialog: false, energyExportQr: null, energyDrive: null, energyTripFilter: 'all', energySettingsOpen: false, rangeSettingsOpen: false });
+    if (this.state.focusedCardType) this.setState({ focusedCardType: null, energyFinishConfirm: false, energyMapMax: false, energyTripPick: null, energyExportDialog: false, energyExportQr: null, energyDrive: null, energyTripFilter: 'all', tripMgr: false, energySettingsOpen: false, rangeSettingsOpen: false });
   }
 
   _setRangeSettingsOpen(open, ev) {
@@ -43496,6 +43580,7 @@ class Component extends DCLogic {
         + (type === 'power' ? ' power-popup fit' : '')
         + (type === 'consumption' ? ' consumption-popup' : '')
         + (type === 'consumption' && this._energyPopupWideOn() ? ' wide' : '')
+        + (type === 'consumption' && this._tripMgrOn() ? ' tripmgr' : '')
         + (type === 'climate' ? ' climate-popup' : '')
         + (type === 'climate' && this._climatePopupWideOn() ? ' wide' : '')
         + (type === 'driving' || type === 'status' || type === 'power' ? ' headless' : '')
@@ -43536,7 +43621,7 @@ class Component extends DCLogic {
       // keyed from here for every card, so none of them can keep a stale
       // Consumo value while another card is open.
       focusedConsumptionGrowClass: type === 'consumption' && !this._energyPopupWideOn() ? 'on' : '',
-      focusedConsumptionShrinkClass: type === 'consumption' && this._energyPopupWideOn() ? 'on' : '',
+      focusedConsumptionShrinkClass: type === 'consumption' && this._energyPopupWideOn() && !this._tripMgrOn() ? 'on' : '',
       focusedConsumptionMapMaxOpen: false,
       focusedConsumptionSettingsOpen: false,
       focusedConsumptionHeadDetail: false,
@@ -43776,6 +43861,8 @@ class Component extends DCLogic {
       // Recordings and the cloud copy need the app bridge. The live picture still needs Impulse.
       // With the recordings in VIAGENS (_energyRecOn), Dados has nothing left to show.
       desksShowData: (!this._energyRecOn() && (!!this._recorderBridge() || this._streamWidgetsOffered())) || tab === 'data',
+      desksShowTrips: this._energyRecOn() && tab !== 'data',
+      desksOpenTrips: (ev) => { this._cardControlEvent(ev); this._desksSession = false; this._openRecordings(); },
       desksOpenData: (ev) => {
         this._cardControlEvent(ev);
         this._desksSession = false;
@@ -45470,7 +45557,7 @@ class Component extends DCLogic {
     this._recorderJson = json;
     this._recorder = next;
     const tabOpen = (this.state.desktopStudioOpen && this.state.desktopStudioTab === 'data')
-      || (this.state.focusedCardType === 'consumption' && this._energyRecOn() && (this.state.energyTab === 'trips' || this.state.energySettingsOpen));
+      || (this.state.focusedCardType === 'consumption' && this._energyRecOn() && (this.state.tripMgr || this.state.energyTab === 'trips'));
     // While a move runs only its byte count changes: paint that, without a React commit.
     const rest = (o) => JSON.stringify(Object.assign({}, o, { moveDone: 0 }));
     if (next.cloud === 'sending' && next.move !== 'running') {
@@ -45498,12 +45585,12 @@ class Component extends DCLogic {
 
   // ── Recordings by trip (docs/features/trips-and-recordings.md, step 4) ──
   //
-  // Off by default: the GRAVAÇÕES "Lista | Viagens" chips switch it, and the same setting puts the
+  // On by default: the GRAVAÇÕES "Lista | Viagens" chips switch it off, and the same setting puts the
   // video marks and ABRIR in ENERGIA › Viagens. Labels stay an icon and a word (owner, 2026-12-09).
 
   _tripGroupOn() {
     if (this._tripGroup == null) {
-      try { this._tripGroup = localStorage.getItem('h6_trip_group') === '1'; } catch (e) { this._tripGroup = false; }
+      try { this._tripGroup = localStorage.getItem('h6_trip_group') !== '0'; } catch (e) { this._tripGroup = true; }
     }
     return this._tripGroup;
   }
@@ -48137,7 +48224,7 @@ class Component extends DCLogic {
     this._energyExportQrTimer = setTimeout(() => this._pollEnergyExportQr(), 1000);
   }
 
-  // ── Recordings inside VIAGENS, and the cloud copy ──
+  // ── Recordings in the trip manager, and the cloud copy ──
   //
   // One place for a trip and its video (owner, 2026-12-13): the list, recording now, the recorder's
   // settings (the gear) and the driver's Drive or Dropbox. Behind _tripGroupOn; off, the recordings
@@ -48147,8 +48234,13 @@ class Component extends DCLogic {
     return this._tripGroupOn() && !!this._recorderBridge();
   }
 
-  /** Every way into "Gravações". */
-  _openRecordings() {
+  /** The trip manager: trips and their video in one place, over ENERGIA's data. */
+  _tripMgrOn() {
+    return !!this.state.tripMgr && this.state.focusedCardType === 'consumption' && this._energyRecOn();
+  }
+
+  /** Every way into the trip manager; {@code start} selects that trip. */
+  _openRecordings(start) {
     if (!this._energyRecOn()) {
       this._openDesktopStudio('data');
       this._refreshRecordings();
@@ -48158,9 +48250,118 @@ class Component extends DCLogic {
     setTimeout(() => {
       if (this._unmounted) return;
       this._energyFetchHistory(false);
-      this._openFocusedCard('consumption');
-      this._uiOnlySetState({ energyTab: 'trips', energyTripFilter: 'video', energyTripStart: '', energyStopSel: -1, energyMapMax: false });
+      this._refreshRecordings(true);
+      this._focusedCardEntry('consumption');
+      if (this._hsRoofPopOpen) this._setRoofLevelPopup(false);
+      this._forcePopupWide('consumption');
+      this.setState({
+        focusedCardType: 'consumption', tripMgr: true, desktopStudioOpen: false, panelOpen: false,
+        energySettingsOpen: false, rangeSettingsOpen: false, energyTripFilter: 'all', energyTripPick: null,
+        energyTripStart: start ? String(start) : '', energyStopSel: -1, energyMapMax: false,
+      });
     }, 0);
+  }
+
+  /** CONSUMO on a trip: the same trip in ENERGIA › Viagens, with its full map and figures. */
+  _tripMgrToData(start, ev) {
+    this._cardControlEvent(ev);
+    this._uiOnlySetState({ tripMgr: false, energySettingsOpen: false, energyTab: 'trips', energyTripStart: String(start), energyTripPick: null });
+  }
+
+  /** What a trip has, as icons: video (or expired), consumption, cloud, saved. */
+  _tripMgrMarks(start, recs) {
+    const out = [];
+    const add = (cls, label, icon) => out.push({ cls: cls, label: label, icon: icon });
+    if (recs.length) add('vid', 'Com vídeo', TRIP_ICONS.cam);
+    else if (start && this._tripVideoMark(start).vidGone) add('gone', 'Vídeo expirado', TRIP_ICONS.camOff);
+    if (start) add('use', 'Com consumo', TRIP_ICONS.chart);
+    const cloud = start ? this._energyCloudOf(start) : '';
+    if (cloud) add(cloud, { sent: 'Na nuvem', sending: 'Enviando' }[cloud] || 'Na fila', cloud === 'sent' ? TRIP_ICONS.cloudDone : TRIP_ICONS.cloudUp);
+    if (recs.length && recs.every((c) => c.kept)) add('kept', 'Salva', TRIP_ICONS.star);
+    return out;
+  }
+
+  /** The right side of the manager for one row: the video's timelapse and the quick figures. */
+  _tripMgrDetail(row, t, stats) {
+    const start = row.rec || row.live ? '' : row.key;
+    const recs = row.rec ? [row.rec] : start ? this._energyRecsOf(start) : [];
+    const live = row.live || recs.some((c) => c.live);
+    const open = recs.length > 0 && !live;
+    const lapse = open ? this._tripFrames(recs.map((c) => c.id).join(',')) : null;
+    const src = lapse && lapse.frames.length ? lapse.frames[0] : '';
+    const gone = !recs.length && !!start && this._tripVideoMark(start).vidGone;
+    const ms = recs.reduce((n, c) => n + Math.max(0, c.end - c.start), 0);
+    const stat = (g, k) => { const r = stats.find((x) => x.g === g && x.k === k); return r && r.v !== '—' ? r.v : ''; };
+    const nums = row.rec
+      ? [['', 'Duração', this._fmtRecLength(ms)], ['', 'Tamanho', this._fmtBytes(row.rec.bytes)]]
+      : [['', 'Tempo', stat('trip', 'TEMPO DIRIGINDO')], ['fuel', 'Combustível', stat('fuel', 'CONSUMO')], ['ev', 'Elétrico', stat('ev', 'CONSUMO')],
+        stat('cost', 'TOTAL') ? ['', 'Custo', stat('cost', 'TOTAL')] : ['', 'Média', stat('trip', 'VELOC. MÉDIA')]];
+    return {
+      consumptionMgrDetail: true,
+      consumptionMgrHasTrip: !!t,
+      consumptionMgrCanData: !!t && !row.live,
+      consumptionMgrVisClass: t ? '' : 'solo',
+      consumptionMgrNums: nums.map((n) => ({ cls: n[0], k: n[1], v: n[2] || '—' })),
+      consumptionMgrLapseSrc: src,
+      consumptionMgrLapseClass: (open ? 'open' : '') + (open && !src && lapse.state === 'busy' ? ' busy' : ''),
+      consumptionMgrLapseIcon: src ? '' : recs.length || live ? TRIP_ICONS.cam : TRIP_ICONS.camOff,
+      consumptionMgrLapseText: open ? '' : live ? (recs.length ? 'Gravando' : 'Em viagem') : gone ? 'Expirado' : 'Sem vídeo',
+      consumptionMgrLapseLabel: open ? 'Abrir o vídeo' : 'Sem vídeo para abrir',
+      consumptionMgrLapseTap: (ev) => {
+        this._cardControlEvent(ev);
+        if (!open) return;
+        const b = this._recorderBridge();
+        if (start) this._openTripVideo(start, ev);
+        else if (b && typeof b.playRecording === 'function') { try { b.playRecording(row.rec.id); } catch (e) {} }
+      },
+      consumptionMgrVideoLen: ms >= 60000 ? this._fmtRecLength(ms) : '',
+      consumptionMgrToData: (ev) => this._tripMgrToData(row.key, ev),
+    };
+  }
+
+  /** Still frames of these recordings (native reads them off its own thread): {state, frames}. */
+  _tripFrames(ids) {
+    const all = this._tmFrames || (this._tmFrames = {});
+    this._tmWant = ids;
+    if (!all[ids]) {
+      const b = this._recorderBridge();
+      if (!b || typeof b.recordingFrames !== 'function') return { state: 'done', frames: [] };
+      all[ids] = { state: 'busy', frames: [] };
+      setTimeout(() => this._loadTripFrames(ids), 0);
+    } else if (all[ids].frames.length > 1) {
+      this._playTripFrames();
+    }
+    return all[ids];
+  }
+
+  _loadTripFrames(ids) {
+    const all = this._tmFrames;
+    // Another trip is on screen, or the manager closed: this one is asked for again when it comes back.
+    if (this._unmounted || !this._tripMgrOn() || this._tmWant !== ids) { delete all[ids]; return; }
+    let r = null;
+    try { r = JSON.parse(this._recorderBridge().recordingFrames(ids)); } catch (e) {}
+    if (r && r.state === 'busy') { setTimeout(() => this._loadTripFrames(ids), 350); return; }
+    const keys = Object.keys(all);
+    if (keys.length > 8) delete all[keys.find((k) => k !== ids)];
+    all[ids] = { state: 'done', frames: (r && Array.isArray(r.frames) && r.frames) || [] };
+    this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
+  }
+
+  /** Steps the picture in place, without a commit; stops by itself when the picture is gone. */
+  _playTripFrames() {
+    if (this._tmTimer) return;
+    let i = 0;
+    this._tmTimer = setInterval(() => {
+      const img = this._tripMgrOn() ? document.querySelector('.hv-tm-lapse > img') : null;
+      const set = this._tmFrames[this._tmWant];
+      if (this._unmounted || !img || !set || set.frames.length < 2) {
+        clearInterval(this._tmTimer);
+        this._tmTimer = null;
+        return;
+      }
+      i = (i + 1) % set.frames.length;
+      img.src = set.frames[i];
+    }, 600);
   }
 
   _energyRecs() {
@@ -48198,18 +48399,6 @@ class Component extends DCLogic {
     keep.forEach((r) => rows.push(r));
   }
 
-  _energyRecMarks(start) {
-    const c = this._energyCloudOf(start);
-    const vid = this._energyRecsOf(start).length > 0;
-    return {
-      vidOn: vid,
-      vidGone: !vid && this._tripVideoMark(start).vidGone,
-      cloudOn: !!c,
-      cloudCls: c,
-      cloudLabel: c === 'sent' ? 'Na nuvem' : c === 'sending' ? 'Enviando' : 'Na fila',
-    };
-  }
-
   /** Pure: a recording may belong to a trip older than the list. */
   _energyRecKind(c) {
     return c.trip == null ? 'Sem viagem · ' : 'Viagem · ';
@@ -48220,7 +48409,7 @@ class Component extends DCLogic {
       cls: picking ? 'nopick' : on ? 'on' : '',
       title: this._energyWhen(r.rec.start),
       meta: r.rec.live ? '● gravando' : this._energyRecKind(r.rec) + this._fmtRecLength(r.rec.end - r.rec.start),
-      liveTitle: '', liveMeta: '', vidOn: true, vidGone: false, cloudOn: false, cloudCls: '', cloudLabel: '',
+      liveTitle: '', liveMeta: '', vidOn: false, vidGone: false, marks: this._tripMgrMarks('', [r.rec]),
       onClick: (ev) => (picking ? this._cardControlEvent(ev) : this._selectEnergyTrip(r.key, ev)),
     };
   }
@@ -48238,9 +48427,7 @@ class Component extends DCLogic {
       consumptionPickExport: (ev) => (some ? this._startEnergyExport(ev, pick.slice()) : this._cardControlEvent(ev)),
       consumptionCanPick: !pick,
       consumptionPickStart: (ev) => this._setEnergyTripPick([], ev),
-      consumptionShowToggles: false,
-      consumptionRecOnly: true,
-      consumptionHeadDetail: true,
+      ...this._tripMgrDetail(r, null, []),
       consumptionDetailTitle: this._energyWhen(r.rec.start),
       consumptionDetailMeta: this._energyRecKind(r.rec) + this._fmtRecLength(r.rec.end - r.rec.start) + ' · ' + this._fmtBytes(r.rec.bytes),
       consumptionDetailHasVideo: true,
@@ -48265,7 +48452,6 @@ class Component extends DCLogic {
     const again = () => this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
     return {
       consumptionRecActions: true,
-      consumptionHeadTitleClass: 'acts',
       consumptionRecCanSend: !!start && this._energyCanCloud(),
       consumptionRecCloudClass: cloud,
       consumptionRecCloudLabel: { sent: 'ENVIADO', sending: 'ENVIANDO', queued: 'NA FILA' }[cloud] || 'ENVIAR',
@@ -48293,7 +48479,7 @@ class Component extends DCLogic {
 
   /** The filter, GRAVAR and the gear's CÂMERA, ARMAZENAMENTO and NUVEM: Dados' fields, shorter words. */
   _energyRecFields(s) {
-    if (!this._energyRecOn()) return { consumptionRecOn: false, consumptionRecSheet: false, consumptionRecSheetClass: '', consumptionTripFilters: [] };
+    if (!this._energyRecOn()) return { consumptionRecSheet: false, consumptionRecSheetClass: '', consumptionTripFilters: [] };
     const st = this._recorderState();
     const on = st.state === 'recording' || st.state === 'starting';
     const pick = (f, label, icon) => ({
@@ -48301,7 +48487,6 @@ class Component extends DCLogic {
       onClick: (ev) => { this._cardControlEvent(ev); this._uiOnlySetState({ energyTripFilter: f }); },
     });
     const out = {
-      consumptionRecOn: true,
       consumptionTripFilters: [
         pick('all', 'Todas', 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z'),
         pick('video', 'Com vídeo', 'M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z'),
@@ -48311,8 +48496,8 @@ class Component extends DCLogic {
       consumptionRecToggleLabel: on ? 'PARAR' : 'GRAVAR',
       consumptionRecToggle: (ev) => this._toggleRecording(ev),
     };
-    // The gear shows them where they are used: in VIAGENS.
-    out.consumptionRecSheet = !!s.energySettingsOpen && s.energyTab === 'trips';
+    // The gear shows them in the trip manager only.
+    out.consumptionRecSheet = !!s.energySettingsOpen && this._tripMgrOn();
     out.consumptionRecSheetClass = out.consumptionRecSheet ? 'rec' : '';
     if (!out.consumptionRecSheet) return out;
     const f = this._recorderStudioFields();
@@ -49198,7 +49383,8 @@ class Component extends DCLogic {
 
   _energyPopupView(m, now, wide) {
     const s = this.state;
-    const tab = s.energyTab === 'trips' || s.energyTab === 'history' ? s.energyTab : 'now';
+    const mgr = this._tripMgrOn();
+    const tab = mgr ? 'trips' : s.energyTab === 'trips' || s.energyTab === 'history' ? s.energyTab : 'now';
     const units = m.units;
     const on = (x) => (x ? 'on' : '');
     const tripView = s.energyTripView === 'data' ? 'data' : 'map';
@@ -49216,7 +49402,10 @@ class Component extends DCLogic {
       consumptionTabTrips: (ev) => this._setEnergyTab('trips', ev),
       consumptionTabHistory: (ev) => this._setEnergyTab('history', ev),
       consumptionShowNow: tab === 'now',
-      consumptionShowTrips: tab === 'trips',
+      consumptionShowTrips: tab === 'trips' && !mgr,
+      // The trip manager (VIAGENS) is this popup with its own layout (_openRecordings).
+      consumptionMgr: mgr,
+      consumptionCfgShow: !mgr,
       consumptionShowHistory: tab === 'history',
       // The tab bar is full on VIAGENS / HISTÓRICO, so the source line stays on
       // AGORA; DEMO is stated in the header badge instead.
@@ -49231,7 +49420,7 @@ class Component extends DCLogic {
       consumptionWideLabel: this._energyPopupWideOn() ? 'Reduzir' : 'Maximizar',
       // Expand is a tab behind the popup's right edge; compact is a notch under it (owner, 2026-09-19).
       consumptionGrowClass: this._energyPopupWideOn() ? '' : 'on',
-      consumptionShrinkClass: this._energyPopupWideOn() ? 'on' : '',
+      consumptionShrinkClass: this._energyPopupWideOn() && !mgr ? 'on' : '',
       // MAPA | DADOS and GRÁFICO | DADOS pick one pane in the 3x2 popup; a wide
       // widget has room for both, so it shows both and no toggle.
       consumptionShowToggles: !wide,
@@ -49267,10 +49456,12 @@ class Component extends DCLogic {
       consumptionCfgKwhPriceChange: (e) => this._setEnergyDefaultPrice('kwh', e && e.target ? e.target.value : ''),
       consumptionCfgFuelPriceBlur: () => this._finishEnergyDefaultPrice('fuel'),
       consumptionCfgKwhPriceBlur: () => this._finishEnergyDefaultPrice('kwh'),
-      consumptionExportAvailable: !!this._energyExportBridge(),
+      // Exporting lives with the trips; without a recorder there is no trip manager to hold it.
+      consumptionExportInSheet: !!this._energyExportBridge() && (mgr || !this._energyRecOn()),
       consumptionExportClass: on(this._energyExportState().state === 'running'),
       consumptionExportLabel: this._energyExportState().state === 'running' ? 'EXPORTANDO…' : 'EXPORTAR TUDO',
       consumptionExportNote: this._energyExportNote(),
+      consumptionExportSheetNote: mgr && this._energyExportState().state === 'idle' ? '' : this._energyExportNote(),
       consumptionExportStart: (ev) => this._startEnergyExport(ev),
       consumptionExportCanSend: this._energyExportCanSend(),
       consumptionExportSend: (ev) => this._sendEnergyExportBluetooth(ev),
@@ -49471,8 +49662,9 @@ class Component extends DCLogic {
     const live = m.demo ? this._energyDemoLive(Date.now()) : this._energyLive;
     if (live) rows.push({ key: 'live', trip: live, live: true });
     (m.hist.trips || []).slice(0, 30).forEach((t) => rows.push({ key: String(t.startMs), trip: t, live: false }));
-    const recOn = this.state.focusedCardType === 'consumption' && !m.demo && this._energyRecOn();
+    const recOn = this._tripMgrOn();
     if (recOn) this._energyRecRows(rows);
+    const hasVideo = (r) => this._energyRecOn() && this._energyRecsOf(r.key).length > 0;
     let selected = this.state.energyTripStart;
     if (!rows.some((r) => r.key === selected)) selected = rows.length ? rows[0].key : '';
     const span = (t) => this._energyDuration((t.driveMs || 0) + (t.idleMs || 0));
@@ -49491,9 +49683,9 @@ class Component extends DCLogic {
           : (places ? this._energyWhen(r.trip.startMs) : span(r.trip)) + ' · ' + this._energyKm(r.trip.km),
         liveTitle: r.live ? 'rowTitle' : '',
         liveMeta: r.live ? 'rowMeta' : '',
-        vidOn: !r.live && this._tripVideoMark(r.key).vidOn,
-        vidGone: !r.live && this._tripVideoMark(r.key).vidGone,
-        ...(recOn && !r.live ? this._energyRecMarks(r.key) : {}),
+        vidOn: !recOn && !r.live && hasVideo(r),
+        vidGone: false,
+        marks: recOn && !r.live ? this._tripMgrMarks(r.key, this._energyRecsOf(r.key)) : [],
         onClick: (ev) => (pick ? this._toggleEnergyTripPick(r.key, r.live, ev) : this._selectEnergyTrip(r.key, ev)),
       };
     });
@@ -49567,7 +49759,8 @@ class Component extends DCLogic {
     const canFinish = !!(row && row.live && !m.demo && bridge && typeof bridge.finishTrip === 'function');
     // EXPORTAR VIAGEM / SELECIONAR: saved trips only, and only where the recorder can export a set.
     const xb = this._energyExportBridge();
-    const canExportSome = !m.demo && !!xb && typeof xb.exportTripsOf === 'function';
+    // With a trip manager, exporting is there and not in Consumo.
+    const canExportSome = !m.demo && !!xb && typeof xb.exportTripsOf === 'function' && (recOn || !this._energyRecOn());
     return {
       consumptionCanExportTrip: canExportSome && !!t && !row.live,
       consumptionExportTrip: (ev) => this._startEnergyExport(ev, t && !row.live ? [String(t.startMs)] : []),
@@ -49580,12 +49773,18 @@ class Component extends DCLogic {
       consumptionPickExport: (ev) => (pick && pick.length ? this._startEnergyExport(ev, pick.slice()) : this._cardControlEvent(ev)),
       consumptionTrips: list,
       consumptionTripsEmptyShow: !list.length,
-      consumptionTripsEmpty: m.bridge
+      consumptionTripsEmpty: recOn && (this.state.energyTripFilter || 'all') !== 'all'
+        ? (this.state.energyTripFilter === 'kept' ? 'Nenhuma salva' : 'Nenhum vídeo')
+        : m.bridge
         ? 'Nenhuma viagem ainda. Uma viagem começa quando o carro fica pronto (READY) e é salva depois de 10 minutos desligado.'
         : 'As viagens são gravadas pelo app do carro na central.',
       consumptionHasDetail: !!t,
       consumptionHeadDetail: !!t,
-      consumptionDetailHasVideo: !!t && !row.live && (recOn ? this._energyRecsOf(row.key).length > 0 : this._tripVideoMark(row.key).vidOn),
+      consumptionDetailHasVideo: !!t && !row.live && hasVideo(row),
+      // Consumo only says there is a video and leads to it.
+      consumptionVideoLink: !recOn && !!t && !row.live && hasVideo(row),
+      consumptionOpenMgr: (ev) => { this._cardControlEvent(ev); this._openRecordings(row.key); },
+      ...(recOn && row ? this._tripMgrDetail(row, t, stats) : {}),
       ...(recOn && t && !row.live ? this._energyRecActions(this._energyRecsOf(row.key), row.key) : {}),
       consumptionDetailOpen: (ev) => (row ? this._openTripVideo(row.key, ev) : this._cardControlEvent(ev)),
       consumptionDetailTitle: !t ? '' : (row.live ? 'Viagem atual' : (places || this._energyWhen(t.startMs))),
@@ -55837,6 +56036,7 @@ class Component extends DCLogic {
       '--hv-pop-width': f.width + 'px',
       '--hv-pop-wide-width': f.wideWidth + 'px',
       '--hv-pop-height': f.height + 'px',
+      '--hv-pop-tall-height': Math.max(f.height, this._popupWorkspace().bottom - f.top) + 'px',
     };
   }
 

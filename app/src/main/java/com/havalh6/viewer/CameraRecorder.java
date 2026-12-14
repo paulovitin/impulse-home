@@ -721,6 +721,7 @@ final class CameraRecorder {
             sidecar(f).delete();
             ok &= f.delete();
         }
+        RecordingFrames.clear();
         syncTripVideo(true);
         return ok;
     }

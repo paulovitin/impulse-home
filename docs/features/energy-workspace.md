@@ -400,7 +400,8 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
   among the last 30 (`detailKept`), never strided. `pointFields` and
   `routeFields` name the array columns. The CSV is one row per trip (RFC 4180,
   UTF-8 with BOM, dot decimals, local start / end times) for a spreadsheet.
-- **One trip or a selection.** In VIAGENS, a saved trip's DADOS pane has
+- **One trip or a selection.** With a recorder, these buttons are in the trip manager
+  (see `trips-and-recordings.md`) and not here. Otherwise, a saved trip's DADOS pane has
   EXPORTAR VIAGEM. SELECIONAR under the list turns the rows into ticks: the open
   trip cannot be ticked because it is not saved yet. EXPORTAR n then exports
   only the ticked trips (`TripBridge.exportTripsOf`, start times
@@ -454,7 +455,7 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
     byte ranges so a download can resume. It listens only on the hotspot's
     address, never the car's internal VLANs, and stops when the code is
     closed, 5 minutes after the last byte, or after 2 hours.
-  - **Video:** with `h6_trip_group` on, chosen trips also offer their camera
+  - **Video:** in the trip manager, chosen trips also offer their camera
     video as one MP4. See step 11 in `trips-and-recordings.md`.
   - **Connect first:** the dialog tells the driver to join the car's Wi-Fi, then
     scan. Android 9 gives no app the hotspot's password, so there is no code to

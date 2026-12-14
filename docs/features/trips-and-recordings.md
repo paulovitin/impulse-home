@@ -13,9 +13,9 @@ MP4 per trip) recorded in the session notes that started this plan.
 
 | # | Decision |
 |---|---|
-| 1 | **The trip is the unit.** Recordings are joined to trips by time overlap; one list, ENERGIA › Viagens, holds both (owner, 2026-12-13; before, Gravações was a list of its own). Gravações opens it filtered to video. A recording outside any trip has a row of its own, "Sem viagem". |
+| 1 | **The trip is the unit, and the trip manager is its home** (owner, 2026-12-14; before, one list in ENERGIA › Viagens). Recordings are joined to trips by time overlap. "Viagens" is its own popup: list on the left; the chosen trip's map, video timelapse and four quick figures on the right. A recording outside any trip has a row of its own, "Sem viagem". See "Trip manager". |
 | 2 | **The trip player is today's `RecordingPlayer`, enhanced**, not a new screen. Same video, same page-drawn panel, same map. |
-| 3 | **ENERGIA stays light.** Rows gain a camera and a cloud icon; a trip with video gains ABRIR ›, ENVIAR, ★ and delete (the video, never the trip). GRAVAR sits above the list, and the gear holds Câmera, Armazenamento and Nuvem. No timeline or video inside the popup. |
+| 3 | **ENERGIA is about consumption.** A trip with video only shows a camera icon and a VÍDEO › button that opens the trip manager on that trip. Recording, cloud, export, ★ and delete are in the manager. |
 | 4 | **One wide chart, not stacked lanes.** The bottom scrubber becomes a full-width chart with toggle chips: Velocidade, Potência, RPM, Consumo, Tanque, Bateria. Up to 3 lines at once, each on its own scale; the cursor is shared with the video. |
 | 5 | **Burndown in two forms:** Tanque and Bateria lines on the chart, with a dashed forecast; and the range left (EV km, fuel km) beside the panel's battery and fuel bars. The full cycle burndown stays in the range popup and the phone's Ciclos tab. |
 | 6 | **YouTube-style controls.** Play/pause, ±10 s, speed, Fechar, Viagens and Dados float on the video and fade after 3 s. A fullscreen icon sits at the video's bottom right. |
@@ -27,9 +27,20 @@ MP4 per trip) recorded in the session notes that started this plan.
 | 12 | **The chips colour the map too.** The route takes the colour of the first active chart chip (Potência colours by consumption, Velocidade by speed). |
 | 13 | **Compact labels** (owner, 2026-12-09). An icon plus one short word, never a sentence: camera icon for video, camera-off + "expirado" for pruned video, coverage as "27/146 min", no mark for a trip that never had video. Longer text only in a detail view. |
 
+## Trip manager
+
+On by default since 2026-12-14; choosing "Lista" in the old Dados screen (`h6_trip_group` = `0`) keeps the old screens. It needs the recorder: without one ENERGIA keeps its trips and its export as before.
+
+- **Where:** CÂMERA's tap menu › Viagens, the layout manager's "Viagens" tab, VÍDEO › in ENERGIA. All carry the same icon, a route that ends in a purple camera (`.hv-trips-icon`, `ic_trips.xml`).
+- **How it is built:** the ENERGIA popup with `state.tripMgr` on (`_openRecordings`), so trips, map and export are the same code; only the layout (`.hv-tm`) is its own.
+- **Row icons** (`_tripMgrMarks`): video or expired video, consumption, cloud, saved. Filters: Todas, Com vídeo, Salvas.
+- **Timelapse:** `RecordingFrames` takes 12 key frames spread over the trip's recordings, on one background thread, and returns them as data URLs (`recordingFrames`, polled while busy). They stay in memory only, so a deleted video leaves no picture. The page steps them in place every 0.6 s without a commit.
+- **Buttons:** ABRIR (the player), CONSUMO (the same trip in ENERGIA), ENVIAR, EXPORTAR, ★, delete (the video, never the trip).
+- **Gear:** Câmera, Armazenamento, Nuvem, Exportar viagens. Units and prices stay in ENERGIA's gear.
+
 ## What exists today (surveyed 2026-12-06)
 
-- **Gravações** (with `h6_trip_group` off; on, it is part of Viagens, decision 1): camera tap menu ›
+- **Gravações** (only with `h6_trip_group` set to `0`; otherwise the trip manager replaces it, decision 1): camera tap menu ›
   Gravações, Studio "Dados" tab. A flat list (`_recorderStudioFields`,
   `recItems`): date, time span, length, size, star, delete. `CameraRecorder.listRecordings()` gives
   `{id, start, end, bytes, kept, live}` per `RecordingGroups.Group` (one-minute clips, gaps of
@@ -203,7 +214,7 @@ Phone, after the car:
    requests, concurrent connections); one MP4 per trip, joined while sending, with the telemetry
    in a trailing box. Test in iPhone Photos, an Android gallery and the car's player.
 
-    **As built (car side).** VIAGENS › EXPORTAR VIAGEM › QR CODE. With `h6_trip_group` on, the
+    **As built (car side).** Viagens › EXPORTAR › QR CODE. With the trip manager on, the
     link also offers each chosen trip's video; EXPORTAR TUDO never does. `TripMp4` reads the
     clips' indexes and writes any byte range of the joined file straight from them: no re-encode,
     no temporary file (a 45-minute trip is about 500 MB, the car has little room). Clips encoded

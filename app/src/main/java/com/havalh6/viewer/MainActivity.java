@@ -214,7 +214,7 @@ public final class MainActivity extends Activity {
      * can retain an appassets response across a same-version debug reinstall,
      * otherwise leaving the native shell paired with a previous index.html.
      */
-    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v140-clima-max-over-fan";
+    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v141-trip-manager";
     private static final String VIEWER_URL =
             "https://" + ASSET_HOST + ASSET_PREFIX + "www/index.html?android&assets="
                     + VIEWER_ASSET_REVISION;
@@ -945,6 +945,12 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public boolean deleteRecording(String name) {
             return CameraRecorder.get(MainActivity.this).delete(name);
+        }
+
+        /** The trip manager's timelapse for these recordings (ids, comma separated); poll while "busy". */
+        @JavascriptInterface
+        public String recordingFrames(String ids) {
+            return RecordingFrames.json(getApplicationContext(), ids == null ? "" : ids.trim());
         }
 
         /** Page timer (10 s): adds what native knows and appends one line to the stream log. */
@@ -15149,18 +15155,16 @@ public final class MainActivity extends Activity {
         }
         if (t == null) {
             t = new android.widget.TextView(this);
-            t.setText("Gravações");
+            t.setText("Viagens");
             t.setTextColor(android.graphics.Color.WHITE);
             t.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
             t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * scale);
             t.setGravity(android.view.Gravity.CENTER_VERTICAL);
             t.setSingleLine(true);
-            int d = Math.round(12 * scale);
-            android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
-            dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            dot.setColor(0xFFFF3B30);
-            dot.setBounds(0, 0, d, d);
-            t.setCompoundDrawables(dot, null, null, null);
+            int d = Math.round(24 * scale);
+            android.graphics.drawable.Drawable icon = getDrawable(R.drawable.ic_trips);
+            icon.setBounds(0, 0, d, d);
+            t.setCompoundDrawables(icon, null, null, null);
             t.setCompoundDrawablePadding(Math.round(8 * scale));
             int padH = Math.round(14 * scale);
             t.setPadding(padH, 0, padH, 0);

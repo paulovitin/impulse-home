@@ -174,7 +174,7 @@ const CHECKS = {
     return done.startsWith('3 viagens e 1200 amostras') && done.includes('/sdcard/HavalH6Viewer/exports')
       && done.includes('viagens-1.json') && done.includes('.csv')
       && /permissão/.test(text({ state: 'error', reason: 'permission' }))
-      && html.includes('<sc-if value="{{ focusedConsumptionExportAvailable }}"');
+      && html.includes('<sc-if value="{{ focusedConsumptionExportInSheet }}"');
   },
   // ENVIAR POR BLUETOOTH: the provider is the only door to shared storage it
   // opens, so it serves export zips by bare name, read-only, to granted callers only.
@@ -265,11 +265,20 @@ const CHECKS = {
     && (method(html, '_energyExportCanDrive') || '').includes('(this.state.energyExportStarts || []).length > 0')
     && html.split('{{ focusedConsumptionDriveOpen }}').length === 2
     && html.indexOf('{{ focusedConsumptionDriveOpen }}') > html.indexOf('data-export-dialog="1"'),
-  // One list for trips and video: every way into Gravações leads to VIAGENS, and Dados is gone.
+  // One place for trips and video: every way in opens the trip manager, and Dados is gone. Consumo
+  // only links to it: no recording controls, no delete, no export there.
   'recordings live with the trips, once': ({ html }) =>
     html.includes('desksShowData: (!this._energyRecOn() && (')
     && html.split("_openDesktopStudio('data')").length === 2
-    && (method(html, '_openRecordings') || '').includes("energyTab: 'trips', energyTripFilter: 'video'"),
+    && (method(html, '_openRecordings') || '').includes("focusedCardType: 'consumption', tripMgr: true")
+    && html.split('{{ focusedConsumptionRecDel }}').length === 2
+    && html.indexOf('{{ focusedConsumptionRecDel }}') > html.indexOf('data-trip-manager="1"')
+    && html.includes('&& (recOn || !this._energyRecOn());'),
+  // The timelapse steps its picture in place and stops when the manager closes.
+  'the timelapse does not commit': ({ html }) => {
+    const play = method(html, '_playTripFrames') || '';
+    return play.includes('clearInterval(this._tmTimer)') && !/setState|SetState/.test(play);
+  },
   'a sign-in left unfinished is cancelled': ({ html }) =>
     (method(html, '_closeEnergyDrive') || '').includes("this._cloudAct('cancel')"),
 };
@@ -352,6 +361,8 @@ const MUTANTS = {
     'return this._tripGroupOn() && !!b && typeof b.sendTripsToCloud', 'return !!b && typeof b.sendTripsToCloud') }),
   'recordings live with the trips, once': (s) => ({ ...s, html: s.html.replace(
     'desksShowData: (!this._energyRecOn() && (', 'desksShowData: ((') }),
+  'the timelapse does not commit': (s) => ({ ...s, html: s.html.replace(
+    '      img.src = set.frames[i];', '      this._uiOnlySetState({ recRev: i });') }),
   'a sign-in left unfinished is cancelled': (s) => ({ ...s, html: s.html.replace(
     "this._cloudAct('cancel');\n    this._uiOnly", 'this._uiOnly') }),
 };
