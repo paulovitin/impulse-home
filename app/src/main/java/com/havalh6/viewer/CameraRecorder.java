@@ -36,8 +36,9 @@ import java.util.regex.Pattern;
 import br.com.redesurftank.havalshisuku.streams.StreamProtocol;
 
 /**
- * Camera recording, kept on this car only (docs: recordings are never ours; a cloud copy, when
- * there is one, goes to the driver's own account).
+ * Camera recording, kept on this car. A cloud copy, when the driver connects one, is a later
+ * copy of finished clips into their own account ({@link CloudCopy}), never the
+ * encoder's destination.
  *
  * <p>The picture comes from Impulse like any widget's: the hub draws the camera into a Surface we
  * hand it, and here that Surface is a hardware H.264 encoder's input. So nothing in Impulse is

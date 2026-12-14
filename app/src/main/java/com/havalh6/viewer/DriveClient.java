@@ -24,6 +24,33 @@ final class DriveClient extends CloudStore {
         this.api = api;
     }
 
+    /** Signing in with a short code at Google's own page: no page of ours in between, but the code may have to be typed. */
+    static final class Device {
+        String code;
+        String userCode;
+        /** With the code in it. Google's page may ignore that, so {@link #userCode} is shown too. */
+        String url;
+        long expiresInS;
+        long intervalS;
+    }
+
+    Device startDevice(Net net) throws IOException {
+        String r = form(net, auth + "/device/code", "client_id", id, "scope", "https://www.googleapis.com/auth/drive.file");
+        Device v = new Device();
+        v.code = need(r, "device_code");
+        v.userCode = need(r, "user_code");
+        v.url = need(r, "verification_url") + "?user_code=" + enc(v.userCode);
+        v.expiresInS = number(r, "expires_in", 1800);
+        v.intervalS = Math.max(1, number(r, "interval", 5));
+        return v;
+    }
+
+    /** Refused {@code authorization_pending} or {@code slow_down} until the driver is done. */
+    Tokens finishDevice(Net net, String deviceCode) throws IOException {
+        return lasting(form(net, auth + "/token", "client_id", id, "client_secret", secret,
+                "device_code", deviceCode, "grant_type", "urn:ietf:params:oauth:grant-type:device_code"));
+    }
+
     @Override
     void revoke(Net net, String refreshToken) throws IOException {
         form(net, auth + "/revoke", "token", refreshToken);

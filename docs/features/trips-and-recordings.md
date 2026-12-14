@@ -240,6 +240,10 @@ Phone, after the car:
       (`app/build.gradle`). The Google client is of type "Web application" with the page's `/done` as
       redirect; its consent screen must be published (in "Testing", Google ends every sign-in after 7
       days). Without them the dialog says the provider is not available.
+    - **Without the sign-in page** Drive still connects, with a second client (`google.drive.clientId`
+      and `google.drive.clientSecret`, type "TVs and limited input devices"): the QR code opens
+      Google's own page and a short code is shown, to type if the page does not fill it in. The other
+      provider has no such way, so it needs the page. An access is renewed by the client that got it.
     - Tested against fake servers (`CloudStoreTest`, `scripts/test-login-relay.mjs`), not yet with a
       real account or in the car.
 12. **Web app shell**: installed from a static https page that holds no data; "Baixar do carro"

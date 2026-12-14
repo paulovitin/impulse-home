@@ -70,6 +70,17 @@ public class CloudStoreTest {
     }
 
     @Test
+    public void signsInWithGooglesShortCode() throws IOException {
+        DriveClient d = new DriveClient(google.url, google.url, "id", "s3cret");
+        DriveClient.Device v = d.startDevice(net);
+        assertEquals("ABCD-EFGH", v.userCode);
+        assertEquals("https://www.google.com/device?user_code=ABCD-EFGH", v.url);
+        refused(428, "authorization_pending", () -> d.finishDevice(net, v.code));
+        google.approved = true;
+        assertEquals("1/refresh", d.finishDevice(net, v.code).refresh);
+    }
+
+    @Test
     public void hashesAsTheRelayDoes() {
         // RFC 7636, appendix B.
         assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", CloudLogin.hash("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
@@ -303,7 +314,7 @@ public class CloudStoreTest {
     private static final class Google implements Closeable {
         final ServerSocket socket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         final String url = "http://127.0.0.1:" + socket.getLocalPort();
-        volatile boolean revoked, full;
+        volatile boolean approved, revoked, full;
         volatile String taken = "{\"error\":\"pending\"}";
         volatile int folders, sessions;
         volatile long dropAfter = -1, received, length;
@@ -351,7 +362,12 @@ public class CloudStoreTest {
             byte[] body = new byte[(int) n];
             for (int at = 0; at < n; ) at += in.read(body, at, (int) n - at);
             lastBody = new String(body, StandardCharsets.UTF_8);
-            if (path.equals("/take")) {
+            if (path.equals("/device/code")) {
+                answer(s, 200, "", "{\"device_code\": \"dev\", \"user_code\": \"ABCD-EFGH\", \"verification_url\": \"https://www.google.com/device\", \"expires_in\": 1800, \"interval\": 5}");
+            } else if (path.equals("/token") && lastBody.contains("device_code=dev")) {
+                if (approved) answer(s, 200, "", "{\"access_token\": \"access-1\", \"expires_in\": 3920, \"refresh_token\": \"1/refresh\"}");
+                else answer(s, 428, "", "{\"error\": \"authorization_pending\"}");
+            } else if (path.equals("/take")) {
                 answer(s, 200, "", taken);
             } else if (path.equals("/token") && lastBody.contains("grant_type=authorization_code")) {
                 answer(s, 200, "", "{\"access_token\": \"access-1\", \"expires_in\": 3920, \"refresh_token\": \"1/refresh\", \"token_type\": \"Bearer\"}");

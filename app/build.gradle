@@ -33,6 +33,10 @@ android {
         buildConfigField "String", "CLOUD_RELAY_URL", "\"${outside('cloud.relayUrl', 'CLOUD_RELAY_URL')}\""
         buildConfigField "String", "DROPBOX_APP_KEY", "\"${outside('dropbox.appKey', 'DROPBOX_APP_KEY')}\""
         buildConfigField "String", "DROPBOX_APP_SECRET", "\"${outside('dropbox.appSecret', 'DROPBOX_APP_SECRET')}\""
+        // The second Google client, type "TVs and limited input devices": signs in with a short code,
+        // and without the sign-in page. Used where that page is not set up.
+        buildConfigField "String", "DRIVE_TV_CLIENT_ID", "\"${outside('google.drive.clientId', 'DRIVE_TV_CLIENT_ID')}\""
+        buildConfigField "String", "DRIVE_TV_CLIENT_SECRET", "\"${outside('google.drive.clientSecret', 'DRIVE_TV_CLIENT_SECRET')}\""
         buildConfigField "String", "DRIVE_CLIENT_ID", "\"${outside('drive.clientId', 'DRIVE_CLIENT_ID')}\""
         buildConfigField "String", "DRIVE_CLIENT_SECRET", "\"${outside('drive.clientSecret', 'DRIVE_CLIENT_SECRET')}\""
     }

@@ -75,8 +75,12 @@ abstract class CloudStore {
 
     /** The one-time code the phone brought back (CloudLogin) for lasting access. */
     Tokens exchange(Net net, CloudLogin login, String code) throws IOException {
-        Tokens t = tokens(form(net, tokenUrl, "client_id", id, "client_secret", secret, "code", code,
+        return lasting(form(net, tokenUrl, "client_id", id, "client_secret", secret, "code", code,
                 "code_verifier", login.verifier, "redirect_uri", login.redirect, "grant_type", "authorization_code"));
+    }
+
+    static Tokens lasting(String answer) throws IOException {
+        Tokens t = tokens(answer);
         if (t.refresh == null) throw new IOException("no refresh token");
         return t;
     }

@@ -62,11 +62,16 @@ final class CloudCopy {
     /** "gdrive" or "dropbox": whose {@link #refresh} is, or who is being signed in to. */
     private volatile String provider;
     private volatile String account;
+    /** Signed in with Google's short code: its client renews the access, and no other can. */
+    private volatile boolean byCode;
     /** Trips that ended after this are sent unasked; 0: only the ones the driver sends. */
     private volatile long autoFrom;
     /** "pick" or "login" while the driver is connecting; "" otherwise. */
     private volatile String login = "";
-    private volatile CloudLogin code;
+    /** The sign-in under way: a CloudLogin or a DriveClient.Device. */
+    private volatile Object code;
+    /** The short code to type, if the phone's page asks for it. */
+    private volatile String codeText = "";
     private volatile String codeQr = "";
     private volatile int codeQrSize;
     private volatile String error = "";
@@ -98,6 +103,8 @@ final class CloudCopy {
         provider = prefs.getString("provider", "gdrive");
         account = prefs.getString("account", "");
         autoFrom = prefs.getLong("autoFrom", 0);
+        byCode = prefs.getBoolean("byCode", false);
+        if (prefs.contains("wifiMode")) adopt();
         try {
             sent = new JSONObject(prefs.getString("sent", "{}"));
             JSONArray a = new JSONArray(prefs.getString("queue", "[]"));
@@ -115,6 +122,25 @@ final class CloudCopy {
         worker.scheduleWithFixedDelay(this::tick, TICK_S, TICK_S, TimeUnit.SECONDS);
     }
 
+    /**
+     * An account connected by the clip-by-clip copy that came before this one (be426ce): Google's
+     * goes on, with every new trip sent as it did. Dropbox's lacks permissions this needs: sign in again.
+     */
+    private void adopt() {
+        SharedPreferences.Editor e = prefs.edit().remove("wifiMode").remove("wifiId").remove("access").remove("accessUntil");
+        if ("gdrive".equals(provider) && refresh != null && !refresh.isEmpty()) {
+            byCode = true;
+            autoFrom = System.currentTimeMillis();
+            e.putBoolean("byCode", true).putLong("autoFrom", autoFrom);
+        } else {
+            refresh = null;
+            provider = "gdrive";
+            account = "";
+            e.remove("refresh").remove("provider").remove("account").remove("folder");
+        }
+        e.apply();
+    }
+
     // ── the page ────────────────────────────────────────────────────────────
 
     /** The recorder's state carries these. Read every 500 ms: memory only. */
@@ -123,7 +149,7 @@ final class CloudCopy {
         o.put("cloud", phase).put("cloudError", error).put("cloudAuto", autoFrom > 0);
         if (refresh != null || !login.isEmpty()) o.put("cloudProvider", provider);
         if (refresh != null) o.put("cloudOn", true).put("cloudAccount", account);
-        if ("login".equals(phase)) o.put("cloudQr", codeQr).put("cloudQrSize", codeQrSize);
+        if ("login".equals(phase)) o.put("cloudQr", codeQr).put("cloudQrSize", codeQrSize).put("cloudCode", codeText);
         if ("sending".equals(phase)) o.put("cloudDone", done).put("cloudTotal", total);
         if ("ready".equals(phase)) o.put("cloudWait", held);
         JSONObject trips;
@@ -185,6 +211,9 @@ final class CloudCopy {
                 error = "";
                 // Back to the account that was there, if signing in again was given up.
                 provider = prefs.getString("provider", "gdrive");
+                byCode = prefs.getBoolean("byCode", false);
+                // Dados asks for "all" before the account is there (recCloudGoogle).
+                if (refresh == null) setAuto(0);
                 break;
             case "disconnect":
                 disconnect();
@@ -252,8 +281,12 @@ final class CloudCopy {
     }
 
     private CloudStore store() {
-        return "dropbox".equals(provider) ? new DropboxClient(BuildConfig.DROPBOX_APP_KEY, BuildConfig.DROPBOX_APP_SECRET)
-                : new DriveClient(BuildConfig.DRIVE_CLIENT_ID, BuildConfig.DRIVE_CLIENT_SECRET);
+        if ("dropbox".equals(provider)) return new DropboxClient(BuildConfig.DROPBOX_APP_KEY, BuildConfig.DROPBOX_APP_SECRET);
+        return byCode ? tvDrive() : new DriveClient(BuildConfig.DRIVE_CLIENT_ID, BuildConfig.DRIVE_CLIENT_SECRET);
+    }
+
+    private static DriveClient tvDrive() {
+        return new DriveClient(BuildConfig.DRIVE_TV_CLIENT_ID, BuildConfig.DRIVE_TV_CLIENT_SECRET);
     }
 
     // ── the worker ──────────────────────────────────────────────────────────
@@ -283,21 +316,70 @@ final class CloudCopy {
         error = "";
         login = "pick";
         code = null;
-        if (BuildConfig.CLOUD_RELAY_URL.isEmpty() || store().id.isEmpty()) {
+        codeQr = "";
+        codeText = "";
+        byCode = false;
+        if (!BuildConfig.CLOUD_RELAY_URL.isEmpty() && !store().id.isEmpty()) {
+            CloudLogin l = new CloudLogin(BuildConfig.CLOUD_RELAY_URL, who);
+            show(l, l.url, CloudLogin.TTL_MS);
+            login = "login";
+            worker.schedule(() -> pollLogin(l), LOGIN_POLL_S, TimeUnit.SECONDS);
+        } else if ("gdrive".equals(who) && !BuildConfig.DRIVE_TV_CLIENT_ID.isEmpty()) {
+            byCode = true;
+            login = "login";
+            Object mine = new Object();
+            code = mine;
+            worker.execute(() -> startDevice(mine));
+        } else {
             error = "nokey-" + who;
-            return;
         }
-        CloudLogin l = new CloudLogin(BuildConfig.CLOUD_RELAY_URL, who);
-        io.nayuki.qrcodegen.QrCode qr = io.nayuki.qrcodegen.QrCode.encodeText(l.url, io.nayuki.qrcodegen.QrCode.Ecc.LOW);
-        codeQr = TripExport.qrSvgPath(qr);
-        codeQrSize = qr.size + 8;
-        codeUntil = SystemClock.elapsedRealtime() + CloudLogin.TTL_MS;
-        code = l;
-        login = "login";
-        worker.schedule(() -> pollLogin(l), LOGIN_POLL_S, TimeUnit.SECONDS);
     }
 
-    private boolean current(CloudLogin l) {
+    private void show(Object l, String url, long ms) {
+        io.nayuki.qrcodegen.QrCode qr = io.nayuki.qrcodegen.QrCode.encodeText(url, io.nayuki.qrcodegen.QrCode.Ecc.LOW);
+        codeQr = TripExport.qrSvgPath(qr);
+        codeQrSize = qr.size + 8;
+        codeUntil = SystemClock.elapsedRealtime() + ms;
+        code = l;
+    }
+
+    private void startDevice(Object mine) {
+        if (!current(mine)) return;
+        try {
+            DriveClient.Device d = tvDrive().startDevice(CloudCopy::anyNetwork);
+            if (!current(mine)) return;
+            codeText = d.userCode;
+            show(d, d.url, d.expiresInS * 1000);
+            worker.schedule(() -> pollDevice(d), d.intervalS, TimeUnit.SECONDS);
+        } catch (IOException e) {
+            if (current(mine)) fail(e instanceof CloudStore.Refused ? "rejected" : "network", e);
+        }
+    }
+
+    private void pollDevice(DriveClient.Device d) {
+        if (!current(d)) return;
+        if (SystemClock.elapsedRealtime() > codeUntil) {
+            fail("expired", null);
+            return;
+        }
+        try {
+            signedIn(d, tvDrive().finishDevice(CloudCopy::anyNetwork, d.code));
+            return;
+        } catch (CloudStore.Refused e) {
+            error = "";
+            if ("slow_down".equals(e.reason)) {
+                d.intervalS += 5;
+            } else if (!"authorization_pending".equals(e.reason) && e.code < 500) {
+                fail("access_denied".equals(e.reason) ? "denied" : "expired_token".equals(e.reason) ? "expired" : "rejected", e);
+                return;
+            }
+        } catch (IOException e) {
+            if (current(d)) error = "network";
+        }
+        worker.schedule(() -> pollDevice(d), d.intervalS, TimeUnit.SECONDS);
+    }
+
+    private boolean current(Object l) {
         return code == l && "login".equals(login);
     }
 
@@ -331,15 +413,19 @@ final class CloudCopy {
     }
 
     private void connected(CloudLogin l, String c) throws IOException {
-        CloudStore s = store();
         CloudStore.Tokens t;
         try {
-            t = s.exchange(CloudCopy::anyNetwork, l, c);
+            t = store().exchange(CloudCopy::anyNetwork, l, c);
         } catch (IOException e) {
             // The code is spent either way: a new QR, not more waiting.
             fail(e instanceof CloudStore.Refused ? "rejected" : "network", e);
             return;
         }
+        signedIn(l, t);
+    }
+
+    private void signedIn(Object l, CloudStore.Tokens t) throws IOException {
+        CloudStore s = store();
         // Cancelled while the service was answering: do not keep an access nobody asked for any more.
         if (!current(l)) {
             s.revoke(CloudCopy::anyNetwork, t.refresh);
@@ -365,7 +451,7 @@ final class CloudCopy {
         }
         SharedPreferences.Editor e = prefs.edit();
         if (other) e.remove("folder").remove("sent");
-        e.putString("refresh", t.refresh).putString("provider", provider).putString("account", mail).apply();
+        e.putBoolean("byCode", byCode).putString("refresh", t.refresh).putString("provider", provider).putString("account", mail).apply();
         account = mail;
         refresh = t.refresh;
         took(t);

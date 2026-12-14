@@ -1822,6 +1822,14 @@ window.HavalSplash = (function () {
             <div class="hv-studio-label">DESTINO</div>
             <div class="hv-studio-chip-row hv-rec-dests">
               <sc-for list="{{ recDestItems }}" as="rt" hint-placeholder-count="2"><button type="button" class="hv-rec-dest {{ rt.cls }}" onClick="{{ rt.onClick }}" disabled="{{ rt.disabled }}"><strong>{{ rt.label }}</strong><small>{{ rt.sub }}</small></button></sc-for>
+              <button type="button" class="hv-rec-dest" onClick="{{ recCloudOpen }}" aria-label="{{ recCloudAria }}">
+                <strong>{{ recCloudLabel }}</strong>
+                <small class="hv-rec-cloud-marks">
+                  <sc-if value="{{ recCloudDriveIcon }}" hint-placeholder-val="{{ true }}"><svg class="hv-rec-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg></sc-if>
+                  <sc-if value="{{ recCloudDropIcon }}" hint-placeholder-val="{{ true }}"><svg class="hv-rec-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg></sc-if>
+                  <sc-if value="{{ recCloudStatus }}" hint-placeholder-val="{{ false }}">{{ recCloudStatus }}</sc-if>
+                </small>
+              </button>
             </div>
             <sc-if value="{{ recMoveShow }}" hint-placeholder-val="{{ false }}">
               <div class="hv-rec-move" lang="pt-BR" role="status">
@@ -1997,6 +2005,54 @@ window.HavalSplash = (function () {
       <button type="button" class="{{ studioTabCardsClass }}" onClick="{{ setStudioCards }}">Barra</button>
       <button type="button" class="{{ studioTabWidgetsClass }}" onClick="{{ setStudioWidgets }}">Widgets</button>
     </nav>
+    <sc-if value="{{ recCloudPopup }}" hint-placeholder-val="{{ false }}">
+      <div class="hv-rec-cloud-pop" role="dialog" aria-label="Cópia na nuvem">
+        <div class="hv-rec-cloud-sheet {{ recCloudWarnClass }}" lang="pt-BR">
+          <div class="hv-rec-cloud-head">
+            <button type="button" class="hv-studio-close" onClick="{{ recCloudClose }}" aria-label="Fechar">×</button>
+            <strong>Cópia na nuvem</strong>
+          </div>
+          <sc-if value="{{ recCloudError }}" hint-placeholder-val="{{ false }}"><p class="hv-studio-note">{{ recCloudError }}</p></sc-if>
+          <sc-if value="{{ recCloudPick }}" hint-placeholder-val="{{ false }}">
+            <div class="hv-rec-cloud-choices">
+              <button type="button" onClick="{{ recCloudGoogle }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg><span>Google Drive</span></button>
+              <button type="button" onClick="{{ recCloudDropbox }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg><span>Dropbox</span></button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ recCloudLogin }}" hint-placeholder-val="{{ false }}">
+            <div class="hv-rec-cloud-row">
+              <div><sc-if value="{{ recCloudQrShow }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-cloud-qr" viewBox="0 0 100 100" role="img" aria-label="Código para o celular"><rect width="100" height="100" fill="#fff"></rect><g transform="{{ recCloudQrTransform }}"><path d="{{ recCloudQr }}" fill="#000"></path></g></svg></sc-if></div>
+              <div>
+                <p class="hv-studio-note">Aponte a câmera e entre na sua conta</p>
+                <div class="hv-rec-cloud-code">{{ recCloudCode }}</div>
+                <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
+              </div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ recCloudManage }}" hint-placeholder-val="{{ false }}">
+            <div class="hv-rec-cloud-account">
+              <sc-if value="{{ recCloudDriveIcon }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg></sc-if>
+              <sc-if value="{{ recCloudDropIcon }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg></sc-if>
+              <div>
+                <strong>{{ recCloudWho }}</strong>
+                <p class="hv-studio-note">{{ recCloudAccount }}</p>
+                <p class="hv-studio-note">{{ recCloudStatus }}</p>
+              </div>
+            </div>
+            <div class="hv-studio-label">ENVIAR VIAGENS NOVAS</div>
+            <div class="hv-studio-chip-row">
+              <button type="button" class="{{ recCloudAutoOnClass }}" onClick="{{ recCloudAutoOn }}">Sim</button>
+              <button type="button" class="{{ recCloudAutoOffClass }}" onClick="{{ recCloudAutoOff }}">Não</button>
+            </div>
+            <div class="hv-studio-actions">
+              <sc-if value="{{ recCloudExpired }}" hint-placeholder-val="{{ false }}"><button type="button" class="on" onClick="{{ recCloudRetry }}">Conectar de novo</button></sc-if>
+              <sc-if value="{{ recCloudFull }}" hint-placeholder-val="{{ false }}"><button type="button" class="on" onClick="{{ recCloudRetrySend }}">Tentar de novo</button></sc-if>
+              <button type="button" onClick="{{ recCloudDisconnect }}">Desconectar</button>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </sc-if>
   </section>
 </template>
 <template id="hv-wallpaperPanelView-template">
@@ -2068,7 +2124,7 @@ window.HavalSplash = (function () {
             </section>
             <section>
               <p class="hv-energy-zlabel">NUVEM</p>
-              <sc-if value="{{ focusedConsumptionCloudOff }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-seg hv-energy-setone"><button type="button" onClick="{{ focusedConsumptionCloudDrive }}">DRIVE</button><button type="button" onClick="{{ focusedConsumptionCloudDropbox }}">DROPBOX</button></div></sc-if>
+              <sc-if value="{{ focusedConsumptionCloudOff }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-seg hv-energy-setone"><button type="button" onClick="{{ focusedConsumptionCloudDrive }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg>Drive</button><button type="button" onClick="{{ focusedConsumptionCloudDropbox }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg>Dropbox</button></div></sc-if>
               <sc-if value="{{ focusedConsumptionCloudOn }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-cloudacc"><strong>{{ focusedConsumptionCloudName }}</strong><small>{{ focusedConsumptionCloudAccount }}</small></div><div class="hv-energy-setrow"><small>Enviar</small><div class="hv-energy-seg hv-energy-setone"><sc-for list="{{ focusedConsumptionCloudAuto }}" as="ca" hint-placeholder-count="2"><button type="button" class="{{ ca.cls }}" onClick="{{ ca.onClick }}">{{ ca.label }}</button></sc-for></div></div><div class="hv-energy-seg hv-energy-setone"><sc-if value="{{ focusedConsumptionCloudRetry }}" hint-placeholder-val="{{ false }}"><button type="button" class="on" onClick="{{ focusedConsumptionCloudRetryTap }}">{{ focusedConsumptionCloudRetry }}</button></sc-if><button type="button" onClick="{{ focusedConsumptionCloudLeave }}">DESCONECTAR</button></div><small class="hv-energy-setnote">{{ focusedConsumptionCloudState }}</small></sc-if>
             </section>
             </sc-if>
@@ -2187,7 +2243,7 @@ window.HavalSplash = (function () {
             <div class="hv-energy-confirm-box hv-energy-drive {{ focusedConsumptionDriveBoxClass }}">
               <sc-if value="{{ focusedConsumptionDriveQr }}" hint-placeholder-val="{{ false }}"><svg class="hv-energy-driveqr" viewBox="0 0 100 100" role="img" aria-label="Código para o celular"><rect width="100" height="100" fill="#fff"></rect><g transform="{{ focusedConsumptionDriveQrTransform }}"><path d="{{ focusedConsumptionDriveQr }}" fill="#000"></path></g></svg></sc-if>
               <strong>{{ focusedConsumptionDriveTitle }}</strong>
-              <sc-if value="{{ focusedConsumptionDriveNote }}" hint-placeholder-val="{{ false }}"><p>{{ focusedConsumptionDriveNote }}</p></sc-if>
+              <sc-if value="{{ focusedConsumptionDriveNote }}" hint-placeholder-val="{{ false }}"><p>{{ focusedConsumptionDriveNote }}</p></sc-if><sc-if value="{{ focusedConsumptionDriveCode }}" hint-placeholder-val="{{ false }}"><div class="hv-rec-cloud-code">{{ focusedConsumptionDriveCode }}</div></sc-if><sc-if value="{{ focusedConsumptionDrivePick }}" hint-placeholder-val="{{ false }}"><div class="hv-rec-cloud-choices"><button type="button" onClick="{{ focusedConsumptionDrivePickGoogle }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg><span>Google Drive</span></button><button type="button" onClick="{{ focusedConsumptionDrivePickDropbox }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg><span>Dropbox</span></button></div></sc-if>
               <sc-if value="{{ focusedConsumptionDriveState }}" hint-placeholder-val="{{ false }}"><div class="{{ focusedConsumptionDriveStateClass }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="cam" d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path><path class="ok" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"></path></svg>{{ focusedConsumptionDriveState }}<i><b style="{{ focusedConsumptionDriveBar }}"></b></i></div></sc-if>
               <div class="hv-energy-confirm-actions"><sc-for list="{{ focusedConsumptionDriveActions }}" as="da" hint-placeholder-count="1"><button type="button" onClick="{{ da.onClick }}">{{ da.label }}</button></sc-for></div>
             </div>
@@ -3757,8 +3813,28 @@ window.HavalSplash = (function () {
     .hv-studio-chip-row button.hv-rec-dest { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; min-height: 56px; padding: 6px 14px; text-align: left; }
     .hv-studio-chip-row button.hv-rec-dest small { font-size: var(--hv-fp-label); font-weight: 400; color: var(--hv-text-secondary); }
     .hv-studio-chip-row button.hv-rec-dest:disabled { cursor: default; opacity: .55; }
-    .hv-studio-chip-row.hv-rec-dests { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .hv-rec-dests button.hv-rec-dest { width: 100%; min-width: 0; white-space: normal; }
+    .hv-studio-chip-row.hv-rec-dests { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+    .hv-rec-dests button.hv-rec-dest { width: 100%; height: 100%; min-width: 0; box-sizing: border-box; white-space: normal; }
+    .hv-rec-cloud-marks { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+    .hv-rec-ico { width: 28px; height: 28px; flex: none; }
+    .hv-rec-cloud-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .hv-rec-cloud-choices button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 120px; border-radius: 16px; border: 1px solid var(--hv-frost-edge); background: var(--hv-control-fill, rgba(255,255,255,.06)); color: inherit; font-weight: 600; cursor: pointer; }
+    .hv-rec-brand { width: 56px; height: 56px; }
+    .hv-rec-cloud-pop { position: absolute; inset: 0; z-index: 6; display: flex; align-items: stretch; justify-content: center; padding: 12px; background: rgba(2, 6, 10, .55); }
+    .hv-rec-cloud-sheet { width: min(720px, 100%); max-height: 100%; min-height: 0; margin: auto; overflow: auto; box-sizing: border-box; padding: 10px 14px 12px; border-radius: 18px; border: 1px solid var(--hv-frost-edge); background: var(--hv-frost-fill-strong, #141b22); color: inherit; }
+    .hv-rec-cloud-sheet.warn { border-color: var(--hv-text-danger, #ff6b76); }
+    .hv-rec-cloud-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .hv-rec-cloud-row { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; align-items: center; }
+    .hv-rec-cloud-row .hv-rec-cloud-qr { width: 128px; height: 128px; margin: 0; }
+    .hv-rec-cloud-row .hv-studio-note { margin: 0 0 8px; }
+    .hv-rec-cloud-row .hv-studio-actions { margin: 8px 0 0; }
+    .hv-rec-cloud-account { display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; }
+    .hv-rec-cloud-account .hv-rec-brand { width: 48px; height: 48px; flex: none; }
+    .hv-rec-cloud-account strong { display: block; }
+    .hv-rec-cloud-account .hv-studio-note { margin: 2px 0 0; }
+    .hv-rec-cloud-code { margin: 0 0 6px; font-family: ui-monospace, monospace; font-size: 22px; font-weight: 600; letter-spacing: .06em; }
+    .hv-rec-cloud-qr { display: block; width: 148px; height: 148px; margin: 4px 0 8px; background: #fff; border-radius: 8px; }
+    .hv-rec-cloud-code:empty { display: none; }
     .hv-rec-cloud-mark { color: var(--hv-accent); font-size: var(--hv-fp-label); font-weight: 600; white-space: nowrap; }
     .hv-rec-cloud-mark:empty { display: none; }
     .hv-rec-space { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: rgba(127,127,127,.22); margin: 8px 0 4px; }
@@ -8225,8 +8301,10 @@ window.HavalSplash = (function () {
     #hv-root.hv-widgets-light .hv-energy-qrstate > svg { color:#6a3fc0; }
     #hv-root.hv-widgets-light .hv-energy-qrstate > i > b { background:#6a3fc0; }
     .hv-energy-drive > p { margin-bottom:8px; white-space:pre-line; overflow-wrap:anywhere; }
-    .hv-energy-drive.qr { width:auto; max-width:94%; display:grid; grid-template-columns:auto minmax(200px,280px); grid-template-rows:auto auto 1fr auto; column-gap:22px; justify-items:start; }
-    .hv-energy-driveqr { grid-column:1; grid-row:1 / span 4; width:220px; height:220px; border-radius:10px; }
+    .hv-energy-drive.qr { width:auto; max-width:94%; display:grid; grid-template-columns:auto minmax(200px,280px); grid-template-rows:auto auto auto 1fr auto; column-gap:22px; justify-items:start; }
+    .hv-energy-drive > .hv-rec-cloud-choices { margin:12px 0 18px; }
+    .hv-energy-settings .hv-rec-brand { width:24px; height:24px; margin-right:8px; vertical-align:middle; }
+    .hv-energy-driveqr { grid-column:1; grid-row:1 / span 5; width:220px; height:220px; border-radius:10px; }
     .hv-energy-drive.qr > :not(.hv-energy-driveqr) { grid-column:2; }
     .hv-energy-drive.qr > .hv-energy-confirm-actions { align-self:end; }
     .hv-energy-recbar { display:flex; gap:8px; }
@@ -45667,6 +45745,66 @@ class Component extends DCLogic {
     return '';
   }
 
+  /** The cloud tile and popup of Dados, for who has trips and recordings apart (_tripGroupOn off). Same engine as VIAGENS. */
+  _recCloudFields(st) {
+    const phase = st.cloud || 'off';
+    const on = !!st.cloudOn;
+    const drop = st.cloudProvider === 'dropbox';
+    const who = on ? (drop ? 'Dropbox' : 'Google Drive') : '';
+    const login = phase === 'login';
+    const size = Number(st.cloudQrSize) || 0;
+    const left = Number(st.cloudPending) || 0;
+    const held = this._energyCloudState(st);
+    const status = !on ? '' : held || (left ? left + ' na fila' : 'Em dia');
+    const paint = () => this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
+    const act = (action) => (ev) => this._cloudAct(action, ev);
+    // Nothing is chosen trip by trip here: connecting sends every new one.
+    const connect = (action) => (ev) => { this._cloudAct(action, ev); this._cloudAct('auto-on'); };
+    return {
+      recCloudOpen: (ev) => {
+        this._cardControlEvent(ev);
+        this._cloudPop = true;
+        if (!on) this._cloudAct('connect');
+        paint();
+      },
+      recCloudClose: (ev) => {
+        this._cardControlEvent(ev);
+        this._cloudPop = false;
+        if (login || phase === 'pick') this._cloudAct('cancel');
+        paint();
+      },
+      recCloudCancel: act('cancel'),
+      recCloudGoogle: connect('google'),
+      recCloudDropbox: connect('dropbox'),
+      recCloudDisconnect: act('disconnect'),
+      recCloudRetry: act(drop ? 'dropbox' : 'google'),
+      recCloudRetrySend: act('connect'),
+      recCloudAutoOn: act('auto-on'),
+      recCloudAutoOff: act('auto-off'),
+      recCloudAutoOnClass: st.cloudAuto ? 'on' : '',
+      recCloudAutoOffClass: st.cloudAuto ? '' : 'on',
+      recCloudAria: (who || 'Nuvem') + (status ? ', ' + status : ', Google Drive e Dropbox'),
+      recCloudLabel: who || 'Nuvem',
+      recCloudStatus: status,
+      recCloudDriveIcon: !on || !drop,
+      recCloudDropIcon: !on || drop,
+      recCloudPopup: !!this._cloudPop,
+      recCloudWarnClass: phase === 'expired' || phase === 'full' ? 'warn' : '',
+      recCloudError: login || !on ? this._recCloudErrorText(st.cloudError) : '',
+      recCloudPick: !on && !login,
+      recCloudManage: on && !login,
+      recCloudLogin: login,
+      recCloudCode: st.cloudCode || '',
+      recCloudWho: who,
+      recCloudAccount: st.cloudAccount || '',
+      recCloudQrShow: !!st.cloudQr && size > 0,
+      recCloudQr: st.cloudQr || '',
+      recCloudQrTransform: 'scale(' + (size ? (100 / size).toFixed(4) : '1') + ')',
+      recCloudExpired: phase === 'expired',
+      recCloudFull: phase === 'full',
+    };
+  }
+
   _recorderStatusText(st) {
     if (st.state === 'recording') {
       const d = new Date(Number(st.since) || Date.now());
@@ -45695,6 +45833,7 @@ class Component extends DCLogic {
       recStatus: this._recorderStatusText(st),
       recToggleLabel: on ? 'Parar' : 'Gravar agora',
       ...this._recStorageFields(st, list),
+      ...this._recCloudFields(st),
       recToggleClass: on ? 'on' : '',
       recToggle: (ev) => this._toggleRecording(ev),
       recDayItems: REC_DAY_CHOICES.map((d) => ({
@@ -48275,12 +48414,13 @@ class Component extends DCLogic {
 
   /** Pure: what the cloud dialog says. {@code ask}: 'provider', 'retry' or ''. */
   _energyDriveView(d, rec) {
-    const v = { title: 'Nuvem', note: '', qr: '', state: '', busy: false, done: false, percent: 0, ask: '' };
+    const v = { title: 'Nuvem', note: '', qr: '', code: '', state: '', busy: false, done: false, percent: 0, ask: '' };
     if (!d) return v;
     const phase = rec.cloud || 'off';
     if (rec.cloudProvider) v.title = rec.cloudProvider === 'dropbox' ? 'Dropbox' : 'Google Drive';
     if (phase === 'login') {
       v.qr = rec.cloudQr || '';
+      v.code = rec.cloudCode || '';
       v.note = 'Aponte a câmera e entre na sua conta';
       v.state = rec.cloudError === 'network' ? 'Sem internet' : 'Aguardando';
       return v;
@@ -48322,12 +48462,15 @@ class Component extends DCLogic {
       consumptionDriveTitle: v.title,
       consumptionDriveNote: v.note,
       consumptionDriveQr: v.qr,
+      consumptionDriveCode: v.code,
+      consumptionDrivePick: v.ask === 'provider',
+      consumptionDrivePickGoogle: (ev) => this._cloudAct('google', ev),
+      consumptionDrivePickDropbox: (ev) => this._cloudAct('dropbox', ev),
       consumptionDriveQrTransform: 'scale(' + (size ? (100 / size).toFixed(4) : '1') + ')',
       consumptionDriveState: v.state,
       consumptionDriveStateClass: 'hv-energy-qrstate' + (v.busy ? ' busy' : v.done ? ' done' : ''),
       consumptionDriveBar: 'width:' + v.percent + '%',
-      consumptionDriveActions: v.ask === 'provider' ? [act('DRIVE', 'google'), act('DROPBOX', 'dropbox'), close]
-        : v.ask === 'retry' ? [act('RECONECTAR', rec.cloudProvider === 'dropbox' ? 'dropbox' : 'google'), close] : [close],
+      consumptionDriveActions: v.ask === 'retry' ? [act('RECONECTAR', rec.cloudProvider === 'dropbox' ? 'dropbox' : 'google'), close] : [close],
     };
   }
 
