@@ -13,7 +13,7 @@ MP4 per trip) recorded in the session notes that started this plan.
 
 | # | Decision |
 |---|---|
-| 1 | **The trip is the unit, and the trip manager is its home** (owner, 2026-12-14; before, one list in ENERGIA › Viagens). Recordings are joined to trips by time overlap. "Viagens" is its own popup: list on the left; the chosen trip's map, video timelapse and four quick figures on the right. A recording outside any trip has a row of its own, "Sem viagem". See "Trip manager". |
+| 1 | **The trip is the unit, and the trip manager is its home** (owner, 2026-12-14; before, one list in ENERGIA › Viagens). Recordings are joined to trips by time overlap. "Viagens" is its own popup: list on the left; the chosen trip's name in the header, and its map, video timelapse and four quick figures on the right. A recording outside any trip has a row of its own, "Sem viagem". See "Trip manager". |
 | 2 | **The trip player is today's `RecordingPlayer`, enhanced**, not a new screen. Same video, same page-drawn panel, same map. |
 | 3 | **ENERGIA is about consumption.** A trip with video only shows a camera icon and a VÍDEO › button that opens the trip manager on that trip. Recording, cloud, export, ★ and delete are in the manager. |
 | 4 | **One wide chart, not stacked lanes.** The bottom scrubber becomes a full-width chart with toggle chips: Velocidade, Potência, RPM, Consumo, Tanque, Bateria. Up to 3 lines at once, each on its own scale; the cursor is shared with the video. |
