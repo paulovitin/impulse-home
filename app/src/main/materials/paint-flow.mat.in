@@ -1,0 +1,33 @@
+material {
+    name : impulse_paint_flow_${MODEL},
+    requires : [ uv0, uv1, color ],
+    shadingModel : lit,
+    blending : opaque,
+    doubleSided : false,
+    flipUV : false,
+    specularAmbientOcclusion : simple,
+    specularAntiAliasing : true,
+    clearCoatIorChange : false,
+    reflections : screenspace,
+    parameters : [
+        { type : float4, name : baseColorFactor },
+        { type : float, name : metallicFactor },
+        { type : float, name : roughnessFactor },
+        { type : float, name : clearCoatFactor },
+        { type : float, name : clearCoatRoughnessFactor },
+        { type : float, name : impulseFlowPhase, precision : high },
+        ${REFLECTANCE_PARAMS}
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = materialParams.baseColorFactor * getColor();
+        material.roughness = materialParams.roughnessFactor;
+        material.metallic = materialParams.metallicFactor;
+        material.clearCoat = materialParams.clearCoatFactor;
+        material.clearCoatRoughness = materialParams.clearCoatRoughnessFactor;
+        ${REFLECTANCE_INPUTS}
+    }
+}

@@ -1,0 +1,22 @@
+material {
+    name : XrayGhost,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : false,
+    culling : back,
+    featureLevel : 1,
+    requires : [tangents],
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // Match the white shell in _applyGhostFresnel, including the easing at both ends.
+        float facing = abs(dot(getWorldGeometricNormalVector(), getWorldViewVector()));
+        float ramp = pow(max(0.0, 1.0 - facing), 1.6);
+        float opacity = 0.12 * mix(0.20, 0.55, smoothstep(0.0, 1.0, ramp));
+        // Filament expects premultiplied linear colour for transparent surfaces.
+        material.baseColor = vec4(opacity);
+    }
+}

@@ -25,12 +25,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Records trips natively, off the WebView.
- *
- * <p>The page cannot do this: when another app takes focus the WebView goes
- * hidden, Chromium stops servicing rAF and clamps timers to 1 Hz (docs/engineering), so
- * a trip recorded there would have holes exactly when the driver is using
- * navigation.
+ * Records trips on a dedicated worker, including when navigation is in front.
  *
  * <p><b>Process-scoped, not activity-scoped.</b> The first version was created
  * and stopped with {@link MainActivity} and fed by the activity's telemetry
@@ -146,26 +141,28 @@ final class TripRecorder implements TripEngine.Listener {
                 maps = new TripMapWorker(app, s);
                 // Catch up on trips closed while offline or recorded before maps existed.
                 maps.sweepSoon(20_000L);
-                String saved = s.loadCheckpoint();
-                if (saved != null) engine.restore(TripState.decode(saved), now());
+                engine.restore(s.loadCheckpoint(), now());
                 // A refuel made while this process was not running is still a refuel.
                 TripStore.Parked parked = s.lastParked();
                 if (parked != null) engine.primeParked(parked.fuelPct, parked.soc, parked.lat, parked.lon, parked.endMs);
             } catch (Throwable t) {
                 Log.w(TAG, "trip store unavailable", t);
             }
-            try {
-                IntentFilter filter = new IntentFilter(ACTION_VEHICLE_EVENT_CHANGED);
-                filter.addAction(ACTION_CAR_DATA_UPDATE);
-                // Delivered on the worker: no hop through the main thread, and
-                // the signal is stamped where it is integrated.
-                app.registerReceiver(signals, filter, null, worker);
-            } catch (Exception e) {
-                Log.w(TAG, "trip telemetry receiver not registered", e);
-            }
             worker.post(tick);
             worker.postDelayed(backupTick, BACKUP_MS);
         });
+
+        // Register before the activity requests its first snapshot. The same
+        // worker runs restoration first, then delivers queued readings in order.
+        try {
+            IntentFilter filter = new IntentFilter(ACTION_VEHICLE_EVENT_CHANGED);
+            filter.addAction(ACTION_CAR_DATA_UPDATE);
+            // Delivered on the worker: no hop through the main thread, and
+            // the signal is stamped where it is integrated.
+            app.registerReceiver(signals, filter, null, worker);
+        } catch (Exception e) {
+            Log.w(TAG, "trip telemetry receiver not registered", e);
+        }
     }
 
     /** trips.db copied to shared storage (PersistBackup) this often, and on persistSoon. */
@@ -195,6 +192,10 @@ final class TripRecorder implements TripEngine.Listener {
             persist(now());
             backupNow();
         });
+    }
+
+    void storageAvailable() {
+        worker.post(() -> PersistBackup.armIfNoTripBackup(app));
     }
 
     /** FINALIZAR VIAGEM from the page: end the open trip now; keep recording if still READY. */
@@ -328,7 +329,7 @@ final class TripRecorder implements TripEngine.Listener {
                  java.io.Writer cw = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
                          new java.io.FileOutputStream(csvTmp), java.nio.charset.StandardCharsets.UTF_8))) {
                 // A BOM, so a spreadsheet opens the place names as UTF-8.
-                cw.write('﻿');
+                cw.write('\ufeff');
                 n = s.exportTrips(jw, cw, t, only);
             }
             // Renamed only once complete: a half-written export never looks like one.
@@ -443,8 +444,6 @@ final class TripRecorder implements TripEngine.Listener {
         if (s == null) return;
         flushPoints();
         s.insertTrip(summary);
-        s.saveRoute(summary.startMs, TripStore.ROUTE_POINTS);
-        s.clearCheckpoint();
         TripMapWorker m = maps;
         if (m != null) m.sweepSoon(5_000L);
         Log.w(TAG, String.format(Locale.US,

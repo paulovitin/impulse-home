@@ -6,6 +6,9 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
 /**
  * Prototype: drive the MEDIA rail bars from {@link Visualizer} on audio
  * session 0 (the mixed output).
@@ -23,6 +26,7 @@ final class MediaAudioVisualizer {
     static final int BARS = 24;
 
     private static final long SILENT_GRACE_MS = 1500;
+    static final long RETRY_MS = 5000;
     private static final float SILENT_MAG = 0.02f;
     private static final long STATUS_LOG_MS = 2000;
     /** FFT: hypot(re,im)/128, then gamma. Calm peaks were saturating the old waveform path. */
@@ -35,32 +39,52 @@ final class MediaAudioVisualizer {
     private static final float FFT_USEFUL_MEAN = 0.06f;
     private static final float FFT_USEFUL_SPREAD = 0.04f;
 
-    private final Handler main = new Handler(Looper.getMainLooper());
+    interface Capture {
+        String configure();
+        int enable();
+        void release();
+    }
+
+    private final Supplier<Capture> createCapture;
+    private final Consumer<String> log;
     private final float[] levels = new float[BARS];
     private final float[] fftBars = new float[BARS];
     private final float[] waveBars = new float[BARS];
     private final Object lock = new Object();
 
-    private Visualizer visualizer;
-    private Runnable onUpdate;
-    private boolean wanted;
-    private boolean enabled;
-    private long lastNonSilentAt;
+    private volatile Capture capture;
+    private Handler main;
+    private volatile Runnable onUpdate;
+    private final Runnable notifyFrame = () -> {
+        Runnable update = onUpdate;
+        if (capture != null && update != null) update.run();
+    };
+    private long retryAt;
+    private volatile long lastNonSilentAt;
     private long lastStatusAt;
-    private String lastStatus = "";
     private int captureFrames;
     private float lastFftMean;
     private float lastFftPeak;
     private float lastFftSpread;
     private float lastWaveRms;
-    private boolean lastUsedFft;
+
+    MediaAudioVisualizer() {
+        createCapture = AndroidCapture::new;
+        log = message -> Log.w(TAG, message);
+    }
+
+    MediaAudioVisualizer(Supplier<Capture> createCapture, Consumer<String> log) {
+        this.createCapture = createCapture;
+        this.log = log;
+    }
 
     void setOnUpdate(Runnable onUpdate) {
+        if (onUpdate != null && main == null) main = new Handler(Looper.getMainLooper());
         this.onUpdate = onUpdate;
     }
 
     boolean hasLiveAudio() {
-        if (!enabled) return false;
+        if (capture == null) return false;
         long now = SystemClock.uptimeMillis();
         return lastNonSilentAt > 0 && (now - lastNonSilentAt) < SILENT_GRACE_MS;
     }
@@ -78,78 +102,88 @@ final class MediaAudioVisualizer {
     }
 
     void setWanted(boolean wanted) {
-        if (this.wanted == wanted) return;
-        this.wanted = wanted;
-        if (wanted) start();
-        else stop();
+        setWanted(wanted, SystemClock.uptimeMillis());
     }
 
-    void start() {
-        wanted = true;
-        if (enabled) return;
+    void setWanted(boolean wanted, long now) {
+        if (!wanted) {
+            retryAt = 0;
+            if (releaseCapture()) status("stopped", now);
+            return;
+        }
+        if (capture != null || now < retryAt) return;
+        Capture candidate = null;
         try {
-            Visualizer viz = new Visualizer(0);
-            int[] range = Visualizer.getCaptureSizeRange();
-            int size = range[1];
-            if (size > 1024 && range[0] <= 1024) size = 1024;
-            viz.setCaptureSize(size);
-            int rate = Math.min(Visualizer.getMaxCaptureRate(), 15000);
-            int ok = viz.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
-                @Override
-                public void onWaveFormDataCapture(Visualizer visualizer, byte[] waveform,
-                        int samplingRate) {
-                    onWaveform(waveform);
-                }
-
-                @Override
-                public void onFftDataCapture(Visualizer visualizer, byte[] fft, int samplingRate) {
-                    onFft(fft);
-                }
-            }, rate, true, true);
-            if (ok != Visualizer.SUCCESS) {
-                viz.release();
-                status("listener-failed code=" + ok);
-                return;
-            }
-            viz.setEnabled(true);
-            visualizer = viz;
-            enabled = true;
+            candidate = createCapture.get();
+            String started = candidate.configure();
+            requireSuccess("enable", candidate.enable());
             captureFrames = 0;
             lastNonSilentAt = 0;
-            status("started session=0 size=" + size + " rateHz=" + (rate / 1000));
-        } catch (Throwable t) {
-            enabled = false;
-            visualizer = null;
-            status("create-failed " + t.getClass().getSimpleName() + ": " + t.getMessage());
+            lastFftMean = 0;
+            lastFftPeak = 0;
+            lastFftSpread = 0;
+            lastWaveRms = 0;
+            java.util.Arrays.fill(fftBars, 0f);
+            java.util.Arrays.fill(waveBars, 0f);
+            capture = candidate;
+            candidate = null;
+            status(started, now);
+        } catch (RuntimeException error) {
+            retryAt = now + RETRY_MS;
+            status("create-failed " + error.getClass().getSimpleName() + ": " + error.getMessage(), now);
+        } finally {
+            if (candidate != null) candidate.release();
         }
     }
 
-    void stop() {
-        wanted = false;
-        releaseViz();
-        if (!"stopped".equals(lastStatus)) status("stopped");
-    }
-
     void release() {
-        wanted = false;
         onUpdate = null;
-        releaseViz();
+        releaseCapture();
+        retryAt = 0;
     }
 
-    private void releaseViz() {
-        enabled = false;
-        Visualizer viz = visualizer;
-        visualizer = null;
-        if (viz == null) return;
-        try {
-            viz.setEnabled(false);
-        } catch (Throwable ignored) {}
-        try {
-            viz.setDataCaptureListener(null, 0, false, false);
-        } catch (Throwable ignored) {}
-        try {
-            viz.release();
-        } catch (Throwable ignored) {}
+    private boolean releaseCapture() {
+        Capture previous = capture;
+        capture = null;
+        lastNonSilentAt = 0;
+        if (main != null) main.removeCallbacks(notifyFrame);
+        if (previous == null) return false;
+        previous.release();
+        return true;
+    }
+
+    static void requireSuccess(String operation, int result) {
+        if (result != Visualizer.SUCCESS) throw new IllegalStateException(operation + " code=" + result);
+    }
+
+    private final class AndroidCapture implements Capture, Visualizer.OnDataCaptureListener {
+        private final Visualizer visualizer = new Visualizer(0);
+
+        @Override public String configure() {
+            int[] range = Visualizer.getCaptureSizeRange();
+            int size = range[1];
+            if (size > 1024 && range[0] <= 1024) size = 1024;
+            requireSuccess("capture-size", visualizer.setCaptureSize(size));
+            int rate = Math.min(Visualizer.getMaxCaptureRate(), 15000);
+            requireSuccess("listener", visualizer.setDataCaptureListener(this, rate, true, true));
+            return "started session=0 size=" + size + " rateHz=" + (rate / 1000);
+        }
+
+        @Override public int enable() { return visualizer.setEnabled(true); }
+
+        @Override public void release() {
+            try { visualizer.setEnabled(false); } catch (RuntimeException ignored) {}
+            try { visualizer.setDataCaptureListener(null, 0, false, false); } catch (RuntimeException ignored) {}
+            try { visualizer.release(); } catch (RuntimeException ignored) {}
+        }
+
+        @Override public void onWaveFormDataCapture(Visualizer source, byte[] waveform, int samplingRate) {
+            if (capture == this) onWaveform(waveform);
+        }
+
+        @Override public void onFftDataCapture(Visualizer source, byte[] fft, int samplingRate) {
+            if (capture == this) onFft(fft);
+        }
     }
 
     private void onWaveform(byte[] waveform) {
@@ -234,7 +268,6 @@ final class MediaAudioVisualizer {
     private void publish() {
         captureFrames++;
         boolean useFft = lastFftMean >= FFT_USEFUL_MEAN && lastFftSpread >= FFT_USEFUL_SPREAD;
-        lastUsedFft = useFft;
         synchronized (lock) {
             System.arraycopy(useFft ? fftBars : waveBars, 0, levels, 0, BARS);
         }
@@ -255,8 +288,10 @@ final class MediaAudioVisualizer {
             }
         }
 
-        Runnable cb = onUpdate;
-        if (cb != null) main.post(cb);
+        if (onUpdate != null) {
+            main.removeCallbacks(notifyFrame);
+            main.post(notifyFrame);
+        }
     }
 
     private static float shape(float mag, float gamma) {
@@ -272,8 +307,11 @@ final class MediaAudioVisualizer {
     }
 
     private void status(String msg) {
-        lastStatus = msg;
-        lastStatusAt = SystemClock.uptimeMillis();
-        Log.w(TAG, msg);
+        status(msg, SystemClock.uptimeMillis());
+    }
+
+    private void status(String msg, long now) {
+        lastStatusAt = now;
+        log.accept(msg);
     }
 }

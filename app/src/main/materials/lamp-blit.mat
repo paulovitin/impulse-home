@@ -1,0 +1,25 @@
+material {
+    name : LampBlit,
+    shadingModel : unlit,
+    blending : custom,
+    blendFunction : { srcRGB : one, dstRGB : one, srcA : zero, dstA : one },
+    colorWrite : true,
+    depthWrite : false,
+    depthCulling : false,
+    culling : none,
+    vertexDomain : device,
+    vertexDomainDeviceJittered : false,
+    featureLevel : 1,
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo],
+    parameters : [
+        { type : sampler2d, name : streak }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // Both textures and the logical viewport have a bottom-left OpenGL origin.
+        material.baseColor = vec4(texture(materialParams_streak, getNormalizedViewportCoord().xy).rgb, 1.0);
+    }
+}

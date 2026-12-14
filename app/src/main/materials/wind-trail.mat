@@ -1,0 +1,39 @@
+material {
+    name : Wind${PASS},
+    shadingModel : unlit,
+    blending : custom,
+    blendFunction : { srcRGB : ${GAIN}, dstRGB : one, srcA : zero, dstA : one },
+    depthWrite : false,
+    depthCulling : ${DEPTH},
+    culling : none,
+    flipUV : false,
+    featureLevel : 1,
+    requires : [uv0],
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo],
+    parameters : [
+        { type : float3, name : motion }
+    ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        // The original samples the tail at the 48 path vertices, then interpolates.
+        highp float t = material.uv0.x;
+        highp float d = (materialParams.motion.x - t) * materialParams.motion.y;
+        highp float tail = d < 0.0 ? 0.0 : max(0.0, 1.0 - d / 0.32);
+        highp float fade = min(1.0, t * 10.0) * min(1.0, (1.0 - t) * 10.0);
+        material.uv0.y = fade * tail * tail * materialParams.motion.z;
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float light = getUV0().y;
+#if defined(OVERLAY)
+        // The destination is already in display space after color grading.
+        light = light < 0.0031308 ? 12.92 * light : 1.055 * pow(light, 1.0 / 2.4) - 0.055;
+#endif
+        material.baseColor = vec4(vec3(light), 1.0);
+    }
+}

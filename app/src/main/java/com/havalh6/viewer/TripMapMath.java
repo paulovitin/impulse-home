@@ -22,16 +22,51 @@ final class TripMapMath {
         return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * TILE * (1L << z);
     }
 
-    /**
-     * The largest zoom in [minZ, maxZ] at which the bounding box fits a
-     * {@code width} x {@code height} image with {@code pad} pixels on every side.
-     */
-    static int fitZoom(double minLat, double maxLat, double minLon, double maxLon,
-                       int width, int height, int pad, int minZ, int maxZ) {
+    /** The copy of a zoom-zero world coordinate closest to another point on the route. */
+    static double wrapNear(double x, double reference) {
+        return x + Math.rint((reference - x) / TILE) * TILE;
+    }
+
+    static int wrapTileX(int x, int zoom) {
+        return x & ((1 << zoom) - 1);
+    }
+
+    static final class Frame {
+        final int zoom;
+        final double x;
+        final double y;
+
+        Frame(int zoom, double x, double y) {
+            this.zoom = zoom;
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    /** Fits ordered fixes, carrying longitudes into the adjoining world at the date line. */
+    static Frame snapshotFrame(double[] lats, double[] lons,
+                               int width, int height, int pad, int minZ, int maxZ) {
+        double minLat = lats[0], maxLat = lats[0];
+        double previous = worldX(lons[0], 0);
+        double left = previous, right = previous;
+        int size = Math.min(lats.length, lons.length);
+        for (int i = 1; i < size; i++) {
+            minLat = Math.min(minLat, lats[i]);
+            maxLat = Math.max(maxLat, lats[i]);
+            previous = wrapNear(worldX(lons[i], 0), previous);
+            left = Math.min(left, previous);
+            right = Math.max(right, previous);
+        }
+        double top = worldY(maxLat, 0), bottom = worldY(minLat, 0);
+        int zoom = fitProjectedZoom(right - left, bottom - top, width, height, pad, minZ, maxZ);
+        return new Frame(zoom, Math.scalb((left + right) / 2, zoom) - width / 2.0,
+                Math.scalb((top + bottom) / 2, zoom) - height / 2.0);
+    }
+
+    private static int fitProjectedZoom(double dx, double dy,
+                                        int width, int height, int pad, int minZ, int maxZ) {
         for (int z = maxZ; z > minZ; z--) {
-            double dx = worldX(maxLon, z) - worldX(minLon, z);
-            double dy = worldY(minLat, z) - worldY(maxLat, z);
-            if (dx <= width - 2 * pad && dy <= height - 2 * pad) return z;
+            if (Math.scalb(dx, z) <= width - 2 * pad && Math.scalb(dy, z) <= height - 2 * pad) return z;
         }
         return minZ;
     }

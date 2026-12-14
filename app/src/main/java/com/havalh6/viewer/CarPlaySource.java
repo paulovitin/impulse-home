@@ -29,8 +29,8 @@ import java.io.InputStream;
  */
 final class CarPlaySource {
     interface Listener {
-        /** Called off the main thread; {@code null} means CarPlay has nothing to show. */
-        void onCarPlayTrack(MediaTrack track);
+        /** Published in connection order; {@code null} means CarPlay has nothing to show. */
+        void onCarPlayTrack(MediaTrack track, boolean disconnected);
     }
 
     private static final String TAG = "H6Media";
@@ -57,74 +57,94 @@ final class CarPlaySource {
     private static final long HID_PRESS_MS = 90;
 
     private static final long WATCHDOG_MS = 5000;
-    /** CarPlay interleaves blank frames with real ones; only a sustained blank is a stop. */
-    private static final long BLANK_GRACE_MS = 4000;
 
     private Context appContext;
-    private Listener listener;
-    private Handler worker;
-    private ServiceConnection connection;
+    private volatile Listener listener;
+    private volatile Handler worker;
+    private volatile ServiceConnection connection;
     private volatile IBinder serviceBinder;
     private volatile boolean callbackRegistered;
-    private volatile long lastValidAtMs;
-    private boolean started;
+    private volatile boolean started;
+    private long bindingSince;
+    private long connectionVersion;
     private String lastLogged = "";
     private String lastArtKey = "";
     private Bitmap lastArt;
 
-    private final NowPlayingCallback callback = new NowPlayingCallback();
+    private volatile NowPlayingCallback callback;
 
-    private final Runnable watchdog = new Runnable() {
-        @Override
-        public void run() {
-            try {
-                bind();
-                if (serviceBinder != null && serviceBinder.isBinderAlive() && !callbackRegistered) {
-                    registerCallback();
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "CarPlay watchdog failed", t);
-            }
-            if (worker != null) worker.postDelayed(this, WATCHDOG_MS);
-        }
-    };
-
-    void start(Context context, Listener listener) {
+    synchronized void start(Context context, Listener listener) {
         if (started) return;
         started = true;
         this.appContext = context.getApplicationContext();
         this.listener = listener;
         HandlerThread t = new HandlerThread("H6CarPlay");
         t.start();
-        worker = new Handler(t.getLooper());
-        worker.post(watchdog);
+        Handler owner = new Handler(t.getLooper());
+        worker = owner;
+        owner.post(new Runnable() {
+            @Override public void run() {
+                synchronized (CarPlaySource.this) {
+                    if (worker != owner) return;
+                    try {
+                        bind();
+                        if (serviceBinder != null && serviceBinder.isBinderAlive()
+                                && !callbackRegistered) registerCallback();
+                    } catch (Throwable t) {
+                        Log.w(TAG, "CarPlay watchdog failed", t);
+                    }
+                    owner.postDelayed(this, WATCHDOG_MS);
+                }
+            }
+        });
     }
 
-    void stop() {
+    synchronized void stop() {
         started = false;
-        if (worker != null) worker.removeCallbacks(watchdog);
+        listener = null;
+        if (worker != null) {
+            worker.removeCallbacksAndMessages(null);
+            worker.getLooper().quitSafely();
+            worker = null;
+        }
         unregisterCallback();
         unbind();
+        lastArtKey = "";
+        lastArt = null;
     }
 
-    private void bind() {
-        if (connection != null) return;
+    private synchronized void bind() {
+        if (!started) return;
         if (appContext == null) return;
+        if (serviceBinder != null && serviceBinder.isBinderAlive()) return;
+        long now = SystemClock.elapsedRealtime();
+        if (connection != null && now - bindingSince < 2 * WATCHDOG_MS) return;
+        if (connection != null) disconnect(connection, true);
+        bindingSince = now;
         connection = new ServiceConnection() {
             @Override
             public void onServiceConnected(ComponentName name, IBinder service) {
-                serviceBinder = service;
-                callbackRegistered = false;
-                Log.w(TAG, "CarPlay service connected");
-                registerCallback();
+                synchronized (CarPlaySource.this) {
+                    if (connection != this) return;
+                    callback = new NowPlayingCallback(worker, ++connectionVersion);
+                    serviceBinder = service;
+                    callbackRegistered = false;
+                    Log.w(TAG, "CarPlay service connected");
+                    registerCallback();
+                }
             }
 
             @Override
             public void onServiceDisconnected(ComponentName name) {
-                serviceBinder = null;
-                callbackRegistered = false;
-                Log.w(TAG, "CarPlay service disconnected");
-                publish(null, "service disconnected");
+                disconnect(this, false);
+            }
+
+            @Override public void onBindingDied(ComponentName name) {
+                disconnect(this, true);
+            }
+
+            @Override public void onNullBinding(ComponentName name) {
+                disconnect(this, true);
             }
         };
         boolean bound = false;
@@ -146,6 +166,16 @@ final class CarPlaySource {
         }
     }
 
+    private synchronized void disconnect(ServiceConnection owner, boolean rebind) {
+        if (connection != owner) return;
+        serviceBinder = null;
+        callback = null;
+        callbackRegistered = false;
+        bindingSince = SystemClock.elapsedRealtime();
+        if (rebind) unbind();
+        publish(null, true);
+    }
+
     private void unbind() {
         if (connection != null && appContext != null) {
             try {
@@ -153,13 +183,14 @@ final class CarPlaySource {
             } catch (Throwable ignored) {}
         }
         connection = null;
+        callback = null;
         serviceBinder = null;
         callbackRegistered = false;
     }
 
-    private void registerCallback() {
+    private synchronized void registerCallback() {
         IBinder binder = serviceBinder;
-        if (binder == null) return;
+        if (binder == null || callback == null) return;
         Parcel data = Parcel.obtain();
         try {
             data.writeInterfaceToken(SERVICE_DESCRIPTOR);
@@ -177,7 +208,7 @@ final class CarPlaySource {
 
     private void unregisterCallback() {
         IBinder binder = serviceBinder;
-        if (binder == null) return;
+        if (binder == null || callback == null) return;
         Parcel data = Parcel.obtain();
         try {
             data.writeInterfaceToken(SERVICE_DESCRIPTOR);
@@ -191,7 +222,12 @@ final class CarPlaySource {
     }
 
     private final class NowPlayingCallback extends Binder {
-        NowPlayingCallback() {
+        private final Handler owner;
+        private final long version;
+
+        NowPlayingCallback(Handler owner, long version) {
+            this.owner = owner;
+            this.version = version;
             attachInterface(new IInterface() {
                 @Override
                 public IBinder asBinder() {
@@ -213,14 +249,22 @@ final class CarPlaySource {
                     return true;
                 }
             }
-            callbackRegistered = true;
+            if (!started || callback != this) return true;
             try {
                 data.enforceInterface(CALLBACK_DESCRIPTOR);
-                if (data.readInt() == 0) {
-                    scheduleBlankClear("empty now playing update");
-                    return true;
-                }
-                handleUpdate(readNowPlaying(data));
+                // The parcel is only valid during this call. Serialize image
+                // decoding on the worker, with a separate token per connection.
+                RawNowPlaying raw = data.readInt() == 0 ? null : readNowPlaying(data);
+                owner.post(() -> {
+                    if (!started || callback != this) return;
+                    MediaTrack track = raw == null ? null : readTrack(raw);
+                    synchronized (CarPlaySource.this) {
+                        if (callback != this) return;
+                        callbackRegistered = true;
+                        if (track != null) track.projectionConnection = version;
+                        publish(track, false);
+                    }
+                });
             } catch (Throwable t) {
                 Log.w(TAG, "CarPlay now-playing decode failed", t);
             }
@@ -230,6 +274,7 @@ final class CarPlaySource {
 
     private static RawNowPlaying readNowPlaying(Parcel p) {
         RawNowPlaying raw = new RawNowPlaying();
+        raw.positionAtMs = SystemClock.elapsedRealtime();
         raw.title = p.readString();
         raw.artist = p.readString();
         raw.durationMs = p.readLong();
@@ -246,54 +291,46 @@ final class CarPlaySource {
         return raw;
     }
 
-    private void handleUpdate(RawNowPlaying raw) {
+    private MediaTrack readTrack(RawNowPlaying raw) {
         boolean playing = raw.playbackStatus == PLAYBACK_PLAYING;
         boolean anyContent = !isBlank(raw.title) || !isBlank(raw.artist)
                 || !isBlank(raw.artworkPath) || (raw.artworkData != null && raw.artworkData.length > 0)
                 || playing;
-        if (!anyContent) {
-            scheduleBlankClear("blank now playing update");
-            return;
-        }
+        if (!anyContent) return null;
 
-        MediaTrack track = new MediaTrack(MediaTrack.SRC_CARPLAY);
+        MediaTrack track = new MediaTrack(MediaTrack.SRC_CARPLAY, raw.positionAtMs);
         track.packageName = PACKAGE;
         track.appLabel = "CARPLAY";
         track.title = nz(raw.title);
         track.artist = nz(raw.artist);
         track.durationMs = Math.max(0, raw.durationMs);
         track.positionMs = Math.max(0, raw.elapsedMs);
-        track.positionAtMs = SystemClock.elapsedRealtime();
         track.playing = playing;
         track.artKey = "carplay|" + track.title + "|" + track.artist + "|"
                 + (raw.artworkData == null ? 0 : raw.artworkData.length) + "|" + nz(raw.artworkPath);
-        if (track.artKey.equals(lastArtKey) && lastArt != null && !lastArt.isRecycled()) {
-            track.art = lastArt;
-        } else {
+        synchronized (this) {
+            if (track.artKey.equals(lastArtKey) && lastArt != null && !lastArt.isRecycled()) {
+                track.art = lastArt;
+            }
+        }
+        if (track.art == null) {
             Bitmap art = decodeBytes(raw.artworkData);
             if (art == null) art = decodePath(raw.artworkPath);
-            lastArtKey = track.artKey;
-            lastArt = art;
             track.art = art;
         }
-        lastValidAtMs = SystemClock.elapsedRealtime();
-        publish(track, null);
+        return track;
     }
 
-    private void scheduleBlankClear(String reason) {
-        long valid = lastValidAtMs;
-        if (valid > 0 && SystemClock.elapsedRealtime() - valid < BLANK_GRACE_MS) return;
-        publish(null, reason);
-    }
-
-    private void publish(MediaTrack track, String clearReason) {
-        if (track == null) {
-            lastValidAtMs = 0;
+    private void publish(MediaTrack track, boolean disconnected) {
+        if (disconnected) {
             lastArtKey = "";
             lastArt = null;
+        } else if (track != null) {
+            lastArtKey = track.artKey;
+            lastArt = track.art;
         }
         String signature = track == null
-                ? "cleared:" + nz(clearReason)
+                ? (disconnected ? "disconnected" : "empty")
                 : (track.title + "|" + track.artist + "|" + track.playing + "|"
                         + (track.art == null ? "noart" : track.art.getWidth() + "x" + track.art.getHeight()));
         if (!signature.equals(lastLogged)) {
@@ -301,7 +338,7 @@ final class CarPlaySource {
             Log.w(TAG, "CarPlay " + signature);
         }
         Listener l = listener;
-        if (l != null) l.onCarPlayTrack(track);
+        if (l != null) l.onCarPlayTrack(track, disconnected);
     }
 
     private Bitmap decodeBytes(byte[] bytes) {
@@ -334,28 +371,30 @@ final class CarPlaySource {
         }
     }
 
-    boolean setPlaying(boolean play) {
-        return sendHid(play ? HID_PLAY : HID_PAUSE, play ? "play" : "pause");
+    boolean setPlaying(long version, boolean play) {
+        return sendHid(version, play ? HID_PLAY : HID_PAUSE, play ? "play" : "pause");
     }
 
-    boolean next() {
-        return sendHid(HID_NEXT, "next");
+    boolean next(long version) {
+        return sendHid(version, HID_NEXT, "next");
     }
 
-    boolean previous() {
-        return sendHid(HID_PREVIOUS, "previous");
+    boolean previous(long version) {
+        return sendHid(version, HID_PREVIOUS, "previous");
     }
 
-    private boolean sendHid(final int keyCode, final String label) {
-        if (!sendHidEvent(keyCode, HID_DOWN, label)) return false;
-        if (worker != null) {
-            worker.postDelayed(() -> sendHidEvent(keyCode, HID_UP, label + " release"), HID_PRESS_MS);
-        }
+    private synchronized boolean sendHid(long version, int keyCode, String label) {
+        if (callback == null || callback.version != version) return false;
+        IBinder target = serviceBinder;
+        if (!sendHidEvent(target, keyCode, HID_DOWN, label)) return false;
+        // A release belongs to the original service, even if the activity
+        // stops or the projection reconnects during the press.
+        new Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> sendHidEvent(target, keyCode, HID_UP, label + " release"), HID_PRESS_MS);
         return true;
     }
 
-    private boolean sendHidEvent(int keyCode, int action, String label) {
-        IBinder binder = serviceBinder;
+    private static boolean sendHidEvent(IBinder binder, int keyCode, int action, String label) {
         if (binder == null) return false;
         Parcel data = Parcel.obtain();
         try {
@@ -388,6 +427,7 @@ final class CarPlaySource {
         String artworkPath;
         int playbackStatus;
         long elapsedMs;
+        long positionAtMs;
         byte[] artworkData;
     }
 }

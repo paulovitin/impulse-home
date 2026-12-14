@@ -4,7 +4,7 @@
     <!-- Shizuku 13 declares minSdk 24. This app stays at 23; the hub only calls
          it on the Android 9 head unit, which is well above that. -->
     <uses-sdk tools:overrideLibrary="rikka.shizuku.api" />
-    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <!-- Used to find/resize the freeform popup task so it stays in a fixed left slot. -->
     <uses-permission android:name="android.permission.GET_TASKS" />
     <uses-permission android:name="android.permission.REORDER_TASKS" />
@@ -21,7 +21,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- MEDIA rail Visualizer(session 0) prototype — may still return silence on the MMI. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- PersistBackup: settings + trips.db copied to /sdcard/HavalH6Viewer, survives reinstall -->
+    <!-- PersistBackup keeps settings and trips.db in a package-specific shared folder across reinstalls. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -32,7 +32,7 @@
         android:allowBackup="false"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Impulse Launcher"
+        android:label="${launcherLabel}"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:resizeableActivity="false"
         android:supportsRtl="true"
@@ -68,7 +68,7 @@
             android:exported="false"
             android:grantUriPermissions="true" />
         <activity
-            android:name=".MainActivity"
+            android:name="${launcherActivity}"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="true"
             android:launchMode="singleTask"

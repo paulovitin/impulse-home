@@ -18,6 +18,8 @@ final class MediaTrack {
     static final int SRC_CARPLAY = 3;
 
     final int source;
+    int mediaCenterSource;
+    long projectionConnection;
     String packageName = "";
     String appLabel = "";
     String title = "";
@@ -26,7 +28,8 @@ final class MediaTrack {
     long durationMs;
     long positionMs;
     /** elapsedRealtime when positionMs was sampled, so playback can be extrapolated. */
-    long positionAtMs = SystemClock.elapsedRealtime();
+    long positionAtMs;
+    float speed = 1f;
     boolean playing;
     /** Decoded artwork at the best resolution the source could give us. */
     Bitmap art;
@@ -41,11 +44,31 @@ final class MediaTrack {
     String artSearchQuery = "";
 
     MediaTrack(int source) {
-        this.source = source;
+        this(source, SystemClock.elapsedRealtime());
     }
 
+    MediaTrack(int source, long positionAtMs) {
+        this.source = source;
+        this.positionAtMs = positionAtMs;
+    }
+
+    /** Evidence for source selection while identifying metadata may still be in flight. */
     boolean hasTrack() {
-        return !title.isEmpty() || !artist.isEmpty() || art != null || !remoteArtUrl.isEmpty();
+        return playing || !album.isEmpty() || hasTrackDetails();
+    }
+
+    boolean hasTrackDetails() {
+        return hasTransportMetadata(this) || art != null || !remoteArtUrl.isEmpty();
+    }
+
+    /** A player may disappear or lose its metadata between a tap and delivery.
+     * Use the same requirement when publishing buttons and executing a command. */
+    static boolean hasTransportMetadata(MediaTrack track) {
+        return track != null && (!track.title.isEmpty() || !track.artist.isEmpty());
+    }
+
+    static float playbackSpeed(float value) {
+        return value > 0 && !Float.isInfinite(value) ? value : 1f;
     }
 
     boolean hasArtSource() {
@@ -55,7 +78,7 @@ final class MediaTrack {
     /** Position advanced to now, so the progress bar keeps moving between updates. */
     long currentPositionMs() {
         if (!playing) return positionMs;
-        long pos = positionMs + Math.max(0, SystemClock.elapsedRealtime() - positionAtMs);
+        long pos = positionMs + (long) (Math.max(0, SystemClock.elapsedRealtime() - positionAtMs) * (double) speed);
         if (durationMs > 0) pos = Math.min(pos, durationMs);
         return pos;
     }

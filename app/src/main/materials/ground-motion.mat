@@ -1,0 +1,63 @@
+material {
+    name : GroundMotion,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : false,
+    flipUV : false,
+    featureLevel : 1,
+    requires : [uv0],
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo],
+    parameters : [
+        { type : sampler2d, name : floorMap },
+        { type : float4, name : doors },
+        { type : float3, name : hatchGainContact }
+    ]
+}
+
+fragment {
+    // The seven tiles are registered to the same floor. Each moving tile
+    // contains the whole body at half travel (RG) and full travel (BA).
+    vec2 panelOpacity(vec4 poses, vec2 closed, float level) {
+        vec2 value = mix(closed, poses.rg, min(level * 2.0, 1.0));
+        return mix(value, poses.ba, max(0.0, level * 2.0 - 1.0));
+    }
+
+    void blendPanel(highp vec2 uv, highp float tile, float level, float commonLevel,
+                    vec2 closed, inout vec2 darken, inout vec2 lighten) {
+        if (level <= commonLevel) return;
+        vec4 poses = texture(materialParams_floorMap, uv + vec2(0.0, tile / 7.0));
+        vec2 change = panelOpacity(poses, closed, level) - panelOpacity(poses, closed, commonLevel);
+        // Overlapping projections share the same underlying body.
+        darken = max(darken, change);
+        lighten = min(lighten, change);
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        highp vec2 uv = clamp(getUV0(), 0.5 / 128.0, 1.0 - 0.5 / 128.0);
+        uv.y /= 7.0;
+        vec2 closed = texture(materialParams_floorMap, uv).rg;
+        vec4 doors = materialParams.doors;
+        vec3 settings = materialParams.hatchGainContact;
+        vec2 darken = vec2(0.0), lighten = vec2(0.0);
+        float least = min(min(doors.x, doors.y), min(doors.z, doors.w));
+        float most = max(max(doors.x, doors.y), max(doors.z, doors.w));
+        if (most > least) {
+            blendPanel(uv, 1.0, doors.x, least, closed, darken, lighten);
+            blendPanel(uv, 2.0, doors.y, least, closed, darken, lighten);
+            blendPanel(uv, 3.0, doors.z, least, closed, darken, lighten);
+            blendPanel(uv, 4.0, doors.w, least, closed, darken, lighten);
+        }
+        if (least > 0.0) {
+            // Start with all four doors at their common travel. The individual
+            // tiles contribute only what changes beyond that travel.
+            vec4 poses = texture(materialParams_floorMap, uv + vec2(0.0, 6.0 / 7.0));
+            vec2 change = panelOpacity(poses, closed, least) - closed;
+            darken += max(vec2(0.0), change);
+            lighten += min(vec2(0.0), change);
+        }
+        blendPanel(uv, 5.0, settings.x, 0.0, closed, darken, lighten);
+        vec2 opacity = clamp((closed + darken + lighten) * settings.y * vec2(1.0, settings.z), 0.0, 1.0);
+        material.baseColor = vec4(0.0, 0.0, 0.0, opacity.x + (1.0 - opacity.x) * opacity.y);
+    }
+}

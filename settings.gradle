@@ -12,6 +12,17 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        exclusiveContent {
+            forRepository {
+                ivy {
+                    name = "DracoSource"
+                    url = uri("https://codeload.github.com/google/draco/tar.gz")
+                    patternLayout { artifact "[revision]" }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeModule("com.google.draco", "source") }
+        }
     }
 }
 

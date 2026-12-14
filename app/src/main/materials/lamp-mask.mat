@@ -1,0 +1,28 @@
+material {
+    name : LampMask,
+    shadingModel : unlit,
+    blending : opaque,
+    colorWrite : true,
+    depthWrite : true,
+    depthCulling : true,
+    culling : none,
+    featureLevel : 1,
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo],
+    parameters : [
+        { type : float, name : level },
+        { type : float3, name : running, precision : high }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float level = materialParams.level;
+        if (level < 0.0) {
+            // A single primitive can span both DRLs on the GT.
+            level = getUserWorldPosition().z >= materialParams.running.z
+                ? materialParams.running.y : materialParams.running.x;
+        }
+        material.baseColor = vec4(vec3(level), 1.0);
+    }
+}

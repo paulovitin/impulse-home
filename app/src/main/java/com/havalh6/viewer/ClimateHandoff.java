@@ -62,11 +62,22 @@ final class ClimateHandoff {
     /** Handed to Impulse purely so it can watch this process die. */
     private final Binder token = new Binder();
 
-    private final Messenger replyTo = new Messenger(new Handler(Looper.getMainLooper(), message -> {
-        if (message.what != MSG_CLIMATE_CONTROL_STATE) return false;
-        setActive(message.arg1 == 1);
-        return true;
-    }));
+    // Each TAKE gets a distinct reply endpoint. Messages already queued by a previous
+    // service connection or foreground interval cannot grant or revoke the new lease.
+    static final class Replies {
+        private Object current;
+
+        Object begin() { return current = new Object(); }
+        void invalidate() { current = null; }
+        boolean accepts(Object ticket) { return ticket != null && ticket == current; }
+    }
+
+    private final Replies replies = new Replies();
+
+    private void forgetGrant() {
+        replies.invalidate();
+        setActive(false);
+    }
 
     private static final long FIRST_RETRY_MS = 2000L;
     private static final long MAX_RETRY_MS = 60000L;
@@ -98,7 +109,9 @@ final class ClimateHandoff {
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder service) {
+            forgetGrant();
             impulse = new Messenger(service);
+            retryDelayMs = FIRST_RETRY_MS;
             requestControl();
         }
 
@@ -107,7 +120,7 @@ final class ClimateHandoff {
             // Impulse's process died. The binding survives, so Android calls onServiceConnected
             // again when it comes back; we only stop believing we own the popup meanwhile.
             impulse = null;
-            setActive(false);
+            forgetGrant();
         }
 
         @Override
@@ -118,14 +131,16 @@ final class ClimateHandoff {
             // inert. Rebind on a backoff.
             Log.w(TAG, "Impulse binding died (upgrade or uninstall); will rebind");
             impulse = null;
-            setActive(false);
+            forgetGrant();
             rebindLater();
         }
 
         @Override
         public void onNullBinding(ComponentName name) {
             Log.w(TAG, "Impulse climate bridge returned no binder");
-            setActive(false);
+            impulse = null;
+            forgetGrant();
+            rebindLater();
         }
     };
 
@@ -147,7 +162,14 @@ final class ClimateHandoff {
         start();
     };
 
+    static boolean supportsPackage(String packageName) {
+        // Only the original viewer can bind without a capability check.
+        return ImpulseViewerAccess.registered(packageName);
+    }
+
     void start() {
+        if (!supportsPackage(context.getPackageName())
+                && MainActivity.resolveVehicleAccess(context) != ImpulseViewerAccess.ALLOWED) return;
         stopped = false;
         if (bound) return;
         Intent intent = new Intent(ACTION_CLIMATE_BRIDGE).setPackage(IMPULSE_PACKAGE);
@@ -161,27 +183,19 @@ final class ClimateHandoff {
             // No Impulse on this car, or a build without the bridge. The car keeps its own popup,
             // and we look again later in case it is installed or upgraded meanwhile.
             Log.w(TAG, "Impulse climate bridge unavailable; leaving the OEM A/C popup alone");
-            setActive(false);
+            forgetGrant();
             rebindLater();
-        } else {
-            retryDelayMs = FIRST_RETRY_MS;
         }
     }
 
     void stop() {
-        if (impulse != null) {
-            try {
-                impulse.send(Message.obtain(null, MSG_RELEASE_CLIMATE_CONTROL));
-            } catch (RemoteException e) {
-                Log.w(TAG, "Could not release the climate lease: " + e.getMessage());
-            }
-        }
+        releaseControl();
         stopped = true;
         handler.removeCallbacks(rebind);
         handler.removeCallbacks(releaseForBackground);
         unbindQuietly();
         impulse = null;
-        setActive(false);
+        forgetGrant();
     }
 
     private void unbindQuietly() {
@@ -195,21 +209,8 @@ final class ClimateHandoff {
     }
 
     /**
-     * The page is up and can draw its own popup. Only now is it right to take the OEM A/C app
-     * away: asking at onCreate suppressed the car's popup through the whole ~15 s cold start,
-     * when a button press would have raised our popup behind a loading screen - i.e. no A/C panel
-     * at all. Called from revealLauncherStrip(), which the page drives.
-     */
-    /**
-     * Takes the lease while this activity is in front and gives it back when it is not.
-     *
-     * A minimised viewer cannot show its own popup: Chromium stops servicing a hidden WebView, so
-     * with the OEM app suppressed a press on the A/C controls produced NO panel at all - reported
-     * from the car 2026-09-23. The car owning its popup is the right fallback whenever we are not
-     * the app on screen.
-     *
-     * The release is delayed slightly so ordinary app-switching does not disable and re-enable a
-     * system package on every pause; coming back cancels it.
+     * Keep the OEM A/C popup available throughout startup and while the dashboard is hidden.
+     * A short delay prevents repeated handoffs during quick app switches.
      */
     void setForeground(boolean value) {
         if (foreground == value) return;
@@ -218,6 +219,8 @@ final class ClimateHandoff {
         if (value) {
             requestControl();
         } else {
+            // The remote hold has a grace period. Local presentation ends immediately.
+            forgetGrant();
             handler.postDelayed(releaseForBackground, BACKGROUND_RELEASE_DELAY_MS);
         }
     }
@@ -231,7 +234,9 @@ final class ClimateHandoff {
     private void releaseControl() {
         if (impulse == null) return;
         try {
-            impulse.send(Message.obtain(null, MSG_RELEASE_CLIMATE_CONTROL));
+            Message message = Message.obtain(null, MSG_RELEASE_CLIMATE_CONTROL);
+            message.getData().putBinder(KEY_TOKEN, token);
+            impulse.send(message);
         } catch (RemoteException e) {
             Log.w(TAG, "Could not hand the climate lease back: " + e.getMessage());
         }
@@ -252,12 +257,17 @@ final class ClimateHandoff {
         data.putParcelable(EXTRA_CALLER, callerToken);
         data.putBinder(KEY_TOKEN, token);
         message.setData(data);
-        message.replyTo = replyTo;
+        Object ticket = replies.begin();
+        message.replyTo = new Messenger(new Handler(Looper.getMainLooper(), reply -> {
+            if (reply.what != MSG_CLIMATE_CONTROL_STATE) return false;
+            if (replies.accepts(ticket)) setActive(reply.arg1 == 1);
+            return true;
+        }));
         try {
             impulse.send(message);
         } catch (RemoteException e) {
             Log.w(TAG, "Could not request the climate lease: " + e.getMessage());
-            setActive(false);
+            forgetGrant();
         }
     }
 

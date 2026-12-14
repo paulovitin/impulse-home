@@ -1,0 +1,62 @@
+material {
+    name : WheelShutter,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : false,
+    depthCulling : true,
+    culling : none,
+    flipUV : false,
+    featureLevel : 1,
+    requires : [uv0],
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo],
+    parameters : [
+        { type : sampler2d, name : sharpRim },
+        { type : sampler2d, name : bakedRim },
+        { type : sampler2d, name : rimLight },
+        { type : float3, name : shutter },
+        { type : float4, name : lightFrame }
+    ]
+}
+
+fragment {
+    mediump vec4 toCoverage(mediump vec4 texel) {
+        return vec4(texel.rgb * texel.a, texel.a);
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        highp vec2 uv = getUV0();
+        highp vec2 point = uv - 0.5;
+        mediump vec4 base = vec4(0.0);
+        mediump float opacity = materialParams.shutter.x;
+        mediump float shutterMix = materialParams.shutter.y;
+        highp float shutterArc = materialParams.shutter.z;
+        if (shutterMix < 1.0) {
+            base = toCoverage(texture(materialParams_bakedRim, uv));
+        }
+        if (shutterMix > 0.001) {
+            mediump vec4 sum = vec4(0.0);
+            for (int i = 0; i < 12; ++i) {
+                highp float angle = (float(i) / 11.0 - 0.5) * shutterArc;
+                highp float c = cos(angle);
+                highp float s = sin(angle);
+                sum += texture(materialParams_sharpRim, mat2(c, s, -s, c) * point + 0.5);
+            }
+            base = mix(base, sum / 12.0, shutterMix);
+        }
+        mediump float baseGain = materialParams.lightFrame.z;
+        if (baseGain > 0.0) {
+            highp float c = materialParams.lightFrame.x;
+            highp float s = materialParams.lightFrame.y;
+            mediump vec3 ratio = texture(materialParams_rimLight, mat2(c, s, -s, c) * point + 0.5).rgb;
+            base.rgb = min(vec3(base.a), base.rgb * (ratio * (255.0 / 64.0)) * baseGain);
+        }
+        // Only replace the centre of the hidden hub. Spoke and tyre gaps still show through.
+        if (materialParams.lightFrame.w > 0.5 && dot(point, point) <= 0.18 * 0.18) {
+            base.rgb += vec3(0.00304, 0.00304, 0.00335) * (1.0 - base.a);
+            base.a = 1.0;
+        }
+        material.baseColor = base * opacity;
+        if (material.baseColor.a < 0.02) discard;
+    }
+}

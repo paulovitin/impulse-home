@@ -137,6 +137,7 @@ final class TripEngine {
     // TripRecorder re-primes them from the last stored trip after a restart (primeParked).
     private double parkedFuelPct = Double.NaN;
     private double parkedSoc = Double.NaN;
+    private boolean awaitingParkedSoc;
     private double parkedLat = Double.NaN;
     private double parkedLon = Double.NaN;
     private long parkedAt;
@@ -256,6 +257,14 @@ final class TripEngine {
             case KEY_SOC: {
                 double v = TripSignals.parseNumber(raw);
                 if (TripSignals.inRange(v, 0, 100)) {
+                    // The startup snapshot publishes READY, speed, then SOC.
+                    // Only the first stationary reading may describe the previous stop.
+                    if (awaitingParkedSoc && !Double.isNaN(parkedSoc)
+                            && Boolean.TRUE.equals(ready) && kmh == 0
+                            && st.maxKmh == 0 && resumedAt > 0 && t - resumedAt <= LEVEL_SETTLE_MS) {
+                        openCandidate(false, parkedSoc, v, parkedAt, parkedLat, parkedLon, t, CHARGE_MIN_PCT);
+                    }
+                    awaitingParkedSoc = false;
                     soc = v;
                     if (st.open) {
                         if (Double.isNaN(st.socStart)) st.socStart = v;
@@ -345,7 +354,10 @@ final class TripEngine {
      */
     void primeParked(double fuelPctAtEnd, double socAtEnd, double atLat, double atLon, long at) {
         if (Double.isNaN(parkedFuelPct)) parkedFuelPct = fuelPctAtEnd;
-        if (Double.isNaN(parkedSoc)) parkedSoc = socAtEnd;
+        if (Double.isNaN(parkedSoc)) {
+            parkedSoc = socAtEnd;
+            awaitingParkedSoc = !st.open && ready == null && Double.isNaN(soc) && !Double.isNaN(socAtEnd);
+        }
         if (Double.isNaN(parkedLat)) {
             parkedLat = atLat;
             parkedLon = atLon;
@@ -354,6 +366,7 @@ final class TripEngine {
     }
 
     private void park(long t) {
+        awaitingParkedSoc = false;
         flushCandidates();
         // A level not read yet this session keeps what primeParked supplied.
         if (!Double.isNaN(fuelPct)) parkedFuelPct = fuelPct;
@@ -455,6 +468,7 @@ final class TripEngine {
         flushCandidates();
         parkedFuelPct = Double.NaN;
         parkedSoc = Double.NaN;
+        awaitingParkedSoc = false;
         resumedAt = 0;
     }
 

@@ -79,18 +79,10 @@ final class TripMapRenderer {
     Result render(long startMs, double[] lats, double[] lons) throws Exception {
         int n = Math.min(lats.length, lons.length);
         if (n < 2) return null;
-        double minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
-        for (int i = 0; i < n; i++) {
-            minLat = Math.min(minLat, lats[i]);
-            maxLat = Math.max(maxLat, lats[i]);
-            minLon = Math.min(minLon, lons[i]);
-            maxLon = Math.max(maxLon, lons[i]);
-        }
-        int z = TripMapMath.fitZoom(minLat, maxLat, minLon, maxLon, WIDTH, HEIGHT, PAD, MIN_ZOOM, MAX_ZOOM);
-        double cx = (TripMapMath.worldX(minLon, z) + TripMapMath.worldX(maxLon, z)) / 2;
-        double cy = (TripMapMath.worldY(minLat, z) + TripMapMath.worldY(maxLat, z)) / 2;
-        double ox = cx - WIDTH / 2.0;
-        double oy = cy - HEIGHT / 2.0;
+        TripMapMath.Frame frame = TripMapMath.snapshotFrame(lats, lons, WIDTH, HEIGHT, PAD, MIN_ZOOM, MAX_ZOOM);
+        int z = frame.zoom;
+        double ox = frame.x;
+        double oy = frame.y;
 
         Bitmap image = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(image);
@@ -104,7 +96,7 @@ final class TripMapRenderer {
         for (int ty = ty0; ty <= ty1; ty++) {
             if (ty < 0 || ty >= tiles) continue;
             for (int tx = tx0; tx <= tx1; tx++) {
-                Bitmap tile = tile(z, ((tx % tiles) + tiles) % tiles, ty);
+                Bitmap tile = tile(z, TripMapMath.wrapTileX(tx, z), ty);
                 if (tile == null) {
                     image.recycle();
                     return null;
@@ -136,7 +128,7 @@ final class TripMapRenderer {
     }
 
     /** A tile from the disk cache while fresh, else from the tile server. Null when unreachable. */
-    private Bitmap tile(int z, int x, int y) {
+    Bitmap tile(int z, int x, int y) {
         File cached = new File(tileCache, z + File.separator + x + File.separator + y + ".png");
         if (cached.isFile() && System.currentTimeMillis() - cached.lastModified() < TILE_MAX_AGE_MS) {
             Bitmap b = BitmapFactory.decodeFile(cached.getPath());
@@ -148,8 +140,9 @@ final class TripMapRenderer {
             conn.setRequestProperty("User-Agent", USER_AGENT);
             conn.setConnectTimeout(HTTP_TIMEOUT_MS);
             conn.setReadTimeout(HTTP_TIMEOUT_MS);
-            if (conn.getResponseCode() != 200) {
-                Log.w(TAG, "tile " + z + "/" + x + "/" + y + " HTTP " + conn.getResponseCode());
+            int status = conn.getResponseCode();
+            if (status != 200) {
+                Log.w(TAG, "map tile HTTP " + status);
                 return null;
             }
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -163,15 +156,22 @@ final class TripMapRenderer {
             if (b == null) return null;
             File dir = cached.getParentFile();
             if (dir != null && (dir.isDirectory() || dir.mkdirs())) {
-                try (OutputStream os = new FileOutputStream(cached)) {
-                    os.write(data);
+                File temporary = null;
+                try {
+                    temporary = File.createTempFile("tile-", ".tmp", dir);
+                    try (OutputStream os = new FileOutputStream(temporary)) {
+                        os.write(data);
+                    }
+                    temporary.renameTo(cached);
                 } catch (Exception ignored) {
                     // A cache that cannot be written only costs a refetch next time.
+                } finally {
+                    if (temporary != null) temporary.delete();
                 }
             }
             return b;
         } catch (Exception e) {
-            Log.w(TAG, "tile fetch failed: " + e.getMessage());
+            Log.w(TAG, "map tile unavailable");
             return null;
         } finally {
             if (conn != null) conn.disconnect();

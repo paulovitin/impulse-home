@@ -17,7 +17,7 @@ import java.lang.ref.WeakReference;
  * <em>draw</em> in y=0..60 (Impulse's CPU pill does) but its layer is 21000 vs
  * StatusBar 211000, so the bar still eats every tap. Accessibility overlays
  * sit above that bar; this service's only job is a transparent hit proxy that
- * forwards MotionEvents into {@link MainActivity}'s WebView.
+ * forwards MotionEvents into the native dashboard.
  */
 public final class DesktopSwitcherHitService extends AccessibilityService {
     private static final String TAG = "H6HitProxy";

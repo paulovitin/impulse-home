@@ -1,0 +1,26 @@
+material {
+    name : XrayArrow,
+    shadingModel : unlit,
+    blending : custom,
+    blendFunction : { srcRGB : one, dstRGB : oneMinusSrcAlpha, srcA : one, dstA : oneMinusSrcAlpha },
+    depthWrite : false,
+    depthCulling : false,
+    culling : back,
+    flipUV : false,
+    featureLevel : 1,
+    requires : [uv0],
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo],
+    parameters : [
+        { type : sampler2d, name : atlas }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // Glow rows have alpha <= .30 and add light without changing coverage.
+        // Solid white cone rows have alpha 1 and replace the destination.
+        vec4 tap = texture(materialParams_atlas, getUV0());
+        material.baseColor = vec4(tap.rgb * tap.a, step(0.5, tap.a));
+    }
+}

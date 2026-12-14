@@ -1,0 +1,41 @@
+material {
+    name : BatteryGlow,
+    shadingModel : unlit,
+    blending : opaque,
+    depthWrite : false,
+    depthCulling : false,
+    culling : none,
+    vertexDomain : device,
+    vertexDomainDeviceJittered : false,
+    featureLevel : 1,
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo],
+    parameters : [
+        { type : sampler2d, name : mask, precision : high },
+        { type : float2, name : texel, precision : high }
+    ]
+}
+
+fragment {
+    // Bilinear samples across adjacent texels soften the module edges.
+    highp float blur(highp vec2 uv, highp vec2 delta, highp float center) {
+        highp vec2 x = vec2(delta.x, 0.0);
+        highp vec2 y = vec2(0.0, delta.y);
+        highp float sum = center * 4.0;
+        sum += (texture(materialParams_mask, uv - x).r + texture(materialParams_mask, uv + x).r
+              + texture(materialParams_mask, uv - y).r + texture(materialParams_mask, uv + y).r) * 2.0;
+        sum += texture(materialParams_mask, uv - x - y).r + texture(materialParams_mask, uv + x - y).r
+             + texture(materialParams_mask, uv - x + y).r + texture(materialParams_mask, uv + x + y).r;
+        return sum * (1.0 / 16.0);
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        highp vec2 uv = getNormalizedViewportCoord().xy;
+        highp float center = texture(materialParams_mask, uv).r;
+        highp float energy = blur(uv, materialParams.texel * 1.5, center);
+        // Use the unblurred cell for color correction and leave the green
+        // halo additive around it. Ignore very dim coverage at the edge.
+        highp float core = center * smoothstep(0.08, 0.35, center) * 0.45;
+        material.baseColor = vec4(0.0, energy * 0.075, 0.0, core);
+    }
+}

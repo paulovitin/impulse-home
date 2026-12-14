@@ -1,0 +1,60 @@
+material {
+    name : LampStreak,
+    shadingModel : unlit,
+    blending : opaque,
+    colorWrite : true,
+    depthWrite : false,
+    depthCulling : false,
+    culling : none,
+    vertexDomain : device,
+    vertexDomainDeviceJittered : false,
+    featureLevel : 1,
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo],
+    parameters : [
+        { type : sampler2d, name : mask, precision : high },
+        { type : float, name : stepU, precision : high },
+        { type : float2, name : texel, precision : high },
+        { type : float, name : directional }
+    ]
+}
+
+fragment {
+    highp float streakSample(highp vec2 uv) {
+        // Only the white projector code crosses the directional threshold.
+        highp float level = texture(materialParams_mask, uv).r;
+        return level * max(0.0, level - 0.96);
+    }
+
+    mediump vec3 halo(highp vec2 uv) {
+        // Mask and filter have identical dimensions. Decode only at texel centers.
+        float code = texture(materialParams_mask, uv).r;
+        if (code < 0.125) return vec3(0.0);
+        if (code < 0.375) return vec3(1.0, 0.0, 0.0);
+        if (code < 0.625) return vec3(1.0, 0.45, 0.0);
+        if (code < 0.875) return vec3(0.5, 0.48, 0.42);
+        return vec3(1.0);
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // RenderTarget textures and the logical viewport share OpenGL's bottom-left origin.
+        highp vec2 uv = getNormalizedViewportCoord().xy;
+        highp vec2 stepUV = vec2(materialParams.stepU, 0.0);
+        highp float streak = 0.0;
+        // Recurrence for exp(-i * 0.13), matching the mobile 28-tap, 8-pixel shader.
+        const highp float decay = 0.8780954309205613;
+        if (materialParams.directional > 0.5) {
+            highp float weight = decay;
+            for (int i = 1; i <= 28; ++i) {
+                highp vec2 offset = float(i) * stepUV;
+                streak += (streakSample(uv - offset) + streakSample(uv + offset)) * weight;
+                weight *= decay;
+            }
+        }
+        highp vec2 dx = vec2(materialParams.texel.x, 0.0);
+        highp vec2 dy = vec2(0.0, materialParams.texel.y);
+        mediump vec3 glow = 0.04 * (halo(uv - dx) + halo(uv + dx) + halo(uv - dy) + halo(uv + dy));
+        float center = step(0.96, texture(materialParams_mask, uv).r);
+        material.baseColor = vec4(vec3(center) + glow + streak * 0.55 * vec3(0.22, 0.52, 1.0), 1.0);
+    }
+}

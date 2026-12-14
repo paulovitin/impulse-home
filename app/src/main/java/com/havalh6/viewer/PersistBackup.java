@@ -25,7 +25,7 @@ import java.nio.charset.StandardCharsets;
  * first thing that must happen is a restore, never a backup, or the empty state
  * overwrites the only copy. {@link #MARKER} in private files is that guard: it is
  * absent after an install or a data clear, and backups stay off until
- * {@link #restoreIfFresh} has run with the permission granted.
+ * the startup restore finishes or a late grant finds no shared trip data.
  *
  * <p>A file existing is not the same as it having the history. SQLite creates an
  * empty trips.db before storage permission is granted, and a later backup used
@@ -36,7 +36,8 @@ import java.nio.charset.StandardCharsets;
  */
 final class PersistBackup {
     private static final String TAG = "H6Persist";
-    static final String DIR = "HavalH6Viewer";
+    // Side-by-side installs must never overwrite one another's public backup.
+    static final String DIR = BuildConfig.BACKUP_DIRECTORY;
     private static final String SETTINGS = "settings.json";
     private static final String TRIPS = "trips.db";
     private static final String MARKER = "persist_restored";
@@ -61,12 +62,22 @@ final class PersistBackup {
         return marker(c).exists() && hasPermission(c);
     }
 
-    /** True when a restart would restore something: fresh install, backup present. */
-    static boolean restorePending(Context c) {
-        if (marker(c).exists()) return false;
-        return new File(dir(), TRIPS).isFile()
-                || new File(dir(), TRIPS + ".bak").isFile()
-                || new File(dir(), SETTINGS).isFile();
+    static boolean hasTripBackup(File directory) {
+        return new File(directory, TRIPS).isFile() || new File(directory, TRIPS + ".bak").isFile();
+    }
+
+    /** Only a trip import requires reopening the process-scoped database. */
+    static boolean tripRestorePending(Context c) {
+        return !marker(c).exists() && hasTripBackup(dir());
+    }
+
+    /** A late grant must never replace or reopen the recorder's live database. */
+    static synchronized void armIfNoTripBackup(Context c) {
+        if (marker(c).exists() || !hasPermission(c)
+                || !Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) return;
+        File directory = dir();
+        if ((directory.exists() && !directory.canRead()) || hasTripBackup(directory)) return;
+        markRestored(c);
     }
 
     /**
@@ -74,8 +85,7 @@ final class PersistBackup {
      * shared copy has more trips when the local one is empty, then absorbs both
      * shared copies into it. The marker stays off until that absorb kept every
      * trip, so the next launch tries again instead of backing an empty file up.
-     * Settings are restored by the page itself (it only takes them when its own
-     * localStorage is empty), so this only has to leave them readable.
+     * NativeDesktopView imports settings separately from the shared snapshot.
      */
     static synchronized void restoreIfFresh(Context c) {
         if (marker(c).exists() || !hasPermission(c)) return;
@@ -119,6 +129,10 @@ final class PersistBackup {
             Log.w(TAG, "trips.db restore failed", e);
             return; // leave the marker off: try again next launch
         }
+        markRestored(c);
+    }
+
+    private static void markRestored(Context c) {
         try {
             if (!marker(c).createNewFile() && !marker(c).exists()) Log.w(TAG, "marker not written");
         } catch (IOException e) {

@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="wheel_brake_depth">Profundidade do freio</string>
+    <string name="wheel_brake_depth_mm">"%1$s    %2$d mm"</string>
+    <string name="widget_vehicle_profile">PERFIL DO VEÍCULO</string>
+    <string name="widget_profile_code_hint">%1$s · TOQUE PARA PERSONALIZAR</string>
+    <string name="widget_profile_custom_paint">Personalizada</string>
+    <string name="camera_delete_slot">Excluir vista %1$d</string>
+    <string name="camera_save_on_desktop">Salvar nesta área de trabalho</string>
+    <string name="camera_saved">Salvo</string>
+    <string name="vehicle_no_plate">SEM PLACA</string>
+    <string name="vehicle_confirm">CONFIRMAR</string>
+    <string name="vehicle_waiting">CARREGANDO…</string>
+    <string name="vehicle_trim_selected">%1$s ✓</string>
     <string name="desktop_switcher_hit_description">Forwards taps on the desktop switcher in the Android status bar to the launcher.</string>
 </resources>

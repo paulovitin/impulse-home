@@ -1,0 +1,44 @@
+material {
+    name : XrayTire,
+    shadingModel : unlit,
+    blending : custom,
+    blendFunction : { srcRGB : one, dstRGB : one, srcA : zero, dstA : one },
+    culling : none,
+    depthWrite : false,
+    depthCulling : false,
+    flipUV : false,
+    featureLevel : 1,
+    requires : [uv0, color],
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo],
+    parameters : [
+        { type : float3, name : motion }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // The open cylinder has two visible sides. Keep the tyre underneath
+        // visible even when a chevron passes over the rim.
+        vec2 uv = getUV0();
+        vec3 motion = materialParams.motion;
+        float phase = (motion.x * uv.x + motion.y) * 8.0;
+        float x = fract(phase);
+        float y = abs(2.0 * uv.y - 1.0);
+        float edge = smoothstep(0.0, 0.22, 1.0 - y);
+        // The two sides of the arrow converge at the edge of the tread.
+        float left = mix(0.22, 0.96, y);
+        float right = mix(0.68, 0.96, y);
+        float aa = clamp(fwidth(phase) * 0.5, 0.01, 0.12);
+        float arrow = smoothstep(-aa, aa, min(x - left, right - x));
+        float strength = 0.75 * getColor().a * edge * mix(0.62, 1.0, arrow);
+        // The web shader mixes display colors before the final conversion to
+        // linear RGB. Bake both ends of its ramp to avoid a pow per fragment.
+        // Band = 70% brightness. Hybrid mixes in orange at 78% and 16%.
+        vec3 band = motion.x < 0.0 ? vec3(0.017, 0.448, 0.219) : vec3(0.074, 0.283, 0.448);
+        vec3 tip = motion.x < 0.0 ? vec3(0.033, 1.0, 0.479) : vec3(0.156, 0.624, 1.0);
+        band = mix(band, vec3(0.333, 0.082, 0.031), motion.z);
+        tip = mix(tip, vec3(0.235, 0.505, 0.694), motion.z);
+        material.baseColor = vec4(mix(band, tip, arrow) * strength, 1.0);
+    }
+}

@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Parcel;
+import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.InputStream;
@@ -29,7 +30,7 @@ import java.io.InputStream;
  */
 final class MediaCenterSource {
     interface Listener {
-        /** Called on the poll thread; {@code null} means MediaCenter has nothing to show. */
+        /** Published in connection order; {@code null} clears the selected source. */
         void onMediaCenterTrack(MediaTrack track);
     }
 
@@ -60,64 +61,100 @@ final class MediaCenterSource {
     private static final long POLL_MS = 1500;
 
     private Context appContext;
-    private Listener listener;
-    private Handler poll;
-    private ServiceConnection connection;
+    private volatile Listener listener;
+    private volatile Handler poll;
+    private Runnable tick;
+    private volatile ServiceConnection connection;
     private volatile IBinder serviceBinder;
     private volatile IBinder playBinder;
     private volatile int activeSource;
-    private boolean started;
+    private volatile boolean started;
+    private long bindingSince;
+    private long connectionVersion;
 
     /** Art is re-decoded only when the identity changes; polling runs every 1.5s. */
     private String cachedArtKey = "";
     private Bitmap cachedArt;
     private String lastLogged = "";
 
-    private final Runnable tick = new Runnable() {
-        @Override
-        public void run() {
-            try {
-                pollOnce();
-            } catch (Throwable t) {
-                Log.w(TAG, "MediaCenter poll failed", t);
-            }
-            if (poll != null) poll.postDelayed(this, POLL_MS);
-        }
-    };
-
-    void start(Context context, Listener listener) {
+    synchronized void start(Context context, Listener listener) {
         if (started) return;
         started = true;
         this.appContext = context.getApplicationContext();
         this.listener = listener;
         HandlerThread t = new HandlerThread("H6MediaCenter");
         t.start();
-        poll = new Handler(t.getLooper());
-        bind();
-        poll.post(tick);
+        Handler owner = new Handler(t.getLooper());
+        poll = owner;
+        tick = new Runnable() {
+            @Override public void run() {
+                if (poll != owner) return;
+                try {
+                    pollOnce(owner);
+                } catch (Throwable t) {
+                    Log.w(TAG, "MediaCenter poll failed", t);
+                }
+                if (poll == owner) owner.postDelayed(this, POLL_MS);
+            }
+        };
+        owner.post(tick);
     }
 
-    void stop() {
+    synchronized void stop() {
         started = false;
-        if (poll != null) poll.removeCallbacks(tick);
+        listener = null;
+        if (poll != null) {
+            poll.removeCallbacksAndMessages(null);
+            poll.getLooper().quitSafely();
+            poll = null;
+            tick = null;
+        }
         unbind();
+        cachedArtKey = "";
+        cachedArt = null;
     }
 
-    private void bind() {
-        if (connection != null || appContext == null) return;
+    private synchronized void ensureBound() {
+        if (!started || appContext == null) return;
+        // bindService is asynchronous. Allow an outstanding connection to
+        // finish before retrying, and let Android reconnect after a crash.
+        if (serviceBinder != null && serviceBinder.isBinderAlive()) return;
+        long now = SystemClock.elapsedRealtime();
+        if (connection != null && now - bindingSince < 3 * POLL_MS) return;
+        unbind();
+        bindingSince = now;
         connection = new ServiceConnection() {
             @Override
             public void onServiceConnected(ComponentName name, IBinder service) {
-                serviceBinder = service;
-                playBinder = null;
-                Log.w(TAG, "MediaCenter service connected");
+                synchronized (MediaCenterSource.this) {
+                    if (connection != this) return;
+                    connectionVersion++;
+                    serviceBinder = service;
+                    playBinder = null;
+                    activeSource = 0;
+                    Handler owner = poll;
+                    Runnable task = tick;
+                    // Queue behind the in-flight tick before replacing its timer.
+                    owner.post(() -> {
+                        if (connection != this) return;
+                        owner.removeCallbacks(task);
+                        owner.post(task);
+                    });
+                    Log.w(TAG, "MediaCenter service connected");
+                }
             }
 
             @Override
             public void onServiceDisconnected(ComponentName name) {
-                serviceBinder = null;
-                playBinder = null;
-                Log.w(TAG, "MediaCenter service disconnected");
+                disconnect(this, false);
+            }
+
+            @Override public void onBindingDied(ComponentName name) {
+                disconnect(this, true);
+            }
+
+            @Override public void onNullBinding(ComponentName name) {
+                disconnect(this, true);
             }
         };
         Intent intent = new Intent().setComponent(new ComponentName(PACKAGE, SERVICE_CLASS));
@@ -136,6 +173,19 @@ final class MediaCenterSource {
         }
     }
 
+    private synchronized void disconnect(ServiceConnection owner, boolean rebind) {
+        if (connection != owner) return;
+        connectionVersion++;
+        serviceBinder = null;
+        playBinder = null;
+        activeSource = 0;
+        cachedArtKey = "";
+        cachedArt = null;
+        bindingSince = SystemClock.elapsedRealtime();
+        if (rebind) unbind();
+        publish(null);
+    }
+
     private void unbind() {
         if (connection != null && appContext != null) {
             try {
@@ -143,35 +193,55 @@ final class MediaCenterSource {
             } catch (Throwable ignored) {}
         }
         connection = null;
+        activeSource = 0;
         serviceBinder = null;
         playBinder = null;
     }
 
-    private void pollOnce() {
-        IBinder play = resolvePlayBinder();
+    private void pollOnce(Handler owner) {
+        IBinder play = resolvePlayBinder(owner);
+        long version;
+        synchronized (this) {
+            if (poll != owner || play != playBinder) return;
+            version = connectionVersion;
+        }
         if (play == null) {
-            publish(null);
+            finishPoll(owner, version, null, 0, null);
             return;
         }
         Integer current = readInt(play, TX_GET_CURRENT_SOURCE);
         Integer currentAudio = readInt(play, TX_GET_CURRENT_AUDIO_SOURCE);
         int source = pickSource(current, currentAudio);
-        activeSource = source;
         if (source == 0) {
-            publish(null);
+            finishPoll(owner, version, play, 0, null);
             return;
         }
         MediaInfo info = readMediaInfo(play, source);
         PlayState state = readPlayState(play, source);
         if (info == null && state == null) {
-            publish(null);
+            finishPoll(owner, version, play, 0, null);
             return;
         }
-        publish(toTrack(source, info, state));
+        MediaTrack track = toTrack(source, info, state);
+        finishPoll(owner, version, play, source, track);
+    }
+
+    private synchronized void finishPoll(
+            Handler owner, long version, IBinder play, int source, MediaTrack track) {
+        if (poll != owner || connectionVersion != version || play != playBinder) return;
+        if (play != null && !play.isBinderAlive()) {
+            playBinder = null;
+            track = null;
+        }
+        activeSource = track == null ? 0 : source;
+        if (track != null) track.projectionConnection = version;
+        cachedArtKey = track == null ? "" : track.artKey;
+        cachedArt = track == null ? null : track.art;
+        publish(track);
     }
 
     /** Android Auto wins over USB; anything else (radio, BT, tuner) is left alone. */
-    private static int pickSource(Integer current, Integer currentAudio) {
+    static int pickSource(Integer current, Integer currentAudio) {
         if (isSource(current, SOURCE_ANDROID_AUTO) || isSource(currentAudio, SOURCE_ANDROID_AUTO)) {
             return SOURCE_ANDROID_AUTO;
         }
@@ -187,6 +257,7 @@ final class MediaCenterSource {
 
     private MediaTrack toTrack(int source, MediaInfo info, PlayState state) {
         MediaTrack track = new MediaTrack(MediaTrack.SRC_MEDIA_CENTER);
+        track.mediaCenterSource = source;
         // AA audio is MediaCenter source 402, but launching MediaCenter's MAIN
         // activity skips tracks. Name the projection app so the card raises
         // AapActivity instead (see launchAppForPackage).
@@ -205,6 +276,7 @@ final class MediaCenterSource {
         if (state != null) {
             track.playing = state.state == STATE_PLAYING;
             track.positionMs = Math.max(0, state.elapsedMs);
+            track.speed = state.speed;
         }
         track.remoteArtUrl = info != null && isHttp(info.imageUrl) ? info.imageUrl : "";
         String artKey = source + "|" + track.title + "|" + track.artist + "|" + track.album
@@ -219,8 +291,10 @@ final class MediaCenterSource {
     }
 
     private Bitmap resolveArt(String artKey, MediaInfo info) {
-        if (artKey.equals(cachedArtKey) && cachedArt != null && !cachedArt.isRecycled()) {
-            return cachedArt;
+        synchronized (this) {
+            if (artKey.equals(cachedArtKey) && cachedArt != null && !cachedArt.isRecycled()) {
+                return cachedArt;
+            }
         }
         // The parceled bitmap is whatever MediaCenter cached (often 256px); a
         // file/content URI decodes at full size, so take the bigger of the two.
@@ -232,8 +306,6 @@ final class MediaCenterSource {
                         || fromUri.getWidth() * fromUri.getHeight() > art.getWidth() * art.getHeight())) {
             art = fromUri;
         }
-        cachedArtKey = artKey;
-        cachedArt = art;
         return art;
     }
 
@@ -273,11 +345,17 @@ final class MediaCenterSource {
         if (l != null) l.onMediaCenterTrack(track);
     }
 
+    synchronized boolean canTransport(MediaTrack track) {
+        return playBinder != null && playBinder.isBinderAlive()
+                && track.projectionConnection == connectionVersion
+                && activeSource != 0 && activeSource == track.mediaCenterSource;
+    }
+
     /** @return true when the command reached MediaCenter. */
-    boolean setPlaying(boolean play) {
-        IBinder binder = resolvePlayBinder();
-        int source = activeSource;
-        if (binder == null || source == 0) return false;
+    synchronized boolean setPlaying(MediaTrack track, boolean play) {
+        if (!canTransport(track)) return false;
+        IBinder binder = playBinder;
+        int source = track.mediaCenterSource;
         Parcel data = Parcel.obtain();
         try {
             data.writeInterfaceToken(PLAY_DESCRIPTOR);
@@ -287,7 +365,6 @@ final class MediaCenterSource {
             Log.w(TAG, "MediaCenter " + (play ? "resume" : "pause") + " source=" + source + " sent=" + sent);
             return sent;
         } catch (Throwable t) {
-            playBinder = null;
             Log.w(TAG, "MediaCenter transport failed", t);
             return false;
         } finally {
@@ -295,17 +372,19 @@ final class MediaCenterSource {
         }
     }
 
-    private IBinder resolvePlayBinder() {
-        IBinder cached = playBinder;
-        if (cached != null && cached.isBinderAlive()) return cached;
-        playBinder = null;
-
-        IBinder service = serviceBinder;
-        if (service == null || !service.isBinderAlive()) {
-            serviceBinder = null;
-            unbind();
-            bind();
-            return null;
+    private IBinder resolvePlayBinder(Handler owner) {
+        IBinder service;
+        long version;
+        synchronized (this) {
+            if (poll != owner) return null;
+            if (playBinder != null && playBinder.isBinderAlive()) return playBinder;
+            playBinder = null;
+            service = serviceBinder;
+            if (service == null || !service.isBinderAlive()) {
+                ensureBound();
+                return null;
+            }
+            version = connectionVersion;
         }
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
@@ -315,9 +394,12 @@ final class MediaCenterSource {
             if (!service.transact(TX_QUERY_BINDER, data, reply, 0)) return null;
             reply.readException();
             IBinder resolved = reply.readStrongBinder();
-            if (resolved != null) {
-                playBinder = resolved;
-                Log.w(TAG, "MediaCenter play binder resolved");
+            synchronized (this) {
+                if (poll != owner || connectionVersion != version || serviceBinder != service) return null;
+                if (resolved != null) {
+                    playBinder = resolved;
+                    Log.w(TAG, "MediaCenter play binder resolved");
+                }
             }
             return resolved;
         } catch (Throwable t) {
@@ -338,7 +420,6 @@ final class MediaCenterSource {
             reply.readException();
             return reply.readInt();
         } catch (Throwable t) {
-            playBinder = null;
             return null;
         } finally {
             reply.recycle();
@@ -360,14 +441,13 @@ final class MediaCenterSource {
             state.state = reply.readInt();
             state.durationMs = Math.max(0, reply.readLong());
             reply.readLong();  // buffered position
-            reply.readFloat(); // speed
+            state.speed = MediaTrack.playbackSpeed(reply.readFloat());
             reply.readLong();  // tcp speed
             reply.readString(); // error
             state.elapsedMs = Math.max(0, reply.readLong());
             if (state.mediaSource != 0 && state.mediaSource != source) return null;
             return state;
         } catch (Throwable t) {
-            playBinder = null;
             Log.w(TAG, "MediaCenter play state read failed source=" + source, t);
             return null;
         } finally {
@@ -394,7 +474,6 @@ final class MediaCenterSource {
             if (mediaSource != 0 && mediaSource != source) return null;
             return MediaInfo.read(reply);
         } catch (Throwable t) {
-            playBinder = null;
             Log.w(TAG, "MediaCenter media info read failed source=" + source, t);
             return null;
         } finally {
@@ -418,6 +497,7 @@ final class MediaCenterSource {
         int state;
         long durationMs;
         long elapsedMs;
+        float speed;
     }
 
     /** Field order of com.beantechs.mediacenter.core_common.data.MediaInfo. */

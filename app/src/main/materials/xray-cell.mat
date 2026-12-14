@@ -1,0 +1,56 @@
+material {
+    name : XrayCell,
+    shadingModel : unlit,
+    blending : opaque,
+    culling : back,
+    featureLevel : 1,
+    variantFilter : [directionalLighting, dynamicLighting, shadowReceiver, skinning, vsm, fog, ssr, stereo],
+    variables : [cellPosition],
+    parameters : [
+        { type : float4, name : shape },
+        { type : float2, name : power },
+        { type : float, name : maskLevel }
+    ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        vec4 shape = materialParams.shape;
+        vec3 position = getPosition().xyz;
+        // The reference fills the recessed bevel with a green plane above it.
+        // Extend the lit upper face within the authored footprint to get that
+        // coverage from the same draw, including depth clipping by the lid.
+        float shoulder = smoothstep(shape.y - 0.019, shape.y, position.y);
+        float width = abs(position.z);
+        float expanded = min(shape.z - 0.001, width * (1.0 + shape.w * shoulder));
+        float z = sign(position.z) * mix(width, expanded, step(0.5, materialParams.power.y) * shoulder);
+        material.worldPosition += getWorldFromModelMatrix() * vec4(0.0, 0.0, z - position.z, 0.0);
+        position.z = z;
+        material.cellPosition.xyz = position;
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float level = materialParams.maskLevel;
+        if (level >= 0.0) {
+            material.baseColor = vec4(vec3(level), 1.0);
+            return;
+        }
+        vec4 shape = materialParams.shape;
+        vec3 position = variable_cellPosition.xyz;
+        vec2 e = abs(position.xz) * vec2(0.97, 1.10) - shape.xz * vec2(0.97, 1.10);
+        float distanceToEdge = max(e.x, e.y);
+        float t = (distanceToEdge + 0.024) / 0.016;
+        float rim = exp(-t * t) * (1.0 - smoothstep(0.003, 0.012, shape.y - position.y));
+        float gain = materialParams.power.x;
+        // Bound the highlight roll-off: the Web segments retain their hue at
+        // the crest of the charging wave while the separated bloom can grow.
+        float fill = 1.18 * gain / (gain + 0.40);
+        vec3 dark = vec3(0.006, 0.008, 0.011);
+        vec3 green = vec3(0.003, 1.0, 0.128);
+        vec3 color = dark + green * (fill * 0.82 + rim * min(gain, 1.3) * 0.20);
+        material.baseColor = vec4(color, 1.0);
+    }
+}
