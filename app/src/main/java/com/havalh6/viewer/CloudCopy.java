@@ -89,6 +89,8 @@ final class CloudCopy {
     /** The short code to type, if the phone's page asks for it. */
     private volatile String codeText = "";
     private volatile String codeQr = "";
+    /** The Wi-Fi the phone has to be on to open the code (startPaste); "" when any internet does. */
+    private volatile String near = "";
     private volatile int codeQrSize;
     private volatile String error = "";
     /** What holds a non-empty queue: "nowifi", "expired", "full", "recording", "driving" or "". */
@@ -186,7 +188,7 @@ final class CloudCopy {
             o.put("cloudOn", true).put("cloudAccount", account).put("cloudSince", autoFrom);
             if (spaceKnown) o.put("cloudUsed", spaceUsed).put("cloudSpace", spaceTotal);
         }
-        if ("login".equals(phase)) o.put("cloudQr", codeQr).put("cloudQrSize", codeQrSize).put("cloudCode", codeText);
+        if ("login".equals(phase)) o.put("cloudQr", codeQr).put("cloudQrSize", codeQrSize).put("cloudCode", codeText).put("cloudNear", near);
         if ("sending".equals(phase)) o.put("cloudDone", done).put("cloudTotal", total);
         if ("ready".equals(phase)) o.put("cloudWait", held);
         JSONObject trips;
@@ -369,7 +371,7 @@ final class CloudCopy {
 
     /** This build has the keys to sign in there (local.properties; see trips-and-recordings.md, step 11). */
     private static boolean can(String who) {
-        if ("gdrive".equals(who) && !BuildConfig.DRIVE_TV_CLIENT_ID.isEmpty()) return true;
+        if (!("dropbox".equals(who) ? BuildConfig.DROPBOX_APP_KEY : BuildConfig.DRIVE_TV_CLIENT_ID).isEmpty()) return true;
         return !BuildConfig.CLOUD_RELAY_URL.isEmpty()
                 && !("dropbox".equals(who) ? BuildConfig.DROPBOX_APP_KEY : BuildConfig.DRIVE_CLIENT_ID).isEmpty();
     }
@@ -381,6 +383,7 @@ final class CloudCopy {
         code = null;
         codeQr = "";
         codeText = "";
+        near = "";
         byCode = false;
         if (!BuildConfig.CLOUD_RELAY_URL.isEmpty() && !store().id.isEmpty()) {
             CloudLogin l = new CloudLogin(BuildConfig.CLOUD_RELAY_URL, who);
@@ -393,6 +396,8 @@ final class CloudCopy {
             Object mine = new Object();
             code = mine;
             worker.execute(() -> startDevice(mine));
+        } else if ("dropbox".equals(who) && !BuildConfig.DROPBOX_APP_KEY.isEmpty()) {
+            startPaste();
         } else {
             error = "nokey-" + who;
         }
@@ -404,6 +409,53 @@ final class CloudCopy {
         codeQrSize = qr.size + 8;
         codeUntil = SystemClock.elapsedRealtime() + ms;
         code = l;
+    }
+
+    /** Dropbox without the sign-in page: the car serves the phone one to paste the code into. */
+    private void startPaste() {
+        java.net.InetAddress at = TripExportLink.nearbyAddress(app);
+        if (at == null) {
+            error = "nowifi";
+            return;
+        }
+        String name = joinedName();
+        try {
+            CloudPaste p = new CloudPaste(at, BuildConfig.DROPBOX_APP_KEY);
+            near = name.isEmpty() ? "do carro" : name;
+            show(p, p.url, CloudLogin.TTL_MS);
+            login = "login";
+            p.serve(() -> {
+                if (current(p) && SystemClock.elapsedRealtime() > codeUntil) fail("expired", null);
+                return current(p);
+            }, c -> {
+                try {
+                    return worker.submit(() -> pasted(p, c)).get(60, TimeUnit.SECONDS);
+                } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                    return false;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            });
+        } catch (IOException e) {
+            error = "nowifi";
+            Log.w(TAG, "paste page: " + e.getMessage());
+        }
+    }
+
+    /** Worker thread. A code that does not serve leaves the page open for another. */
+    private boolean pasted(CloudPaste p, String c) {
+        if (!current(p)) return false;
+        try {
+            signedIn(p, store().exchangePasted(CloudCopy::anyNetwork, p.verifier, c));
+            return refresh != null && login.isEmpty();
+        } catch (CloudStore.Refused e) {
+            error = "badcode";
+            Log.w(TAG, "pasted code: " + e.getMessage());
+        } catch (IOException e) {
+            error = "network";
+        }
+        return false;
     }
 
     private void startDevice(Object mine) {

@@ -47,7 +47,7 @@ final class CloudLogin {
         }
     }
 
-    private static String random() {
+    static String random() {
         byte[] b = new byte[32];
         new SecureRandom().nextBytes(b);
         return base64(b);

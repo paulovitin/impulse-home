@@ -220,6 +220,13 @@ final class TripExportLink {
         return out;
     }
 
+    /** Where a phone beside the car can reach it: the network the unit joined, else its hotspot; null with neither. */
+    static InetAddress nearbyAddress(Context c) {
+        int joined = clientIp(c);
+        for (InetAddress a : wifiAddresses()) if (joined != 0 && ipv4(a) == joined) return a;
+        return hotspotAddress(c);
+    }
+
     /** The hotspot's own address: the Wi-Fi one that is not the network the unit joined. Null when it is off. */
     private static InetAddress hotspotAddress(Context c) {
         int joined = clientIp(c);

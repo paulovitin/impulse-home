@@ -45897,6 +45897,7 @@ class Component extends DCLogic {
     if (key === 'denied') return 'O acesso foi recusado no celular.';
     if (key === 'expired') return 'O código expirou. Tente de novo.';
     if (key === 'network') return 'O carro está sem internet.';
+    if (key === 'nowifi') return 'Ligue o Wi-Fi do carro.';
     if (key === 'rejected') return 'A conta recusou esta versão.';
     return '';
   }
@@ -48845,8 +48846,9 @@ class Component extends DCLogic {
     if (phase === 'login') {
       v.qr = rec.cloudQr || '';
       v.code = rec.cloudCode || '';
-      v.note = 'Aponte a câmera e entre na sua conta';
-      v.state = rec.cloudError === 'network' ? 'Sem internet' : 'Aguardando';
+      const near = rec.cloudNear || '';
+      v.note = near ? 'Com o celular no Wi-Fi ' + near + ', aponte a câmera' : 'Aponte a câmera e entre na sua conta';
+      v.state = { network: 'Sem internet', badcode: 'Código recusado' }[rec.cloudError] || 'Aguardando';
       return v;
     }
     if (d.state === 'none') { v.state = 'Sem vídeo'; return v; }

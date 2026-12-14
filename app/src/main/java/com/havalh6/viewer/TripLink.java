@@ -164,7 +164,7 @@ final class TripLink {
         }
     }
 
-    private static String line(InputStream in) throws IOException {
+    static String line(InputStream in) throws IOException {
         StringBuilder b = new StringBuilder();
         for (int c; (c = in.read()) != '\n'; ) {
             if (c < 0 || b.length() >= MAX_LINE) throw new IOException("request");
@@ -180,7 +180,7 @@ final class TripLink {
         out.flush();
     }
 
-    private static void head(OutputStream out, String status, String type, long length, String extra) throws IOException {
+    static void head(OutputStream out, String status, String type, long length, String extra) throws IOException {
         out.write(("HTTP/1.1 " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + length
                 + "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n"
                 + "Connection: close\r\n" + extra + "\r\n").getBytes(StandardCharsets.US_ASCII));

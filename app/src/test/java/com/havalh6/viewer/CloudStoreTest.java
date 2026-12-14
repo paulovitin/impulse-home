@@ -84,6 +84,37 @@ public class CloudStoreTest {
     }
 
     @Test
+    public void signsInWithAPastedCode() throws IOException {
+        DropboxClient d = new DropboxClient(google.url, google.url, "id", "");
+        CloudStore.Tokens t = d.exchangePasted(net, "verifier", "code-1");
+        assertEquals("1/refresh", t.refresh);
+        assertEquals("client_id=id&code=code-1&code_verifier=verifier&grant_type=authorization_code", google.lastBody);
+        assertTrue(CloudPaste.authorize("id", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+                .endsWith("&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"));
+
+        String[] got = {null};
+        CloudPaste.Taker taker = c -> {
+            got[0] = c;
+            return c.startsWith("good");
+        };
+        assertTrue(ask("/tok/", taker).contains("href=\"https://dbx?a=1&amp;b=2\""));
+        assertTrue(ask("/other/?code=good-aaaaaaaaaaaaaaaa", taker).startsWith("HTTP/1.1 404"));
+        assertNull(got[0]);
+        assertTrue(ask("/tok/?code=short", taker).contains("serviu"));
+        assertNull("not worth a request", got[0]);
+        assertTrue(ask("/tok/?code=bad-aaaaaaaaaaaaaaaaa", taker).contains("serviu"));
+        assertTrue(ask("/tok/?code=+good-aaaaaaaaaaaaaaaa%0A", taker).contains("Conectado"));
+        assertEquals("good-aaaaaaaaaaaaaaaa", got[0]);
+    }
+
+    private static String ask(String path, CloudPaste.Taker taker) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        CloudPaste.answer(new java.io.ByteArrayInputStream(("GET " + path + " HTTP/1.1\r\nHost: x\r\n\r\n").getBytes("UTF-8")),
+                out, "tok", "https://dbx?a=1&b=2", taker);
+        return out.toString("UTF-8");
+    }
+
+    @Test
     public void hashesAsTheRelayDoes() {
         // RFC 7636, appendix B.
         assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", CloudLogin.hash("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
@@ -375,7 +406,7 @@ public class CloudStoreTest {
                 else answer(s, 428, "", "{\"error\": \"authorization_pending\"}");
             } else if (path.equals("/take")) {
                 answer(s, 200, "", taken);
-            } else if (path.equals("/token") && lastBody.contains("grant_type=authorization_code")) {
+            } else if (path.endsWith("/token") && lastBody.contains("grant_type=authorization_code")) {
                 answer(s, 200, "", "{\"access_token\": \"access-1\", \"expires_in\": 3920, \"refresh_token\": \"1/refresh\", \"token_type\": \"Bearer\"}");
             } else if (path.equals("/token")) {
                 if (revoked || !lastBody.contains("client_secret=s3cret")) answer(s, 400, "", "{\"error\": \"invalid_grant\"}");

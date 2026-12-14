@@ -239,7 +239,7 @@ Phone, after the car:
       (requests), `CloudUpload` (one trip, resumable), `CloudCopy` (account, queue, networks). The
       file is the same MP4 as above, trip data included, in a folder "Impulse" on Drive or the app's
       own folder elsewhere. On Drive the scope is `drive.file`: only files the app made.
-    - **Sign-in page** (`relay/`, on a public address). It sends the phone to the provider and holds
+    - **Sign-in page** (`relay/`, optional and not published; see "Signing in" below). It sends the phone to the provider and holds
       the one-time code, at most 10 minutes, until the car takes it. The QR code carries only hashes:
       the car keeps the key that collects the code and the verifier that makes it usable, so neither
       the page nor someone who photographs the screen can use it. No token, video or trip goes there.
@@ -253,15 +253,20 @@ Phone, after the car:
     - The access token and the queue are in the app's private storage. Desconectar withdraws the
       access at the provider and forgets the account, except a hash of it with the list of trips
       sent, so connecting it again does not send them twice.
-    - **Keys.** The repository is public, so none are in it: `cloud.relayUrl`, `drive.clientId`,
-      `drive.clientSecret` and the other provider's key in `local.properties` or the environment
-      (`app/build.gradle`). The Google client is of type "Web application" with the page's `/done` as
-      redirect; its consent screen must be published (in "Testing", Google ends every sign-in after 7
-      days). Without them the dialog says the provider is not available.
-    - **Without the sign-in page** Drive still connects, with a second client (`google.drive.clientId`
-      and `google.drive.clientSecret`, type "TVs and limited input devices"): the QR code opens
-      Google's own page and a short code is shown, to type if the page does not fill it in. The other
-      provider has no such way, so it needs the page. An access is renewed by the client that got it.
+    - **Signing in, with no page of ours on the internet** (owner, 2026-12-14). The repository is
+      public, so the keys are in `local.properties` or the environment only (`app/build.gradle`);
+      without them the card says Indisponível.
+      - *Drive:* `google.drive.clientId` and `google.drive.clientSecret`, type "TVs and limited input
+        devices". The QR code opens Google's own page and a short code is shown, to type if the page
+        does not fill it in. The consent screen must be published: in "Testing", Google ends every
+        sign-in after 7 days.
+      - *Dropbox:* `dropbox.appKey` alone (no secret: PKCE), app type "App folder", permissions
+        `account_info.read`, `files.metadata.read`, `files.content.write`. It has no short code, so the
+        car serves the phone a page (`CloudPaste`) to open Dropbox and paste its long code into. The
+        phone must be on the Wi-Fi the car joined, or on the car's own; the dialog names it.
+    - **The sign-in page** (`relay/`, not published) is optional: with `cloud.relayUrl`,
+      `drive.clientId` and `drive.clientSecret` (a "Web application" client) set, both providers use
+      it instead and nothing is pasted. An access is renewed by the client that got it.
     - Tested against fake servers (`CloudStoreTest`, `scripts/test-login-relay.mjs`), not yet with a
       real account or in the car.
 12. **Web app shell**: installed from a static https page that holds no data; "Baixar do carro"

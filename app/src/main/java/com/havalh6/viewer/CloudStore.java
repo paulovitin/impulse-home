@@ -87,8 +87,16 @@ abstract class CloudStore {
 
     /** Refused with {@code invalid_grant}: access was withdrawn or ran out, sign in again. */
     Tokens refresh(Net net, String refreshToken) throws IOException {
-        return tokens(form(net, tokenUrl, "client_id", id, "client_secret", secret,
+        return tokens(secret.isEmpty() ? form(net, tokenUrl, "client_id", id,
+                "refresh_token", refreshToken, "grant_type", "refresh_token")
+                : form(net, tokenUrl, "client_id", id, "client_secret", secret,
                 "refresh_token", refreshToken, "grant_type", "refresh_token"));
+    }
+
+    /** The same for a code the driver pasted ({@link CloudPaste}): no redirect, and the verifier stands in for a secret. */
+    Tokens exchangePasted(Net net, String verifier, String code) throws IOException {
+        return lasting(form(net, tokenUrl, "client_id", id, "code", code,
+                "code_verifier", verifier, "grant_type", "authorization_code"));
     }
 
     private static Tokens tokens(String r) throws IOException {
