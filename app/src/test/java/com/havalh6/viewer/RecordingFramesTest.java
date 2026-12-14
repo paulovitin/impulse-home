@@ -20,6 +20,14 @@ public class RecordingFramesTest {
     }
 
     @Test
+    public void aPageHoldsOnlyTheFramesNotSentYet() {
+        List<String> urls = java.util.Arrays.asList("a", "b", "c");
+        assertEquals("{\"state\":\"busy\",\"frames\":[\"a\",\"b\",\"c\"]}", RecordingFrames.page(false, urls, 0));
+        assertEquals("{\"state\":\"busy\",\"frames\":[\"c\"]}", RecordingFrames.page(false, urls, 2));
+        assertEquals("{\"state\":\"done\",\"frames\":[]}", RecordingFrames.page(true, urls, 3));
+    }
+
+    @Test
     public void noLengthNoFrames() {
         assertTrue(RecordingFrames.spread(new long[]{}, 12).isEmpty());
         assertTrue(RecordingFrames.spread(new long[]{0, -5}, 12).isEmpty());

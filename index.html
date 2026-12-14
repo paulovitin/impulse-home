@@ -48319,7 +48319,7 @@ class Component extends DCLogic {
     };
   }
 
-  /** Still frames of these recordings (native reads them off its own thread): {state, frames}. */
+  /** Still frames of these recordings, filling in as native reads them: {state, frames}. */
   _tripFrames(ids) {
     const all = this._tmFrames || (this._tmFrames = {});
     this._tmWant = ids;
@@ -48338,13 +48338,21 @@ class Component extends DCLogic {
     const all = this._tmFrames;
     // Another trip is on screen, or the manager closed: this one is asked for again when it comes back.
     if (this._unmounted || !this._tripMgrOn() || this._tmWant !== ids) { delete all[ids]; return; }
+    const set = all[ids];
+    const had = set.frames.length;
     let r = null;
-    try { r = JSON.parse(this._recorderBridge().recordingFrames(ids)); } catch (e) {}
-    if (r && r.state === 'busy') { setTimeout(() => this._loadTripFrames(ids), 350); return; }
-    const keys = Object.keys(all);
-    if (keys.length > 8) delete all[keys.find((k) => k !== ids)];
-    all[ids] = { state: 'done', frames: (r && Array.isArray(r.frames) && r.frames) || [] };
-    this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
+    try { r = JSON.parse(this._recorderBridge().recordingFrames(ids, had)); } catch (e) {}
+    if (r && Array.isArray(r.frames)) set.frames.push(...r.frames);
+    if (r && r.state === 'busy') {
+      setTimeout(() => this._loadTripFrames(ids), 350);
+    } else {
+      set.state = 'done';
+      const keys = Object.keys(all);
+      if (keys.length > 8) delete all[keys.find((k) => k !== ids)];
+    }
+    // Only the first picture (or finding none) changes the page; the rest join the running timelapse.
+    if (!had && (set.frames.length || set.state === 'done')) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
+    else if (set.frames.length > 1) this._playTripFrames();
   }
 
   /** Steps the picture in place, without a commit; stops by itself when the picture is gone. */

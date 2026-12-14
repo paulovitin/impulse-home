@@ -214,7 +214,7 @@ public final class MainActivity extends Activity {
      * can retain an appassets response across a same-version debug reinstall,
      * otherwise leaving the native shell paired with a previous index.html.
      */
-    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v141-trip-manager";
+    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v142-timelapse-fills-in";
     private static final String VIEWER_URL =
             "https://" + ASSET_HOST + ASSET_PREFIX + "www/index.html?android&assets="
                     + VIEWER_ASSET_REVISION;
@@ -947,10 +947,10 @@ public final class MainActivity extends Activity {
             return CameraRecorder.get(MainActivity.this).delete(name);
         }
 
-        /** The trip manager's timelapse for these recordings (ids, comma separated); poll while "busy". */
+        /** The trip manager's timelapse for these recordings (ids, comma separated), after the first {@code have} frames; poll while "busy". */
         @JavascriptInterface
-        public String recordingFrames(String ids) {
-            return RecordingFrames.json(getApplicationContext(), ids == null ? "" : ids.trim());
+        public String recordingFrames(String ids, int have) {
+            return RecordingFrames.json(getApplicationContext(), ids == null ? "" : ids.trim(), have);
         }
 
         /** Page timer (10 s): adds what native knows and appends one line to the stream log. */

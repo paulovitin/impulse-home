@@ -34,7 +34,7 @@ On by default since 2026-12-14; choosing "Lista" in the old Dados screen (`h6_tr
 - **Where:** CÂMERA's tap menu › Viagens, the layout manager's "Viagens" tab, VÍDEO › in ENERGIA. All carry the same icon, a route that ends in a purple camera (`.hv-trips-icon`, `ic_trips.xml`).
 - **How it is built:** the ENERGIA popup with `state.tripMgr` on (`_openRecordings`), so trips, map and export are the same code; only the layout (`.hv-tm`) is its own.
 - **Row icons** (`_tripMgrMarks`): video or expired video, consumption, cloud, saved. Filters: Todas, Com vídeo, Salvas.
-- **Timelapse:** `RecordingFrames` takes 12 key frames spread over the trip's recordings, on one background thread, and returns them as data URLs (`recordingFrames`, polled while busy). They stay in memory only, so a deleted video leaves no picture. The page steps them in place every 0.6 s without a commit.
+- **Timelapse:** `RecordingFrames` takes 12 key frames spread over the trip's recordings, on one background thread, and returns them as data URLs. The page polls `recordingFrames(ids, have)` and gets only the frames it lacks, so the first picture shows as soon as it is read and the rest join in. Choosing another trip stops the reading. They stay in memory only, so a deleted video leaves no picture. The page steps them in place every 0.6 s without a commit.
 - **Buttons:** ABRIR (the player), CONSUMO (the same trip in ENERGIA), ENVIAR, EXPORTAR, ★, delete (the video, never the trip).
 - **Gear:** Câmera, Armazenamento, Nuvem, Exportar viagens. Units and prices stay in ENERGIA's gear.
 
