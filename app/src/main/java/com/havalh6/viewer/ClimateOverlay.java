@@ -28,7 +28,7 @@ import java.util.Map;
  *
  * It opens on {@code car.hvac.panel_display_notify}, stays up for {@link #HOLD_MS} after the last
  * press, and offers the essentials: both temperatures, the airflow mode, power, A/C, AUTO, SYNC,
- * recirculation, the fan level and a gear that hands the car's own A/C app back. The fan buttons
+ * recirculation, the fan level, a close button and a gear that hands the car's own A/C app back. The fan buttons
  * of Impulse's bars open and close it too ({@link #toggle}).
  */
 final class ClimateOverlay {
@@ -46,6 +46,9 @@ final class ClimateOverlay {
     private static final String BLOWER = "car.hvac.blower_mode";
     /** 0 = recirculating, 1 = outside air. */
     private static final String CYCLE = "car.hvac.cycle_mode";
+
+    /** Impulse's rapid cooling (AUTO MAX) is running; Impulse publishes it, we only show it. */
+    private static final String MAX_ACTIVE = "app.impulse.max_ac_active";
 
     private static final long HOLD_MS = 10000L;
     /** A value we wrote shows at once and yields to the car's echo after this long. */
@@ -90,6 +93,10 @@ final class ClimateOverlay {
         if (key == null) return;
         if (NOTIFY.equals(key)) {
             if (value != null && !"0".equals(value.trim()) && host.canShow()) show();
+            return;
+        }
+        if (showing && MAX_ACTIVE.equals(key)) {
+            panel.invalidate();
             return;
         }
         if (showing && key.startsWith("car.hvac.")) {
@@ -281,6 +288,10 @@ final class ClimateOverlay {
     private static final float LEFT_X = 85f;
     private static final float RIGHT_X = INNER_W - 85f;
     private static final float[] AIR_X = {296f, 380f, 464f, 548f};
+    /** Close, in the card's top-left corner: its centre and the side of its tap area. */
+    private static final float CLOSE_X = 28f - MARGIN;
+    private static final float CLOSE_Y = 28f;
+    private static final float CLOSE_HIT = 56f;
     /** The page's airflow icons, in blower_mode order. */
     private static final String[] AIR_ICON = {"face", "facefeet", "feet", "feetglass"};
     private static final float[] BTN_X = {212f, 296f, 380f, 464f, 548f, 632f};
@@ -328,6 +339,7 @@ final class ClimateOverlay {
         private final android.graphics.drawable.Drawable icLink;
         private final android.graphics.drawable.Drawable icGear;
         private final android.graphics.drawable.Drawable icRecirc;
+        private final android.graphics.drawable.Drawable icMax;
         /** From the page's bundle; null where the bundle was not packaged. */
         private final android.graphics.Bitmap[] icAir = new android.graphics.Bitmap[AIR_ICON.length];
         private final Paint airPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -364,6 +376,7 @@ final class ClimateOverlay {
             icLink = c.getDrawable(R.drawable.ic_clim_link).mutate();
             icGear = c.getDrawable(R.drawable.ic_clim_gear).mutate();
             icRecirc = c.getDrawable(R.drawable.ic_clim_recirc).mutate();
+            icMax = c.getDrawable(R.drawable.ic_clim_max).mutate();
             for (int i = 0; i < AIR_ICON.length; i++) {
                 try (java.io.InputStream in = c.getAssets().open(
                         "www/assets/ui/icons/clima/blower-" + AIR_ICON[i] + ".png")) {
@@ -416,6 +429,8 @@ final class ClimateOverlay {
             line(c, ZONE_W, 18, ZONE_W, H - 18);
             line(c, INNER_W - ZONE_W, 18, INNER_W - ZONE_W, H - 18);
 
+            close(c);
+
             // Power, A/C, AUTO, SYNC and the car's own app: the page's glyphs, a bar under the
             // ones that are on.
             boolean ac = power && flag(AC);
@@ -463,6 +478,21 @@ final class ClimateOverlay {
                 c.drawRoundRect(r, u(4), u(4), p);
             }
             icon(c, icFan, u(INNER_W - ZONE_W - 36), u(FAN_Y), 40, idle);
+            // Impulse's rapid cooling: icon and text, centred together over the fan bars.
+            if (power && flag(MAX_ACTIVE)) {
+                icon(c, icMax, u(INNER_W / 2f - 58), u(FAN_Y - 24), 20, GOOD);
+                label(c, "MAX AUTO ON", INNER_W / 2f + 14, FAN_Y - 18, GOOD);
+            }
+        }
+
+        private void close(Canvas c) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(u(2.5f));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(TEXT);
+            float a = 8f;
+            c.drawLine(u(CLOSE_X - a), u(CLOSE_Y - a), u(CLOSE_X + a), u(CLOSE_Y + a), p);
+            c.drawLine(u(CLOSE_X - a), u(CLOSE_Y + a), u(CLOSE_X + a), u(CLOSE_Y - a), p);
         }
 
         private void air(Canvas c, int i, int color) {
@@ -616,6 +646,10 @@ final class ClimateOverlay {
             extend();
             if (scrub >= 0) {
                 release();
+                return true;
+            }
+            if (x < CLOSE_HIT - MARGIN && y < CLOSE_HIT) {
+                hide();
                 return true;
             }
             if (x < ZONE_W || x > INNER_W - ZONE_W) {
