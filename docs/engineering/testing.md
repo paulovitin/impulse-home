@@ -10,6 +10,7 @@ even when the private model bundle is unavailable.
 | Layer | Run it with | What it covers |
 |---|---|---|
 | Node contract tests | `node scripts/run-tests.mjs` | Card, widget and popup contracts plus checks for model geometry, performance reports and vehicle integration. |
+| State transitions | `python3 scripts/formal/check.py` | [TLA+ model checks](state-machines.md), debug-class replay and a Java field inventory. The Android CI job runs these checks on the host. |
 | Vehicle commands | `node scripts/test-vehicle-command-contract.mjs` | Uses the JDK to compile the native router and broadcast builders against in-memory Android doubles. Checks the destination, caller, payload, invalid values, demo isolation, session changes and telemetry for the original 29 writes and 21 body commands. |
 | JVM unit tests | `bash gradlew :app:testDebugUnitTest` | Pure Java tests cover trips, telemetry, energy, desktop settings, legacy import, vehicle geometry, lighting, the resume cache and matching the camera to displayed frames. |
 | Docs guard | `node scripts/test-docs.mjs` (also run by `run-tests.mjs`) | Every relative link in the Markdown resolves; every file under `docs/` is listed in `docs/README.md`; no personal data, local paths or AI-agent memory files are tracked; the repository root holds a single Markdown file, `README.md`. |

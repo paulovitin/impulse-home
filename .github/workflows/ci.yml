@@ -55,3 +55,6 @@ jobs:
         run: |
           python3 -B scripts/test-check-native-apk.py
           python3 scripts/check-native-apk.py app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Compare TLA+ transitions with the debug classes
+        run: python3 scripts/formal/check.py

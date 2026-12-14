@@ -54,6 +54,7 @@ final class NativeClimatePulse {
     void suppress(long until) {
         suppressedUntil = until;
         pending = false;
+        pulse = -1000;
     }
 
     Decision accept(String key, String value, long now) {
@@ -68,9 +69,8 @@ final class NativeClimatePulse {
                 if (!handoff || suppressed(now) || pending
                         || value.trim().isEmpty() || "0".equals(value.trim())) return Decision.NONE;
                 pulse = now;
-                if (control >= pulse - SLOP_MS) return Decision.SHOW;
                 pending = true;
-                return Decision.DEFER;
+                return control >= pulse - SLOP_MS ? Decision.SHOW : Decision.DEFER;
             case "car.hvac.cycle_mode":
                 if (!changed(key, "0".equals(value.trim()) ? 1 : 0, 0, true)) break;
                 recirc = now;
@@ -106,9 +106,7 @@ final class NativeClimatePulse {
         }
         if (!moved) return Decision.NONE;
         control = now;
-        if (!pending) return Decision.NONE;
-        pending = false;
-        return Decision.SHOW;
+        return pending ? Decision.SHOW : Decision.NONE;
     }
 
     private boolean changed(String key, double value, double tolerance, boolean firstCounts) {
@@ -120,6 +118,9 @@ final class NativeClimatePulse {
     }
 
     boolean canOpen(long now, boolean leaseActive) {
+        // The immediate echo and the delayed callback share one request. Keep
+        // its timestamp for late recirculation, but consume permission once.
+        if (!pending) return false;
         pending = false;
         // Revocation may still be queued behind this timer in the telemetry batch.
         if (!leaseActive) pulse = -1000;

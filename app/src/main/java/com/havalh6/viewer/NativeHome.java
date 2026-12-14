@@ -1056,7 +1056,10 @@ final class NativeHome extends FrameLayout implements NativeDesktopView.Host, Na
                 "app.viewer.climate_handoff".equals(key)) {
             switch (climatePulse.accept(key,value,SystemClock.uptimeMillis())) {
                 case SHOW: openAutomaticClimate(); break;
-                case DEFER: handler.postDelayed(showClimate,NativeClimatePulse.GRACE_MS); break;
+                case DEFER:
+                    handler.removeCallbacks(showClimate);
+                    handler.postDelayed(showClimate,NativeClimatePulse.GRACE_MS);
+                    break;
                 case CANCEL:
                     handler.removeCallbacks(showClimate);
                     if (automaticClimate()) closePopup();

@@ -1,0 +1,20 @@
+// Only loaded by the host verifier. No changes to the deployed application.
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    def compiler = app.tasks.named('compileDebugJavaWithJavac')
+    app.tasks.register('formalInputs') {
+        dependsOn compiler
+        doLast {
+            def task = compiler.get()
+            def out = new File(app.rootDir, 'build/formal')
+            out.mkdirs()
+            def json = app.configurations.debugUnitTestRuntimeClasspath.resolvedConfiguration.resolvedArtifacts
+                    .find { it.moduleVersion.id.group == 'org.json' && it.name == 'json' }
+            if (json == null) throw new GradleException('Missing JVM JSON dependency')
+            def classes = task.destinationDirectory.get().asFile
+            new File(out, 'host.path').text = app.files(classes, json.file).asPath
+            new File(out, 'analysis.path').text = app.files(classes, task.classpath,
+                    app.androidComponents.sdkComponents.bootClasspath).asPath
+        }
+    }
+}

@@ -939,9 +939,13 @@ final class NativeDesktopEditor {
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 touching = false;
                 float distance = startX - event.getRawX();
-                if (stripScroll == this && !editingDesks && Math.abs(distance) >= editTouchSlop) {
-                    if (action == MotionEvent.ACTION_CANCEL) scrollTo(startScroll, 0);
-                    else snap(distance, releaseVelocity);
+                if (stripScroll == this && !editingDesks) {
+                    switch (NativeDesktopEditorGesture.end(action == MotionEvent.ACTION_CANCEL,
+                            getScrollX() != startScroll, distance, editTouchSlop)) {
+                        case RESTORE: scrollTo(startScroll, 0); break;
+                        case SNAP: snap(distance, releaseVelocity); break;
+                        case NONE: break;
+                    }
                 }
             }
             return handled;

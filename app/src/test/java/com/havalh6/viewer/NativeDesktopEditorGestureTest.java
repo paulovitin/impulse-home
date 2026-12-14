@@ -7,6 +7,18 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class NativeDesktopEditorGestureTest {
+    @Test public void cancellationRestoresScrolledStripEvenAfterReturningToTheOrigin() {
+        for (float dx : new float[]{-12, 0, 12}) {
+            assertEquals(NativeDesktopEditorGesture.End.RESTORE,
+                    NativeDesktopEditorGesture.end(true, true, dx, 8));
+            assertEquals(NativeDesktopEditorGesture.End.NONE,
+                    NativeDesktopEditorGesture.end(true, false, dx, 8));
+        }
+        assertEquals(NativeDesktopEditorGesture.End.SNAP, NativeDesktopEditorGesture.end(false, true, -8, 8));
+        assertEquals(NativeDesktopEditorGesture.End.RESTORE, NativeDesktopEditorGesture.end(false, true, 7, 8));
+        assertEquals(NativeDesktopEditorGesture.End.NONE, NativeDesktopEditorGesture.end(false, false, 0, 8));
+    }
+
     @Test public void aClickOrSmallMotionDoesNotDragAnEditedDesktop() {
         assertFalse(NativeDesktopEditorGesture.startsDrag(742, 360, 742, 360, 8));
         assertFalse(NativeDesktopEditorGesture.startsDrag(747, 367, 742, 360, 8));

@@ -17,13 +17,20 @@ final class NativeFramePacing {
     }
 
     void sample(long vsync, long total, long swap, int missing) {
+        // A duplicate or stale sample cannot start a streak, move the clock
+        // backwards or spend any of the cooldown for a previous recovery.
+        if (vsync <= previous) {
+            late = 0;
+            expires = 0;
+            return;
+        }
         if (cooldown > 0) cooldown--;
-        if (missing != 0 || vsync <= previous || vsync - previous > 3 * budget) {
+        if (missing != 0 || vsync - previous > 3 * budget) {
             late = 0;
             expires = 0;
         }
         previous = vsync;
-        if (vsync <= 0 || total <= budget || swap <= budget / 2 || swap > total) {
+        if (total <= budget || swap <= budget / 2 || swap > total) {
             late = 0;
             expires = 0;
             return;

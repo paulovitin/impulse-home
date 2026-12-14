@@ -11,6 +11,20 @@ public class NativeFramePacingTest {
         pacing.sample(tick * TICK, TICK + 1, TICK/2 + 1, 0);
     }
 
+    @Test public void replayedSamplesCannotStartAStreakOrSpendCooldown() {
+        late(1);
+        late(1);
+        for (int i = 2; i <= 5; i++) late(i);
+        assertFalse(pacing.take(6 * TICK));
+        late(6);
+        assertTrue(pacing.take(7 * TICK));
+        for (int i = 0; i < 65; i++) late(4);
+        for (int i = 7; i <= 71; i++) {
+            late(i);
+            assertEquals(i == 71, pacing.take(i * TICK));
+        }
+    }
+
     @Test public void oneRecoveryAfterFiveLateSwapsThenAtLeast65SamplesBeforeAnother() {
         for (int i = 1; i <= 70; i++) {
             late(i);

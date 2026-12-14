@@ -3,6 +3,15 @@ package com.havalh6.viewer;
 final class NativeDesktopEditorGesture {
     private NativeDesktopEditorGesture() {}
 
+    enum End { NONE, RESTORE, SNAP }
+
+    static End end(boolean cancelled, boolean scrolled, float distance, int slop) {
+        // CANCEL can arrive at the starting coordinate after the strip has
+        // already scrolled. Only a deliberate release may select another tile.
+        if (!cancelled && Math.abs(distance) >= slop) return End.SNAP;
+        return scrolled ? End.RESTORE : End.NONE;
+    }
+
     static boolean startsDrag(float x, float y, float startX, float startY, int slop) {
         return Math.abs(x - startX) >= slop || Math.abs(y - startY) >= slop;
     }

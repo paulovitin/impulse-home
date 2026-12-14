@@ -12,6 +12,18 @@ public class NativeHomeStateTest {
     private static final String FAN = "car.hvac.fan_speed";
     private static final String DRIVER = "car.hvac.driver_temperature";
 
+    @Test public void aDelayedTimerCannotReuseASuppressedOrConsumedRequest() {
+        NativeClimatePulse pulse = new NativeClimatePulse();
+        pulse.accept(HANDOFF, "1", 0);
+        assertEquals(DEFER, pulse.accept(NOTIFY, "1", 100));
+        pulse.suppress(2600);
+        assertFalse(pulse.canOpen(3000, true));
+        assertEquals(DEFER, pulse.accept(NOTIFY, "1", 3100));
+        assertTrue(pulse.canOpen(3500, true));
+        assertFalse(pulse.canOpen(3501, true));
+        assertEquals(CANCEL, pulse.accept(RECIRC, "0", 3550));
+    }
+
     @Test public void previewTimeoutCountsOnlyTimeWithTheRendererResumed() {
         NativeLaunchState state = new NativeLaunchState();
         state.mountPreview();
