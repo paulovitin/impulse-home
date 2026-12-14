@@ -931,6 +931,21 @@ public final class MainActivity extends Activity {
             mainHandler.post(() -> CameraRecorder.get(MainActivity.this).moveToUsb());
         }
 
+        /**
+         * Cloud copy: connect, cancel, google, dropbox, disconnect, wifi-save, wifi-once, wifi-never.
+         * Progress comes back through getRecorderState.
+         */
+        @JavascriptInterface
+        public void cloudRecorder(String action) {
+            mainHandler.post(() -> CameraRecorder.get(MainActivity.this).cloud(action));
+        }
+
+        /** The authorization code Dropbox showed on the phone. */
+        @JavascriptInterface
+        public void cloudRecorderCode(String code) {
+            mainHandler.post(() -> CameraRecorder.get(MainActivity.this).cloudCode(code));
+        }
+
         @JavascriptInterface
         public boolean keepRecording(String name, boolean on) {
             return CameraRecorder.get(MainActivity.this).keep(name, on);

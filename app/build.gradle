@@ -12,6 +12,7 @@ android {
     compileSdk 36
     buildFeatures {
         aidl true
+        buildConfig true
     }
 
     defaultConfig {
@@ -20,6 +21,23 @@ android {
         targetSdk 28
         versionCode appVersionCode
         versionName appVersionName
+        // Public OAuth clients for the driver's own cloud copy. Values live in
+        // local.properties (gitignored): google.drive.clientId, google.drive.clientSecret,
+        // dropbox.appKey, dropbox.relayUrl. Empty leaves that provider, or the Dropbox
+        // phone page, unconfigured.
+        def cloudProps = new java.util.Properties()
+        def cloudFile = rootProject.file("local.properties")
+        if (cloudFile.exists()) cloudFile.withInputStream { cloudProps.load(it) }
+        def cloudField = { String key ->
+            def raw = cloudProps.getProperty(key)
+            def v = raw == null ? "" : raw.trim()
+            if (v.contains("\"") || v.contains("\\") || v.contains("\n") || v.contains("\r")) v = ""
+            return "\"${v}\""
+        }
+        buildConfigField "String", "DRIVE_CLIENT_ID", cloudField("google.drive.clientId")
+        buildConfigField "String", "DRIVE_CLIENT_SECRET", cloudField("google.drive.clientSecret")
+        buildConfigField "String", "DROPBOX_APP_KEY", cloudField("dropbox.appKey")
+        buildConfigField "String", "DROPBOX_RELAY", cloudField("dropbox.relayUrl")
     }
 
     // Debug builds use the default ~/.android/debug.keystore that AGP generates.
