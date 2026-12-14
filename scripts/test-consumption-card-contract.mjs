@@ -273,7 +273,9 @@ const CHECKS = {
     && (method(html, '_openRecordings') || '').includes("focusedCardType: 'consumption', tripMgr: true")
     && html.split('{{ focusedConsumptionRecDel }}').length === 2
     && html.indexOf('{{ focusedConsumptionRecDel }}') > html.indexOf('data-trip-manager="1"')
-    && html.includes('&& (recOn || !this._energyRecOn());'),
+    && html.includes("typeof xb.exportTripsOf === 'function' && !this._energyRecOn();")
+    // CONSUMO opened from the manager goes back to it.
+    && (method(html, '_tripMgrToData') || '').includes('tripMgrBack: true'),
   // The timelapse steps its picture in place and stops when the manager closes.
   'the timelapse does not commit': ({ html }) => {
     const play = method(html, '_playTripFrames') || '';

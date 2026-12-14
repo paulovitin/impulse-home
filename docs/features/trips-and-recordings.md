@@ -33,10 +33,12 @@ On by default since 2026-12-14; choosing "Lista" in the old Dados screen (`h6_tr
 
 - **Where:** CÂMERA's tap menu › Viagens, the layout manager's "Viagens" tab, VÍDEO › in ENERGIA. All carry the same icon, a route that ends in a purple camera (`.hv-trips-icon`, `ic_trips.xml`).
 - **How it is built:** the ENERGIA popup with `state.tripMgr` on (`_openRecordings`), so trips, map and export are the same code; only the layout (`.hv-tm`) is its own.
-- **Row icons** (`_tripMgrMarks`): video or expired video, consumption, cloud, saved. Filters: Todas, Com vídeo, Salvas.
-- **Timelapse:** `RecordingFrames` takes 12 key frames spread over the trip's recordings, on one background thread, and returns them as data URLs. The page polls `recordingFrames(ids, have)` and gets only the frames it lacks, so the first picture shows as soon as it is read and the rest join in. Choosing another trip stops the reading. They stay in memory only, so a deleted video leaves no picture. The page steps them in place every 0.6 s without a commit.
-- **Buttons:** ABRIR (the player), CONSUMO (the same trip in ENERGIA), ENVIAR, EXPORTAR, ★, delete (the video, never the trip).
-- **Gear:** Câmera, Armazenamento, Nuvem, Exportar viagens. Units and prices stay in ENERGIA's gear.
+- **Row icons** (`_tripMgrMarks`): video or expired video, consumption, where the video is (car or USB), cloud (waiting or sent), saved. Filters: Todas, Salvas.
+- **The current trip** has one icon: a pulsing red ring while the camera records, a blue P when the car is in P and not recording (`_tripNow`). There is no record button: recording follows the Gravar setting (Não, Nas viagens).
+- **Timelapse:** `RecordingFrames` takes 12 key frames spread over the trip's recordings, on one background thread, and returns them as data URLs. The page polls `recordingFrames(ids, have)` and gets only the frames it lacks, so the first picture shows as soon as it is read and the rest join in. Choosing another trip stops the reading. They stay in memory only, so a deleted video leaves no picture. The page steps them in place every 0.25 s without a commit.
+- **Buttons:** ABRIR (the player), CONSUMO (the same trip in ENERGIA, whose close button becomes VOLTAR and leads back here), ENVIAR, ★, delete (the video, never the trip). Beside them, CARRO or USB says where the video is.
+- **No export per trip and no selection** (owner, 2026-12-14): USB and the cloud replace them. The export code and the phone's QR code stay for head units without a recorder.
+- **Armazenamento e nuvem** (the labelled button beside close): Câmera, Armazenamento, Nuvem, and EXPORTAR TUDO, the only way to take the consumption data out. Units and prices stay in ENERGIA's gear.
 
 ## What exists today (surveyed 2026-12-06)
 
@@ -214,7 +216,7 @@ Phone, after the car:
    requests, concurrent connections); one MP4 per trip, joined while sending, with the telemetry
    in a trailing box. Test in iPhone Photos, an Android gallery and the car's player.
 
-    **As built (car side).** Viagens › EXPORTAR › QR CODE. With the trip manager on, the
+    **As built (car side).** EXPORTAR › QR CODE (no button leads here since 2026-12-14 on head units with a recorder; see "Trip manager"). With the cloud copy available, the
     link also offers each chosen trip's video; EXPORTAR TUDO never does. `TripMp4` reads the
     clips' indexes and writes any byte range of the joined file straight from them: no re-encode,
     no temporary file (a 45-minute trip is about 500 MB, the car has little room). Clips encoded
