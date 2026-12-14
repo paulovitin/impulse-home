@@ -707,6 +707,41 @@ public class TripEngineTest {
     }
 
     @Test
+    public void firstSnapshotReadyBeforeSocReflectsParkedCharge() {
+        engine.primeParked(Double.NaN, 30, -22.95, -43.2, T0 - 3_600_000L);
+        signal(TripEngine.KEY_READY, "1", T0);
+        signal(TripEngine.KEY_SPEED, "0", T0);
+        signal(TripEngine.KEY_SOC, "75", T0 + 20);
+        signal(TripEngine.KEY_SOC, "75", T0 + 4000);
+        for (long t = T0; t <= T0 + TripEngine.LEVEL_SETTLE_MS + 2000; t += 1000) engine.tick(t);
+        assertEquals(1, stops.size());
+        assertEquals(TripStop.CHARGE, stops.get(0).kind);
+        assertEquals(45, stops.get(0).amount, 1e-9);
+    }
+
+    @Test
+    public void laterRiseAfterAnUnchangedInitialSocIsNotAParkedCharge() {
+        engine.primeParked(Double.NaN, 30, -22.95, -43.2, T0 - 3_600_000L);
+        signal(TripEngine.KEY_READY, "1", T0);
+        signal(TripEngine.KEY_SPEED, "0", T0);
+        signal(TripEngine.KEY_SOC, "30", T0 + 20);
+        signal(TripEngine.KEY_SOC, "75", T0 + 4000);
+        for (long t = T0; t <= T0 + TripEngine.LEVEL_SETTLE_MS + 2000; t += 1000) engine.tick(t);
+        assertTrue(stops.isEmpty());
+    }
+
+    @Test
+    public void firstSocAfterMotionIsNotAParkedCharge() {
+        engine.primeParked(Double.NaN, 30, -22.95, -43.2, T0 - 3_600_000L);
+        signal(TripEngine.KEY_READY, "1", T0);
+        signal(TripEngine.KEY_SPEED, "20", T0);
+        signal(TripEngine.KEY_SPEED, "0", T0 + 2000);
+        signal(TripEngine.KEY_SOC, "75", T0 + 4000);
+        for (long t = T0 + 4000; t <= T0 + TripEngine.LEVEL_SETTLE_MS + 2000; t += 1000) engine.tick(t);
+        assertTrue(stops.isEmpty());
+    }
+
+    @Test
     public void batteryRiseAcrossAStopIsAChargeInPercent() {
         signal(TripEngine.KEY_SOC, "30", T0 - 1000);
         signal(TripEngine.KEY_READY, "1", T0);

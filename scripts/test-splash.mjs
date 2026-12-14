@@ -4,12 +4,10 @@ import vm from 'node:vm';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const java = readFileSync(new URL('../app/src/main/java/com/havalh6/viewer/MainActivity.java', import.meta.url), 'utf8');
-function check(source, native) {
+function check(source) {
   assert.match(source, /<body class="hv-boot hv-splash-up">/, 'chrome stays behind the splash');
   assert.match(source, /video\.src = 'assets\/app-splash\.mp4'/, 'boot clip is assigned when the intro is on');
   assert.ok(!/id="hv-splash-video"[^>]*\ssrc=/.test(source), 'the video tag must not fetch before the setting is read');
-  assert.match(native, /setupSplashSkip\(rootLayout\);/, 'native skip is above the video overlay');
-  assert.ok(native.includes('window.HavalSplash.skip();'), 'native skip reaches the splash');
   const script = source.slice(source.indexOf('window.HavalSplash ='), source.indexOf('</script>', source.indexOf('window.HavalSplash =')));
   for (const mode of ['ended', 'skip', 'error', 'nosplash', 'settingOff']) {
     const classes = new Set(['hv-boot', 'hv-splash-up']);
@@ -54,10 +52,32 @@ function check(source, native) {
     assert.equal(classes.has('hv-splash-up'), false, 'the page is released');
   }
 }
-check(html, java);
-assert.throws(() => check(html, java.replace('setupSplashSkip(rootLayout);', '')));
-assert.throws(() => check(html.replace('skipped = true;', 'skipped = false;'), java));
-assert.throws(() => check(html.replace("document.body.classList.remove('hv-splash-up')", 'void 0'), java));
-assert.throws(() => check(html.replaceAll('destroyVideo();', ''), java));
-assert.throws(() => check(html.replace('saved.introVideo === false', 'saved.introVideo === true'), java));
-console.log('PASS splash playback, completion, skip, errors, decoder cleanup, nosplash and intro-off + negative controls');
+const home = readFileSync(new URL('../app/src/main/java/com/havalh6/viewer/NativeHome.java', import.meta.url), 'utf8');
+const gradle = readFileSync(new URL('../app/build.gradle', import.meta.url), 'utf8');
+function noSplash(activity, dashboard, build) {
+  assert.doesNotMatch(activity + dashboard, /NativeIntro|[sS]plash|[Bb]ootHud|introVideo/);
+  assert.match(build, /exclude[^}]*"app-splash\.mp4"/);
+  assert.ok(dashboard.indexOf('enterDashboard();') >= 0);
+  assert.ok(dashboard.indexOf('enterDashboard();') < dashboard.indexOf('resumeCache.load('));
+  assert.ok(activity.includes('home.rememberFrame();'));
+  assert.ok(dashboard.includes('scene.captureFrame()'));
+  // ResumeCache validates and decodes the saved pose on its worker thread.
+  // Keep the cached image until the matching frame is displayed.
+  assert.match(dashboard, /scene\.restoreFrame\(entry\.pose,\s*firstDisplayed\);/);
+  assert.match(dashboard, /if \(!launch\.active\(token\)\) \{\s*if \(entry != null\) entry\.bitmap\.recycle\(\);\s*return;\s*\}/);
+}
+noSplash(java, home, gradle);
+assert.throws(() => noSplash(java+'setupSplashSkip();', home, gradle));
+assert.throws(() => noSplash(java, home, gradle.replace('app-splash.mp4','')));
+assert.throws(() => noSplash(java, home.replace('scene.restoreFrame(entry.pose,',''), gradle));
+assert.throws(() => noSplash(java, home.replace('entry.pose,firstDisplayed','entry.pose,null'), gradle));
+assert.throws(() => noSplash(java, home.replace('!launch.active(token)','false'), gradle));
+assert.throws(() => noSplash(java, home.replace('entry.bitmap.recycle();',''), gradle));
+assert.throws(() => noSplash(java.replace('home.rememberFrame();',''), home, gradle));
+// The independent browser viewer retains its previous startup contract.
+check(html);
+assert.throws(() => check(html.replace('skipped = true;', 'skipped = false;')));
+assert.throws(() => check(html.replace("document.body.classList.remove('hv-splash-up')", 'void 0')));
+assert.throws(() => check(html.replaceAll('destroyVideo();', '')));
+assert.throws(() => check(html.replace('saved.introVideo === false', 'saved.introVideo === true')));
+console.log('PASS direct Android launch, scene capture, browser playback and negative controls');

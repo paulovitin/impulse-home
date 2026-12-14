@@ -1,28 +1,66 @@
 #!/usr/bin/env node
-// Source-level guard for MainActivity's evaluateJavascript shell-layout payload.
+// Guard the native window coordinate conversion and rail without booting the emulator.
 // It intentionally needs neither an Android device nor a Gradle build.
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// Line endings are normalised on read. index.html and MainActivity.java are
-// stored LF and checked out CRLF on Windows, so a source contract that
-// hardcodes either one passes or fails depending on which command last
-// rewrote the file. Two of these tests had already broken that way.
-const source = fs.readFileSync(
-  path.join(root, 'app/src/main/java/com/havalh6/viewer/MainActivity.java'), 'utf8').replace(/\r\n/g, '\n');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+const read = file => fs.readFileSync(path.join(root, 'app/src/main/java/com/havalh6/viewer', file), 'utf8')
+  .replace(/\r\n/g, '\n');
+const source = read('MainActivity.java');
+function checkDrawerPrivacy(shell) {
+  const setup = shell.slice(shell.indexOf('private void setupNativeLauncherUI('),
+    shell.indexOf('private android.widget.LinearLayout buildModeDrawer('));
+  assert.match(setup, /for \(ResolveInfo info : byPkg\.values\(\)\)/);
+  assert.doesNotMatch(setup, /Log\.\w+\([^;]*\b(?:pkg|labelStr|pinnedLabel|isUserHidden)\b/);
+  assert.doesNotMatch(shell, /Log\.\w+\([^;]*"Launcher unhidden /);
+}
+checkDrawerPrivacy(source);
+assert.throws(() => checkDrawerPrivacy(source.replace('info : byPkg.values()', 'info : apps')));
+assert.throws(() => checkDrawerPrivacy(source.replace('dockItemsByPackage.clear();', 'Log.w(TAG, labelStr);')));
+const home = read('NativeHome.java');
+const focus = read('NativeFocusPopup.java');
 
-if (!source.includes('popupVerticalBoundsToCssFragment()')) {
-  throw new Error('Shell-layout popup geometry must be emitted as a property fragment.');
+function assertLayout(shell, page, panel = focus) {
+  if (!shell.includes('Rect popupWorkspaceBounds()')
+      || !shell.includes('headerBottomOnDisplay - origin.top')
+      || !shell.includes('dockLocation[1] - origin.top - gap')
+      || !shell.includes('return new Rect(0, popupTop, origin.width(), popupBottom);')
+      || !page.includes('Rect workspace = activity.popupWorkspaceBounds()')
+      || !page.includes('!area.intersect(workspace)) area.set(workspace)')
+      || !page.includes('desktop.popupBounds()')
+      || !page.includes('new NativeFocusPopup(this, shade, (NativePanels.Panel) body)')
+      || !panel.includes('Rect area = home.desktop.popupBounds(expanded)')
+      || !panel.includes('Rect workspace = home.activity.popupWorkspaceBounds()')
+      || !panel.includes('!area.intersect(workspace)) area.set(workspace)')
+      || !panel.includes('place(frame, area.left, area.top, area.width(), area.height())')) {
+    throw new Error('Native popups must fit between the real header and the dock.');
+  }
+  if (!shell.includes('band.offset(-origin.left, -origin.top)')
+      || !page.includes('desktop.setBoardBand(frame.left,frame.top,frame.bottom)')
+      || !page.includes('desktop.carGapBounds()')
+      || !page.includes('gap.left+dp(10) : board.left')
+      || !page.includes('board.bottom-dp(42)')
+      || !page.includes('flag("cameraShortcutEnabled",false)')) {
+    throw new Error('The optional camera action must follow the free columns in the widget board.');
+  }
+  if (!shell.includes('new NativeHome(this, new TripBridge(tripRecorder), isProbablyEmulator())')
+      || !page.includes('signals.put("app.viewer.demo", demo ? "1" : "0")')
+      || !page.includes('scene.setPowerPreview(demo)')
+      || shell.includes('evaluateJavascript') || page.includes('android.webkit')) {
+    throw new Error('Native DEMO must be gated by the emulator check.');
+  }
 }
-if (source.includes('popupVerticalBoundsToCssJson().substring(1)')) {
-  throw new Error('A braced popup object cannot be concatenated into the shell-layout object.');
-}
-if (!source.includes('return "popupTop:" + cssPx(popupTop) + ",popupBottom:" + cssPx(popupBottom);')) {
-  throw new Error('Popup geometry helper must return unbraced popupTop/popupBottom properties.');
-}
+assertLayout(source, home);
+assert.throws(() => assertLayout(source, home, focus.replace('area.intersect(workspace)', 'false')), /header/);
+assert.throws(() => assertLayout(source, home, focus.replace('popupBounds(expanded)', 'popupBounds(false)')), /header/);
+assert.throws(() => assertLayout(source, home, focus.replace('area.width()', 'area.width() - 24')), /header/);
+assert.throws(() => assertLayout(source, home.replace('area.intersect(workspace)', 'false')), /header/);
+assert.throws(() => assertLayout(source.replace('dockLocation[1] - origin.top - gap', '0'), home), /header/);
+assert.throws(() => assertLayout(source, home.replace('board.bottom-dp(42)', '0')), /camera/);
+assert.throws(() => assertLayout(source, home.replace('setPowerPreview(demo)', 'setPowerPreview(true)')), /DEMO/);
 if (!source.includes('applyImpulseReserveBandGeometry()')
     || !source.includes('new int[] { 0x52000000, 0xA6000000 }')) {
   throw new Error('Impulse reserve must be represented by the translucent native bottom band.');
@@ -31,13 +69,6 @@ if (!source.includes('alignQuickCardsToWidgetBoard()')
     || !source.includes('Math.round(5 * density)')
     || !/DOCK_SURFACE_CARDS\.equals\(dockSurfaceMode\)\s*\?\s*0\s*:\s*Math\.round\(12 \* density\)/.test(source)) {
   throw new Error('Quick cards must align to the widget board and retain the requested 5dp offset.');
-}
-if (!html.includes('const leftRect = this._rectCss(this._shellLeftBounds, { l: 48, t: 40, r: 740, b: 500 });')
-    || !html.includes('const stageControlLeft = boardLeft + (occupiedCols > 0 ? occupiedWidth + 10 : 0);')
-    || !/stageAestheticStyle: 'left:' \+ Math\.round\(stageControlLeft\) \+ 'px;top:'\s*\+ Math\.round\(stageControlBottom - 42\)/.test(html)
-    || !/stageCameraStyle: 'left:' \+ Math\.round\(stageControlLeft \+ \d+\) \+ 'px;top:'\s*\+ Math\.round\(stageControlBottom - 42\)/.test(html)) {
-  // Widget board shares the freeform band; config/camera sit at the occupied edge.
-  throw new Error('Widget board and dynamic config/camera row contract is missing.');
 }
 if (!source.includes('class QuickCardGraphicView extends View')
     || !source.includes('case "navigation": drawNavigation')
@@ -58,19 +89,8 @@ if (!source.includes('payload.optString("artDataUrl", "")')
     || !source.includes('BitmapFactory.decodeByteArray')) {
   throw new Error('Native media card must render artwork from the now-playing payload.');
 }
-if (!source.includes('isProbablyEmulator()')
-    || !source.includes('isProbablyEmulator() ? "&demo=1" : "&demo=0"')) {
-  throw new Error('Demo telemetry must be explicitly limited to emulator builds.');
-}
 if (!source.includes('int max = Math.min(rawCards.length(), 16);')) {
   throw new Error('Native payload limit must retain the complete functional card catalog.');
 }
 
-const fragment = 'popupTop:32,popupBottom:410';
-const payload = `({left:false,right:"idle",launcherBottom:108,${fragment},uiMode:"dark"})`;
-const parsed = Function(`return ${payload}`)();
-if (parsed.popupTop !== 32 || parsed.popupBottom !== 410 || parsed.uiMode !== 'dark') {
-  throw new Error('Shell-layout payload regression: popup boundaries did not parse correctly.');
-}
-
-console.log('native shell-layout payload syntax: OK');
+console.log('Native shell geometry and rail contracts passed.');

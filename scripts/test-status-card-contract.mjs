@@ -293,14 +293,17 @@ all(trunkToggle, ['DEMO_DOOR_SEQUENCE.findIndex', 'this._demoDoorSequenceIndex',
   'tailgate toggle must keep demo artwork, 3D state and live command semantics aligned');
 assert.ok(!/\.hv-hs-vehicle-tire \{[^}]*background:/.test(html),
   'popup tire readouts must not sit on a plate');
-// Pins that the revision is BUMPED, not that it holds one literal: the WebView
-// caches the packaged bundle across a same-version reinstall, so every change to
-// index.html needs a new value here. Pinning the exact string made the assertion
-// fail on the next legitimate bump instead of on a forgotten one.
-assert.match(native, /VIEWER_ASSET_REVISION\s*=\s*"vehicle-console-v(\d+)[^"]*"/,
-  'native WebView bundle revision must be a vehicle-console revision');
-const assetRevision = Number(/VIEWER_ASSET_REVISION\s*=\s*"vehicle-console-v(\d+)/.exec(native)[1]);
-assert.ok(assetRevision >= 18,
-  `bundle revision must be at or past the unified vehicle console (got v${assetRevision})`);
-
+// Android now renders the synchronized status data directly.
+function checkNativeStatus(activity, home, panel) {
+  assert.ok(activity.includes('telemetryBatch.drain(home::setSignal)'));
+  assert.ok(home.includes('panels.setSignal(key,value)'));
+  assert.ok(home.includes('scene.setVehicleSignal(key,value)'));
+  assert.ok(panel.includes('NativePanelStatus.build(panel)'));
+  assert.ok(!activity.includes('android.webkit.WebView'));
+}
+const home = readFileSync(resolve(root, 'app/src/main/java/com/havalh6/viewer/NativeHome.java'), 'utf8');
+const panel = readFileSync(resolve(root, 'app/src/main/java/com/havalh6/viewer/NativePanels.java'), 'utf8');
+checkNativeStatus(native, home, panel);
+assert.throws(() => checkNativeStatus(native, home.replace('scene.setVehicleSignal(key,value)', ''), panel));
+assert.throws(() => checkNativeStatus(native, home, panel.replace('NativePanelStatus.build(panel)', '')));
 console.log('status-card contracts: ok');

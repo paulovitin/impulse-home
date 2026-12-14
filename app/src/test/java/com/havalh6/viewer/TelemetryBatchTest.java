@@ -7,32 +7,60 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import org.junit.Test;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 public class TelemetryBatchTest {
-    @Test
-    public void onlyFirstArrivalPostsUntilTheBatchDrains() {
-        TelemetryBatch batch = new TelemetryBatch();
-        assertNull(batch.drain());
-        assertTrue(batch.add("door", "open"));
-        assertFalse(batch.add("door", "closed"));
-        assertFalse(batch.add("speed", "10"));
-        assertNotNull(batch.drain());
-        assertTrue(batch.add("door", "open"));
-        assertFalse(batch.add("speed", "20"));
-        assertNotNull(batch.drain());
-        assertNull(batch.drain());
-        assertNull(batch.drain());
-        assertTrue(batch.add("speed", "30"));
+    private static List<String> drain(TelemetryBatch batch) {
+        List<String> data = new ArrayList<>();
+        batch.drain((key, value) -> { data.add(key); data.add(value); });
+        return data;
     }
 
-    @Test
-    public void placeJsonSharesEscapingAndOrderWithPendingSignals() {
+    @Test public void repeatedValuesAndPulseEdgesRemainOrdered() {
         TelemetryBatch batch = new TelemetryBatch();
-        assertTrue(batch.add("speed", "10"));
-        assertFalse(batch.add("place", "{\"name\":\"D'Avila\\road\"}"));
-        assertEquals("if(window.onCarDataUpdate){window.onCarDataUpdate('speed','10');"
-                + "window.onCarDataUpdate('place','{\\\"name\\\":\\\"D\\'Avila\\\\road\\\"}');}",
-                batch.drain());
+        assertTrue(drain(batch).isEmpty());
+        assertTrue(batch.add("door", "open"));
+        assertFalse(batch.add("speed", "10"));
+        assertFalse(batch.add("door", "closed"));
+        assertFalse(batch.add("door", "closed"));
+        assertEquals(Arrays.asList("door","open","speed","10","door","closed","door","closed"), drain(batch));
+        assertTrue(drain(batch).isEmpty());
+        assertTrue(batch.add("door","open"));
+        assertFalse(batch.add("speed","20"));
+        assertEquals(Arrays.asList("door","open","speed","20"), drain(batch));
+    }
+
+    @Test public void arbitraryArgumentsAndPlaceJsonSurviveUnmodified() {
+        TelemetryBatch batch = new TelemetryBatch();
+        String place = "{\"name\":\"D'Avila\\\\road\"}";
+        String text = "'\"\\\n\r\u2028\u2029\u0001";
+        batch.add(text, text);
+        batch.add("speed","10");
+        batch.add("place",place);
+        batch.add("","C:\\new\\'quoted\"\nnext\r\u2028\u2029\tend");
+        assertEquals(Arrays.asList(text,text,"speed","10","place",place,"",
+                "C:\\new\\'quoted\"\nnext\r\u2028\u2029\tend"), drain(batch));
+    }
+
+    @Test public void clearCancelsPendingSignalsAndResetsScheduling() {
+        TelemetryBatch batch = new TelemetryBatch();
+        batch.add("door","open");
+        batch.clear();
+        assertTrue(batch.add("door","closed"));
+        assertEquals(Arrays.asList("door","closed"), drain(batch));
+    }
+
+    @Test public void aSynchronousEchoDoesNotPostAnotherDrain() {
+        TelemetryBatch batch = new TelemetryBatch();
+        batch.add("a","1");
+        List<String> seen = new ArrayList<>();
+        batch.drain((k,v) -> {
+            seen.add(v);
+            if (k.equals("a")) assertFalse(batch.add("b","2"));
+        });
+        assertEquals(Arrays.asList("1","2"),seen);
     }
 
     // Source contracts cover Android wiring while keeping these tests free of Android stubs.
@@ -40,30 +68,30 @@ public class TelemetryBatchTest {
     public void placeCallbackUsesTheReceiverBatchWithNegativeControls() throws Exception {
         String source = mainActivitySource();
         assertPlaceBatchWiring(source);
+        assertThrows(AssertionError.class, () -> assertPlaceBatchWiring(
+                source.replace("home.onLocalPlace(json)", "null")));
         assertThrows(AssertionError.class, () -> assertPlaceBatchWiring(source.replace(
-                "telemetryBatch.add(PlaceGlance.KEY, json)", "false")));
-        int start = source.indexOf("        placeGlance = new PlaceGlance(");
-        String prefix = source.substring(0, start);
-        String callbackAndRest = source.substring(start);
-        assertThrows(AssertionError.class, () -> assertPlaceBatchWiring(prefix
-                + callbackAndRest.replace("mainHandler.post(telemetryFlush);", "")));
+                "receiveSignal(PlaceGlance.KEY, json)", "null")));
+        assertThrows(AssertionError.class, () -> assertPlaceBatchWiring(
+                source.replace("mainHandler.post(telemetryFlush);", "")));
+        assertThrows(AssertionError.class, () -> assertPlaceBatchWiring(
+                source.replace("telemetryBatch.drain(home::setSignal);", "")));
+        assertThrows(AssertionError.class, () -> assertPlaceBatchWiring(
+                source.replace("if (home == null) telemetryCache.put", "telemetryCache.put")));
+        assertThrows(AssertionError.class, () -> assertPlaceBatchWiring(
+                source.replace("telemetryCache.clear();", "")));
     }
 
     @Test
-    public void destroyCancelsAndResetsBeforeDestroyingWebViewWithNegativeControls() throws Exception {
+    public void destroyCancelsAndResetsBeforeDestroyingNativeHomeWithNegativeControls() throws Exception {
         String source = mainActivitySource();
         assertDestroyCleanup(source);
         assertThrows(AssertionError.class, () -> assertDestroyCleanup(source.replace(
                 "mainHandler.removeCallbacks(telemetryFlush);", "")));
-        int start = source.indexOf("    protected void onDestroy() {");
-        String prefix = source.substring(0, start);
-        String destroy = source.substring(start);
-        assertThrows(AssertionError.class, () -> assertDestroyCleanup(prefix
-                + destroy.replace("telemetryBatch.drain();", "")));
-        assertThrows(AssertionError.class, () -> assertDestroyCleanup(prefix
-                + destroy.replace("mainHandler.removeCallbacks(telemetryFlush);", "")
-                .replace("webView.destroy();", "webView.destroy();\n"
-                        + "        mainHandler.removeCallbacks(telemetryFlush);")));
+        assertThrows(AssertionError.class, () -> assertDestroyCleanup(source.replace("telemetryBatch.clear();", "")));
+        assertThrows(AssertionError.class, () -> assertDestroyCleanup(source.replace("releaseVehicleBridge();", "")));
+        assertThrows(AssertionError.class, () -> assertDestroyCleanup(source.replace("releaseVehicleBridge();", "")
+                .replace("home.release();", "home.release();\n        releaseVehicleBridge();")));
     }
 
     private static String mainActivitySource() throws Exception {
@@ -73,80 +101,30 @@ public class TelemetryBatchTest {
     }
 
     private static void assertPlaceBatchWiring(String source) {
-        int start = source.indexOf("        placeGlance = new PlaceGlance(");
-        assertTrue(start >= 0);
-        String callback = source.substring(start, source.indexOf("        placeGlance.start();", start));
-        assertTrue(callback.contains("telemetryCache.put(PlaceGlance.KEY, json);"));
-        assertTrue(callback.contains("if (webView == null) return;"));
-        assertTrue(callback.matches("(?s).*if \\(telemetryBatch.add\\(PlaceGlance.KEY, json\\)\\) \\{\\s*"
-                + "mainHandler.post\\(telemetryFlush\\);\\s*\\}.*"));
-        assertFalse(callback.contains("evaluateJavascript"));
-        assertTrue(source.contains("if (telemetryBatch.add(key, value)) {\n"
-                + "                    mainHandler.post(telemetryFlush);"));
+        String callback = source.substring(source.indexOf("new PlaceGlance(this, mainHandler, json ->"));
+        callback = callback.substring(0,callback.indexOf("});"));
+        assertTrue(callback.contains("receiveSignal(PlaceGlance.KEY, json)"));
+        assertTrue(callback.contains("home.onLocalPlace(json)"));
+        assertTrue(source.contains("home.onLocalPlace(lastLocalPlace)"));
+        assertTrue(source.contains("receiveSignal(key, value);"));
+        assertTrue(source.contains("if (home == null) telemetryCache.put(key, value);"));
+        assertTrue(source.contains("else if (telemetryBatch.add(key, value)) mainHandler.post(telemetryFlush);"));
+        int replay = source.indexOf("home.setSignal(entry.getKey(), entry.getValue());");
+        assertTrue(replay >= 0 && source.indexOf("telemetryCache.clear();", replay) > replay);
+        assertTrue(source.contains("if (home != null) telemetryBatch.drain(home::setSignal);"));
+        assertFalse(source.contains("evaluateJavascript"));
     }
 
     private static void assertDestroyCleanup(String source) {
         String destroy = source.substring(source.indexOf("    protected void onDestroy() {"));
-        int cancel = destroy.indexOf("mainHandler.removeCallbacks(telemetryFlush);");
-        int reset = destroy.indexOf("telemetryBatch.drain();");
-        int destroyView = destroy.indexOf("webView.destroy();");
-        assertTrue("Cancel before destroying the WebView", cancel >= 0 && cancel < destroyView);
-        assertTrue("Reset the canceled batch before destroying the WebView",
-                reset > cancel && reset < destroyView);
+        int release = destroy.indexOf("releaseVehicleBridge();");
+        int destroyView = destroy.indexOf("home.release();");
+        assertTrue("Release the bridge before destroying NativeHome", release >= 0 && release < destroyView);
+        int start = source.indexOf("    private void releaseVehicleBridge() {");
+        String cleanup = source.substring(start, source.indexOf("\n    }", start));
+        int cancel = cleanup.indexOf("mainHandler.removeCallbacks(telemetryFlush);");
+        int reset = cleanup.indexOf("telemetryBatch.clear();");
+        assertTrue("Cancel the pending flush before resetting the batch", cancel >= 0 && reset > cancel);
     }
 
-    @Test
-    public void arrivalsKeepTheirOrderAcrossKeysAndRepeatedValues() {
-        TelemetryBatch batch = new TelemetryBatch();
-        batch.add("door", "open");
-        batch.add("speed", "10");
-        batch.add("door", "closed");
-        batch.add("door", "closed");
-        assertEquals("if(window.onCarDataUpdate){"
-                + "window.onCarDataUpdate('door','open');"
-                + "window.onCarDataUpdate('speed','10');"
-                + "window.onCarDataUpdate('door','closed');"
-                + "window.onCarDataUpdate('door','closed');}", batch.drain());
-    }
-
-    @Test
-    public void drainEmptiesTheBatchAndAllowsAnotherBatch() {
-        TelemetryBatch batch = new TelemetryBatch();
-        assertNull(batch.drain());
-        batch.add("a", "1");
-        assertNotNull(batch.drain());
-        assertNull(batch.drain());
-        batch.add("b", "2");
-        assertEquals("if(window.onCarDataUpdate){window.onCarDataUpdate('b','2');}",
-                batch.drain());
-        assertNull(batch.drain());
-    }
-
-    @Test
-    public void callsAreGuardedWhenThePageHasNoTelemetryHandler() {
-        TelemetryBatch batch = new TelemetryBatch();
-        batch.add("key", "value");
-        assertEquals("if(window.onCarDataUpdate){window.onCarDataUpdate('key','value');}",
-                batch.drain());
-    }
-
-    @Test
-    public void bothArgumentsEscapeQuotesBackslashesAndLineTerminators() {
-        TelemetryBatch batch = new TelemetryBatch();
-        String tricky = "'\"\\\n\r\u2028\u2029\u0001";
-        batch.add(tricky, tricky);
-        String literal = "'\\'\\\"\\\\\\n\\r\\u2028\\u2029\\u0001'";
-        assertEquals("if(window.onCarDataUpdate){window.onCarDataUpdate("
-                + literal + "," + literal + ");}", batch.drain());
-    }
-
-    @Test
-    public void trickyValueHasTheExactLiteralNeededToRecoverItsText() {
-        TelemetryBatch batch = new TelemetryBatch();
-        // Literal escape-looking text must survive alongside actual separators.
-        batch.add("text", "C:\\new\\'quoted\"\nnext\r\u2028\u2029\tend");
-        assertEquals("if(window.onCarDataUpdate){window.onCarDataUpdate('text',"
-                + "'C:\\\\new\\\\\\'quoted\\\"\\nnext\\r\\u2028\\u2029\\u0009end');}",
-                batch.drain());
-    }
 }

@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install Node dependencies for contract tests
+        run: npm ci
       - name: Fetch the asset bundle (skipped where the token is unavailable)
         # Fork pull requests cannot read secrets, so they run without the bundle
         # and the tests that need it are skipped, not failed.
@@ -38,7 +40,7 @@ jobs:
         with:
           node-version: 22
       - name: Install Node dependencies
-        # prepare-android-www.mjs (run by Gradle) bundles with esbuild.
+        # Gradle runs the native scene asset generators.
         run: npm ci
       - uses: gradle/actions/setup-gradle@v4
       - name: Debug build and JVM tests

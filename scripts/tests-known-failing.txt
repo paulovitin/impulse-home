@@ -1,8 +1,1 @@
-# Tests that already fail on main and are tracked as debt, not as regressions.
-# Measured 2026-10-02: these fail identically in the original repository, so they are
-# stale against the current UI, not broken by anything recent.
-# Fix one, then delete its line (run-tests.mjs fails if a listed test passes).
-test-card-navigation.mjs
-test-energy-map.mjs
-test-media-card-contract.mjs
-test-native-shell-layout-payload.mjs
+# No outstanding known failures. All contracts are enforced by run-tests.mjs.

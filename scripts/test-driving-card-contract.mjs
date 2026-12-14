@@ -654,4 +654,18 @@ includesAll(native, [
   'graphic.setOnClickListener(v -> callViewerDock(iconCommand));',
 ], 'icon quick action is gated');
 
+// The rail editor replaces the body's long listener during every rebuild.
+// A hold on the clickable graphic must be consumed before Android can send a tap.
+const icon = blockFrom(native, 'if (!descriptor.iconAction.isEmpty())');
+const recovery = blockFrom(icon,
+  'if ("regen".equals(descriptor.id) && "openDrivingOnePedal".equals(descriptor.longAction))',
+  'recovery graphic hold');
+const hold = blockFrom(recovery, 'graphic.setOnLongClickListener(');
+includesAll(recovery, ['final String longCommand = descriptor.longAction;'], 'recovery action');
+assert.match(hold, /if \(!railEditMode\)\s*\{[^}]*callViewerDock\(longCommand\);\s*\}\s*return true;/,
+  'a recovery hold opens driving once and consumes release even during an edit transition');
+assert.equal((hold.match(/callViewerDock\(/g) || []).length, 1, 'a hold must not cycle recovery');
+includesAll(blockFrom(native, 'private void bindRailEditLongPress()'),
+  ['card.setOnLongClickListener(', 'callViewerDock("openRailEdit");'], 'card body still edits the rail');
+
 console.log('Driving card contracts: ok');

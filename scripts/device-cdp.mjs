@@ -58,7 +58,7 @@ let SERIAL = null;
 }
 const CMD = argv[0] || 'status';
 
-function adb(args, opts = {}) {
+export function adb(args, opts = {}) {
   const full = SERIAL ? ['-s', SERIAL, ...args] : args;
   return execFileSync(ADB, full, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim();
 }
@@ -75,10 +75,10 @@ function pickSerial() {
   return rows[0];
 }
 
-function viewerPid() {
+function viewerPid(pkg = PACKAGE) {
   const out = adb(['shell', 'ps', '-A']);
   // pidof can return the notification-listener service instead of the activity.
-  const line = out.split('\n').find(l => l.trim().endsWith(` ${PACKAGE}`));
+  const line = out.split('\n').find(l => l.trim().endsWith(` ${pkg}`));
   return line ? Number(line.trim().split(/\s+/)[1]) : null;
 }
 
@@ -102,15 +102,15 @@ function getJson(url) {
   });
 }
 
-async function attach() {
-  SERIAL = pickSerial();
-  let pid = viewerPid();
+export async function attach(pkg = PACKAGE, activity = ACTIVITY) {
+  SERIAL = SERIAL || process.env.ANDROID_SERIAL || pickSerial();
+  let pid = viewerPid(pkg);
   if (!pid) {
     process.stderr.write('viewer not running — starting it\n');
-    adb(['shell', 'am', 'start', '-n', ACTIVITY]);
+    adb(['shell', 'am', 'start', '-n', activity]);
     for (let i = 0; i < 40 && !pid; i++) {
       await new Promise(r => setTimeout(r, 500));
-      pid = viewerPid();
+      pid = viewerPid(pkg);
     }
     if (!pid) throw new Error('viewer would not start');
     await new Promise(r => setTimeout(r, 4000));
@@ -126,7 +126,10 @@ async function attach() {
     } catch { /* WebView not up yet */ }
     if (!page) await new Promise(r => setTimeout(r, 500));
   }
-  if (!page) throw new Error('no CDP page target on the WebView');
+  if (!page) {
+    adb(['forward', '--remove', `tcp:${port}`]);
+    throw new Error('no CDP page target on the WebView');
+  }
 
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('CDP socket refused')); });
@@ -596,4 +599,6 @@ async function main() {
   }
 }
 
-main().catch(e => { console.error(String(e.message || e)); process.exitCode = 1; });
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(e => { console.error(String(e.message || e)); process.exitCode = 1; });
+}

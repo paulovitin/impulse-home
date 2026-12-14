@@ -130,11 +130,26 @@ const SCENARIOS = {
     assert.deepEqual(r.segments.map((s) => s.cls), ['b0', 'none', 'b2']);
   },
   'fuel bands, and legends follow the chosen unit': ({ segments }) => {
-    const r = segments([pt(0, 50, 0, 1, 0), pt(1, 50, 0, 1, 0), pt(2, 50, 0, 1, 6)], 'fuel', KML);
-    assert.deepEqual(r.segments.map((s) => s.cls), ['b0', 'b2']);
-    assert.equal(r.legend[1].label, '> 20 km/L');
-    assert.equal(segments([], 'fuel', L100).legend[1].label, '< 5 L/100');
+    const route = [0, 4.99, 5, 8, 12].map((rate,i) => pt(i, 50, 0, 1, rate));
+    for (const units of [KML, L100]) {
+      const r = segments(route, 'fuel', units);
+      assert.deepEqual(r.segments.map(s => s.cls), ['b1', 'b2', 'b3', 'b4']);
+      assert.deepEqual(r.legend.map(l => l.cls), ['b1', 'b2', 'b3', 'b4']);
+      assert.deepEqual(r.legend.map(l => l.label), units === KML
+        ? ['> 20 km/L', '12.5–20', '8.3–12.5', '< 8.3 km/L']
+        : ['< 5 L/100', '5–8', '8–12', '> 12 L/100']);
+    }
     assert.equal(segments([], 'ev', L100).legend[1].label, '> 10 km/kWh');
+  },
+  'engine off and missing fuel leave a gap, even between equal bands': ({ segments }) => {
+    for (const [mode,rate] of [[0,6], [1,0], [1,null], [1,-1]]) {
+      const route = [pt(0,50,0,1,0), pt(1,50,0,1,6), pt(2,50,0,mode,rate),
+        pt(3,50,0,1,6), pt(4,0,0,4,0)];
+      const r = segments(route, 'fuel', KML);
+      assert.deepEqual(r.segments.map(s => s.cls), ['b2','b2','b3']);
+      assert.deepEqual(r.segments.map(s => s.pts), [[0,1],[2,3],[3,4]].map(
+        pair => pair.map(i => route[i].slice(0,2))));
+    }
   },
   "range per tank uses the version's tank; low levels give no estimate": ({ range }) => {
     const e = range({ km: 1000, fuelL: 50 }, { fuelRange: '400', fuelLevel: '50', evRange: '3', soc: '5' }, { tankL: 55 });
@@ -172,6 +187,10 @@ const clean = run(SOURCE);
 assert.deepEqual(clean, [], `map scenarios failed: ${clean.join(', ')}`);
 
 const MUTANTS = {
+  'fuel colour invented without a reading': ["if (mode !== 1 || !(rate > 0)) return '';", "if (mode !== 1 || !(rate > 0)) return 'b0';"],
+  'idle fuel mark removed': ["if (mode === 4) return 'b3';", "if (mode === 4) return '';"],
+  'five litres in the wrong band': ["return rate < 5 ? 'b1' :", "return rate <= 5 ? 'b1' :"],
+  'fuel unit ignored': ["const kml = !units || units.fuel !== 'l100';\n    const kmkwh", 'const kml = true;\n    const kmkwh'],
   'live view never follows the car': ['if (live && z < FOLLOW_Z) {', 'if (live && z < 0) {'],
   'live view not capped at 16': ['live ? Math.min(maxZ, 16) : maxZ', 'maxZ'],
   'old points appended again': ['.filter((p) => p && p[0] > last)', '.filter((p) => p)'],

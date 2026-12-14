@@ -4,18 +4,50 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 const source=readFileSync(new URL('../app/src/main/java/com/havalh6/viewer/MainActivity.java',import.meta.url),'utf8');
-function wiring(s){
- for(const type of ['QuickClockCardView','QuickCardGraphicView']){
+const clock=readFileSync(new URL('../app/src/main/java/com/havalh6/viewer/NativeDesktopClock.java',import.meta.url),'utf8');
+function method(s, heading){
+ const start=s.indexOf(heading);
+ assert.ok(start>=0,`missing ${heading.trim()}`);
+ const indentation=heading.match(/^ */)[0];
+ const end=s.indexOf(`\n${indentation}}`,start);
+ assert.ok(end>start);
+ return s.slice(start,end);
+}
+function wiring(s,c=clock){
+ {
+  const type='QuickCardGraphicView';
   const start=s.indexOf('    private final class '+type);
   const body=s.slice(s.indexOf('        void setDescriptor(',start),s.indexOf('\n        }',s.indexOf('        void setDescriptor(',start)));
   assert.match(body,/boolean changed = !descriptor.sameVisuals\(next\)/);
   assert.match(body,/descriptor = next/);
   assert.match(body,/if \(changed\) (?:refreshNow|invalidate)\(\)/);
  }
- assert.match(s,/void refreshNow\(\) \{\s*snapshot = ClockSnapshot.from\(descriptor, getContext\(\)\);\s*invalidate\(\)/,'clock ticks remain independent');
+ assert.ok(s.includes('home.desktop.updateRailClock(clock)'));
+ const update=method(c,'    void updateConfig(');
+ const guard=update.match(/\bif\s*\(([^;]+)\)\s*return;/);
+ assert.ok(guard && guard.index<update.indexOf('invalidate()'), 'clock settings are compared before invalidation');
+ assert.deepEqual(new Set(guard[1].split(/\s*&&\s*/).map(term=>term.replace(/\s/g,''))),new Set([
+  'nextFace.equals(face)', 'nextFormat.equals(format)', 'nextMarks==simpleMarks', 'nextPlates==flatPlates',
+  'nextNumeric==numericDate', 'nextLong==longDate', 'light==this.light', 'accent==this.accent',
+ ]),'every clock appearance option must match to reuse the recorded face');
+ const drawing=method(c,'    @Override protected void onDraw(');
+ assert.match(drawing,/if\s*\(snapshot\s*==\s*null\s*\|\|\s*snapshot\.minute\s*!=\s*minuteAt\(now\)\)\s*refreshSnapshot\(now\)/);
+ assert.match(drawing,/if\s*\(pictureDirty\)\s*recordPicture\(\)/);
+ const ticker=c.slice(c.indexOf('    private static final class Ticker'));
+ const dispatch=method(ticker,'        private void dispatch(');
+ assert.match(dispatch,/if\s*\(clock\.runsSweep\(\)\s*\|\|\s*clock\.snapshot\s*==\s*null\s*\|\|\s*clock\.snapshot\.minute\s*!=\s*minute\)\s*clock\.invalidate\(\)/);
+ const schedule=method(ticker,'        void schedule(');
+ assert.match(schedule,/removeCallbacks\(tick\)[\s\S]+if\s*\(clocks\.isEmpty\(\)\)\s*return;/);
+ assert.match(schedule,/postDelayed\(tick,\s*NativeDesktopClockModel\.nextDelay\(System\.currentTimeMillis\(\),\s*seconds\)\)/,
+  'the shared scheduler wakes at a wall-time boundary while clocks are visible');
 }
 wiring(source);
-assert.throws(()=>wiring(source.replace('if (changed) refreshNow();','refreshNow();')));
+assert.throws(()=>wiring(source,clock.replace(' && accent == this.accent', '')));
+assert.throws(()=>wiring(source,clock.replace('snapshot.minute != minuteAt(now)', 'true')));
+assert.throws(()=>wiring(source,clock.replace('if (pictureDirty) recordPicture()', 'recordPicture()')));
+assert.throws(()=>wiring(source,clock.replace('clock.snapshot.minute != minute', 'true')));
+assert.throws(()=>wiring(source,clock.replace('if (clocks.isEmpty()) return;', '')));
+assert.throws(()=>wiring(source,clock.replace('postDelayed(tick', 'removeCallbacks(tick')));
 assert.throws(()=>wiring(source.replace('if (changed) invalidate();','invalidate();')));
 const start=source.indexOf('    private static final class BottomCardDescriptor {');
 const end=source.indexOf('\n    /**',start);
