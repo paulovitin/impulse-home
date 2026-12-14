@@ -191,6 +191,10 @@ the tyre column. When the data is simulated, DEMO is one centred mark that
 is shown for 2s and hidden for 10s (a CSS opacity cycle, not a timer).
 Reduced motion leaves that mark visible.
 
+Clima's × is in the same top-left spot, without a gear: its settings are the right
+column of the wide frame. MAX AUTO ON shows over the fan bars only while
+Impulse reports `app.impulse.max_ac_active` = 1; the native A/C overlay does the same.
+
 ## How the three connect
 
 ```
