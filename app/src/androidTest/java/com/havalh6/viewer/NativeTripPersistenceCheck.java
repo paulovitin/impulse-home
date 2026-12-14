@@ -63,6 +63,8 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
     static void verify(Context context, Bundle report) throws Exception {
         run(context, report, "FirstTripSurvives", NativeTripPersistenceCheck::firstTrip);
         run(context, report, "DiscardStaysClosed", NativeTripPersistenceCheck::discard);
+        run(context, report, "CloseRollback", test -> NativeTripRecoveryCheck.verify(test));
+        run(context, report, "CheckpointStaysLocal", NativeTripPersistenceCheck::checkpointStaysLocal);
         run(context, report, "PrunedDetailStaysAbsent", test -> test.retention(false));
         run(context, report, "RangeBound", test -> test.retention(true));
         run(context, report, "NoLostPoint", NativeTripPersistenceCheck::failedInsert);
@@ -165,6 +167,25 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
         store.close();
         restore();
         reopen(false);
+    }
+
+    private void checkpointStaysLocal() {
+        String localState = record().checkpoint();
+        store.close();
+        // The same trip can have different data and a later clock in both archives.
+        for (File file : new File[]{shared, new File(backups, "trips.db.bak")}) {
+            try (TripStore archive = open(file)) {
+                closeTrip(archive, file == shared ? 1 : 2);
+                archive.saveCheckpoint("open=1\nstartMs=100000\nlastT=120000\n", 120000);
+            }
+        }
+        restore();
+        store = open(local);
+        SQLiteDatabase db = store.getWritableDatabase();
+        check(PersistBackup.armed(this) && count(db, "trips") == 2, "merge did not run");
+        check(count(db, "open_trip WHERE updated_ms=101000") == 1
+                && localState.equals(DatabaseUtils.stringForQuery(db, "SELECT state FROM open_trip", null)),
+                "archive replaced the local checkpoint");
     }
 
     private void previousAlone() {

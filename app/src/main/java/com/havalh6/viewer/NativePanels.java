@@ -18,6 +18,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.havalh6.viewer.NativePanelClimatePending.ClimateEvent;
+import com.havalh6.viewer.NativePanelClimatePending.Request;
+
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -421,7 +424,7 @@ final class NativePanels {
             // With rapid taps the same frame could be a late echo of the previous request.
             if (changed && !pending.isEmpty()) {
                 Signal request = pending.get(key);
-                if (request != null && !request.replacedPending && !request.demoOnly
+                if (request != null && !request.replacedPending && request.climate != Request.DEMO
                         && NativePanelDrivingData.modeChanged(key, previous.value, raw)) {
                     pending.remove(key);
                 }
@@ -640,23 +643,24 @@ final class NativePanels {
             Signal request = entry.getValue();
             long age = now - request.at;
             long remaining = WRITE_MS - age;
-            if (request.climatePhase != null) {
-                NativePanelClimatePending.Phase phase = NativePanelClimatePending.phase(age, false, request.demoOnly);
-                if (phase == NativePanelClimatePending.Phase.RETRY && phase != request.climatePhase) {
+            if (request.climate != null) {
+                Request before = request.climate;
+                Request after = before.transition(ClimateEvent.CLOCK, age);
+                if (after.phase == NativePanelClimatePending.Phase.RETRY && before.phase != after.phase) {
                     if (NativePanelClimatePending.confirmed(key, request.value, confirmedValue(key))) {
-                        phase = NativePanelClimatePending.Phase.NONE;
-                    } else if (!request.retryCancelled) {
+                        after = after.transition(ClimateEvent.CONFIRM, age);
+                    } else if (after == Request.RETRY_QUEUED) {
                         // Leave the iterator before invoking a host that may confirm synchronously.
                         handler.post(() -> retryClimate(key, request));
                     }
                 }
-                if (phase != request.climatePhase) {
-                    request.climatePhase = phase;
-                    dirty(key);
-                }
-                remaining = NativePanelClimatePending.nextChange(age, request.demoOnly, phase);
+                request.climate = after;
+                if (before.phase != after.phase) dirty(key);
+                remaining = NativePanelClimatePending.nextChange(age, before == Request.DEMO, after.phase);
+                assert (remaining <= 0) == (after == Request.FINISHED);
             }
             if (remaining <= 0) {
+                assert pending.get(key) == request;
                 i.remove();
                 expired = true;
             } else {
@@ -676,16 +680,19 @@ final class NativePanels {
     private void retryClimate(String key, Signal request) {
         // One absolute climate setting, as in _climWatchConfirm. A retry does
         // not create a new request or extend the original four-second deadline.
-        if (released || !foreground || request.retryCancelled || request.demoOnly
+        long age = SystemClock.elapsedRealtime() - request.at;
+        if (released || !foreground || request.climate != Request.RETRY_QUEUED
                 || pending.get(key) != request || staged.containsKey(key) || demo()
-                || SystemClock.elapsedRealtime() - request.at >= NativePanelClimatePending.EXPIRE_MS
+                || age >= NativePanelClimatePending.EXPIRE_MS
                 || !latchedLive(NativePanelClimate.POWER) || !host.requestCarDataWrite()) return;
+        assert pending.get(key) == request && !staged.containsKey(key);
+        request.climate = request.climate.transition(ClimateEvent.RETRY, age);
         host.onCommand(key, request.value);
     }
 
     private void cancelClimateRetries() {
         for (Signal request : pending.values()) {
-            if (request.climatePhase != null) request.retryCancelled = true;
+            request.cancelRetry();
         }
     }
 
@@ -697,7 +704,7 @@ final class NativePanels {
             host.onPanelChanged();
         }
         Signal request = pending.get(key);
-        if (request != null) request.retryCancelled = true;
+        if (request != null) request.cancelRetry();
     }
 
     private void scheduleTick() {
@@ -788,12 +795,16 @@ final class NativePanels {
 
     private boolean confirmWrite(String key, String raw) {
         Signal requested = pending.get(key);
-        if (requested != null && !requested.demoOnly
-                && (requested.climatePhase != null
+        if (requested != null && requested.climate != Request.DEMO
+                && (requested.climate != null
                     ? NativePanelClimatePending.confirmed(key, requested.value, raw)
                     : NativePanelDrivingData.isToggle(key)
                         ? NativePanelDrivingData.toggleConfirmed(requested.value, raw)
                         : NativePanelData.equivalent(requested.value, raw))) {
+            if (requested.climate != null) {
+                requested.climate = requested.climate.transition(ClimateEvent.CONFIRM, 0);
+            }
+            assert pending.get(key) == requested;
             pending.remove(key);
             return true;
         }
@@ -807,20 +818,21 @@ final class NativePanels {
     boolean awaiting(String key) {
         if (staged.containsKey(key)) return true;
         Signal request = pending.get(key);
-        return request != null && !request.demoOnly;
+        return request != null && request.climate != Request.DEMO;
     }
 
     NativePanelClimatePending.Phase climatePending(String key) {
-        if (staged.containsKey(key)) return NativePanelClimatePending.Phase.WAITING;
+        if (staged.containsKey(key)) return Request.STAGED.phase;
         Signal request = pending.get(key);
-        return request == null || request.climatePhase == null
-                ? NativePanelClimatePending.Phase.NONE : request.climatePhase;
+        return request == null || request.climate == null
+                ? NativePanelClimatePending.Phase.NONE : request.climate.phase;
     }
 
     private void rememberWrite(String key, String value, boolean demoOnly) {
         Signal request = new Signal(value, SystemClock.elapsedRealtime());
-        if (NativePanelClimatePending.supports(key)) request.climatePhase = NativePanelClimatePending.Phase.WAITING;
-        request.demoOnly = demoOnly;
+        if (NativePanelClimatePending.supports(key)) {
+            request.climate = Request.STAGED.transition(demoOnly ? ClimateEvent.PREVIEW : ClimateEvent.SEND, 0);
+        }
         // Simultaneous climate retries follow send order. A replacement starts
         // its own timer after the other settings, as in _climWatchConfirm.
         request.replacedPending = pending.remove(key) != null;
@@ -897,6 +909,7 @@ final class NativePanels {
         @Override public void run() {
             if (staged.get(key) != this) return;
             if (write(key, value)) return;
+            assert staged.get(key) == this : "stale climate tap";
             discardStage(key);
             dirty(key);
             host.onPanelChanged();
@@ -1264,10 +1277,13 @@ final class NativePanels {
         String value;
         long at;
         long climateOrder;
-        NativePanelClimatePending.Phase climatePhase;
-        boolean retryCancelled;
-        boolean demoOnly, replacedPending;
+        Request climate;
+        boolean replacedPending;
         Signal(String value, long at) { this.value = value; this.at = at; }
+
+        void cancelRetry() {
+            if (climate != null) climate = climate.transition(ClimateEvent.CANCEL_RETRY, 0);
+        }
     }
 
     private static final class ButtonStyle {

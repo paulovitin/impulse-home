@@ -23,6 +23,50 @@ final class NativePanelClimatePending {
         }
     }
 
+    enum ClimateEvent { SEND, PREVIEW, CLOCK, CANCEL_RETRY, RETRY, CONFIRM }
+
+    // A staged tap can coexist with the last sent command. Only a sent command owns a timer.
+    enum Request {
+        STAGED(Phase.WAITING), SENT(Phase.WAITING), DEMO(Phase.WAITING),
+        CANCELLED_RETRY(Phase.WAITING), RETRY_QUEUED(Phase.RETRY), RETRY_DONE(Phase.RETRY),
+        FINISHED(Phase.NONE);
+
+        final Phase phase;
+
+        Request(Phase phase) { this.phase = phase; }
+
+        Request transition(ClimateEvent event, long age) {
+            assert this != FINISHED : "completed climate request";
+            switch (event) {
+                case SEND:
+                case PREVIEW:
+                    assert this == STAGED;
+                    return event == ClimateEvent.SEND ? SENT : DEMO;
+                case CLOCK:
+                    if (this == STAGED) return STAGED;
+                    if (this == DEMO) return age < DEMO_CONFIRM_MS ? DEMO : FINISHED;
+                    if (age >= EXPIRE_MS) return FINISHED;
+                    if (age < CONFIRM_MS) {
+                        assert phase == Phase.WAITING : "clock moved backwards";
+                        return this;
+                    }
+                    if (this == SENT) return RETRY_QUEUED;
+                    return this == CANCELLED_RETRY ? RETRY_DONE : this;
+                case CANCEL_RETRY:
+                    if (this == SENT) return CANCELLED_RETRY;
+                    return this == RETRY_QUEUED ? RETRY_DONE : this;
+                case RETRY:
+                    assert this == RETRY_QUEUED && age >= CONFIRM_MS && age < EXPIRE_MS;
+                    return RETRY_DONE;
+                case CONFIRM:
+                    assert this != STAGED && this != DEMO;
+                    return FINISHED;
+                default:
+                    throw new AssertionError(event);
+            }
+        }
+    }
+
     private NativePanelClimatePending() {}
 
     static boolean confirmed(String key, String target, String reading) {
@@ -69,10 +113,8 @@ final class NativePanelClimatePending {
     }
 
     static Phase phase(long age, boolean staged, boolean demo) {
-        if (staged) return Phase.WAITING;
-        if (demo) return age < DEMO_CONFIRM_MS ? Phase.WAITING : Phase.NONE;
-        if (age < CONFIRM_MS) return Phase.WAITING;
-        return age < EXPIRE_MS ? Phase.RETRY : Phase.NONE;
+        Request request = staged ? Request.STAGED : demo ? Request.DEMO : Request.SENT;
+        return request.transition(ClimateEvent.CLOCK, age).phase;
     }
 
     static long nextChange(long age, boolean demo, Phase phase) {

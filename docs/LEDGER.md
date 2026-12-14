@@ -6,6 +6,8 @@ and the supporting tools by responsibility. Phases 0 and 1 describe this
 revision. Phases 2 and 3 add tests and models on the same production code.
 The [phase 4 results](#phase-4--counterexample-tests) track changes to the
 recorder, backups, GPS and installers. All 12 original regression cases pass.
+The [phase 5 results](#phase-5--explicit-transitions) cover the five
+cross-module transition rules.
 See [local checks](AGENTS.md#local-checks) for the short commands.
 
 The [six review passes](#module-verdicts) originally produced **36 findings** across
@@ -570,3 +572,55 @@ in `lint-results-debug.xml`, the same counts as the baseline.
 Android tests reopen SQLite files and simulate grants. A full process kill,
 physical storage failure, real GPS delivery and head-unit performance are
 **not verified**.
+
+## Phase 5 · Explicit transitions
+
+The five [phase 1 rules](#state-transitions) now have explicit
+[transition owners](engineering/state-machines.md#runtime-transitions).
+The checkpoint format and the SQLite schema are unchanged. Local evidence
+for this section is under `build/prove-and-prune-00c7158/phase5/`.
+
+| Flow | Check and result |
+|---|---|
+| Trip lifecycle | `TripEnginePropertyTest` passed. Restore over a driving or parked trip tripped the assertion before replacing the trip. The replay and threshold cases still passed. |
+| Checkpoint ownership | `TripCheckpointPropertyTest` passed. A delayed close preserved its successor. The Android cases `CloseRollback` and `CheckpointStaysLocal` also passed. Two archives with later timestamps and the same trip ID left the local payload and timestamp intact. |
+| Telemetry | `TelemetryBatchTest` passed. A nested drain failed before consuming the tail. The next post delivered the remaining signals in order. The session replay calls the production filter. |
+| Climate | `NativePanelClimateTest` passed. Early, repeated and late retries tripped assertions. The 2,000-step command test also compared the displayed phase after each step and checked a replacement after the old retry fired. |
+| Renderer | `test-native-restore.mjs` passed. Two imports of the same name yielded one superseded callback and one installation. A duplicate reply failed before another upload. The 100 seeded histories included replacement, failure, fallback and release. |
+
+Removing one guard per flow in a temporary checkout made the four targeted
+JVM tests and the renderer test fail (`controls/guards.patch`, `controls/jvm.log`,
+`controls/renderer.log`). An injected one-millisecond change to the SQLite
+timestamp during a merge failed the debug check before commit
+(`controls/merge.patch`, `merge5b.log`).
+
+Independent review found that closing an imported HDR stream could throw
+after a successful read. A test using the real worker with a throwing
+stream reproduced two replies (`hdr5red.log`). The worker now posts once
+after closing the stream. The test passed with one installation for a valid
+read and one failure for an empty read. It substitutes the decoder and the
+GPU call. The review also prompted a separate lower-bound test for an
+already queued climate retry at 1,999 ms. Removing only the minimum age
+check caused that test to fail (`controls/lower.log`).
+
+The first debug run exposed a mismatch between the runtime assertion flag
+and the compiled Android assertions (`android5a-error.log`). The debug
+build now gates both verification reads together. The optimized build skips
+them. All 22 persistence scenarios passed in both previews on a disposable
+Android 9 emulator (`android5final.log` and `bench5final.log`). Lint reported zero
+errors and the same 152 warnings as phase 4 (`lint-compare.log`).
+
+The [host checks](AGENTS.md#local-checks) passed 922 JVM tests in 116 suites,
+14 Python tests and the public debug APK check (`ci-final.log`, `jvm-counts.log`).
+Node passed 37 contracts in the public checkout with four asset-dependent
+skips. All 41 passed with the local bundle (`node5final.log`). The standard
+TLC run compared 577,987 Java prefixes and explored 96 lifecycle states.
+The [critical checks](engineering/state-machines.md#critical-models) ran
+with the phase 4 bounds and Java assertions enabled (`crit-final.log`).
+
+```text
+105434 Java prefixes, 376 graph states, 0 counterexamples
+```
+
+The host simulates the command transport and GPU upload. On-car behavior,
+rendering cost and startup time are **not verified**.

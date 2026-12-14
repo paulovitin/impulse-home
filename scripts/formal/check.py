@@ -62,7 +62,7 @@ def tools_jar(offline):
 def tlc(module, folder, cp, log, config):
     cfg = folder / (log.stem + ".cfg")
     cfg.write_text(config)
-    command = [executable("java"), "-XX:+UseParallelGC", "-Xmx512m",
+    command = [executable("java"), "-ea:com.havalh6.viewer...", "-XX:+UseParallelGC", "-Xmx512m",
                "-Dtlc2.tool.fp.FPSet.impl=tlc2.tool.fp.MemFPSet", "-cp", cp,
                "tlc2.TLC", "-workers", "1", "-fp", "27", "-metadir", str(folder / log.stem),
                "-config", str(cfg), module]

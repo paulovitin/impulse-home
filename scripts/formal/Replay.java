@@ -140,9 +140,7 @@ public final class Replay {
         TelemetryBatch.Sink deliver = (key, value) -> seen[1] = 7 * seen[1] + Integer.parseInt(value);
         for (String event : trace) {
             switch (event) {
-                case "reset" -> batch.drain((key, value) -> {
-                    if (!NativePanels.vehicleSignal(key)) deliver.accept(key, value);
-                });
+                case "reset" -> batch.changeSession(NativePanels::vehicleSignal, deliver);
                 case "flush" -> batch.drain(deliver);
                 case "direct" -> {
                     batch.add("car.hvac.fan_speed", "6");

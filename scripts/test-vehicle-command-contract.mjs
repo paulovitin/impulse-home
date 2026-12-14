@@ -75,7 +75,7 @@ const driving = read('NativePanelDrivingData');
 const pendingMethods = [
   'class Signal {', 'void rememberWrite(', 'void expireWrites()', 'void retryClimate(',
   'void cancelClimateRetries()', 'void supersedeClimateAdjustment(', 'boolean confirmWrite(',
-  'void discardUnsupportedSeat(',
+  'void discardUnsupportedSeat(', 'NativePanelClimatePending.Phase climatePending(',
   'boolean write(', 'void stageWrite(', 'void discardStage(', 'class StagedWrite ',
   'String value(String key, String example)', 'void supersedeSyncedPassenger(',
 ].map(marker => containing(panels, marker)).join('\n');
@@ -109,6 +109,8 @@ const publisher = values.companion === undefined ? null
 const harness = `
 package com.havalh6.viewer;
 import java.util.*;
+import com.havalh6.viewer.NativePanelClimatePending.ClimateEvent;
+import com.havalh6.viewer.NativePanelClimatePending.Request;
 ${publisher?.imports ?? ''}
 class Contract {
     ${launcherChange.slice(launcherChange.indexOf('enum NativeLauncherChange'))}
@@ -347,6 +349,10 @@ class Contract {
                 assert staged.containsKey(key)==(draft!=null) : step;
                 assert pending.containsKey(key)==(sent!=null) : step;
                 if(sent!=null) assert pending.get(key).value.equals(sent) : step;
+                var phase = draft!=null ? NativePanelClimatePending.Phase.WAITING
+                        : sent==null ? NativePanelClimatePending.Phase.NONE
+                        : retried ? NativePanelClimatePending.Phase.RETRY : NativePanelClimatePending.Phase.WAITING;
+                assert climatePending(key)==phase : "visible phase at "+step;
             }
             SystemClock.now=0;
         }
@@ -449,6 +455,7 @@ class Contract {
                 }
                 w.drain();
                 assert w.deliveries.isEmpty() : "stale retry "+key+" case "+cause;
+                if(cause==1) assert w.pending.get(key).climate==Request.SENT : "replacement lost";
             }
             SystemClock.now=0;
         }

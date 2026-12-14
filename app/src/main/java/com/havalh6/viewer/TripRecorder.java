@@ -448,6 +448,7 @@ final class TripRecorder implements TripEngine.Listener {
     static void closeBatch(TripStore s, TripSummary summary, List<TripPoint> pending,
                            Consumer<Runnable> retry, Runnable saved) {
         if (flushPoints(s, summary.startMs, pending) && saveSummary(s, summary)) {
+            assert pending.isEmpty() : "closing with unsaved points";
             saved.run();
             return;
         }

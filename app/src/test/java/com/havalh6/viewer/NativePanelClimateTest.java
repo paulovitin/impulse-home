@@ -2,15 +2,44 @@ package com.havalh6.viewer;
 
 import org.junit.Test;
 
+import com.havalh6.viewer.NativePanelClimatePending.ClimateEvent;
+import com.havalh6.viewer.NativePanelClimatePending.Request;
+
 import static com.havalh6.viewer.NativePanelClimatePending.Phase.NONE;
 import static com.havalh6.viewer.NativePanelClimatePending.Phase.RETRY;
 import static com.havalh6.viewer.NativePanelClimatePending.Phase.WAITING;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class NativePanelClimateTest {
+    @Test public void aRetryBelongsToOneLiveRequestAndCannotExtendItsDeadline() {
+        Request sent = Request.STAGED.transition(ClimateEvent.SEND, 0);
+        assertThrows(AssertionError.class, () -> sent.transition(ClimateEvent.RETRY, 1999));
+        Request queued = sent.transition(ClimateEvent.CLOCK, 2000);
+        assertEquals(Request.RETRY_QUEUED, queued);
+        assertThrows(AssertionError.class, () -> queued.transition(ClimateEvent.RETRY, 1999));
+        assertThrows(AssertionError.class, () -> queued.transition(ClimateEvent.RETRY, 4000));
+        Request retried = queued.transition(ClimateEvent.RETRY, 3999);
+        assertThrows(AssertionError.class, () -> retried.transition(ClimateEvent.RETRY, 3999));
+        Request expired = retried.transition(ClimateEvent.CLOCK, 4000);
+        assertEquals(Request.FINISHED, expired);
+        assertThrows(AssertionError.class, () -> expired.transition(ClimateEvent.CONFIRM, 4001));
+    }
+
+    @Test public void stagedAndDemoRequestsCannotConsumeARealConfirmation() {
+        assertEquals(Request.STAGED, Request.STAGED.transition(ClimateEvent.CLOCK, 5000));
+        Request demo = Request.STAGED.transition(ClimateEvent.PREVIEW, 0);
+        assertThrows(AssertionError.class, () -> Request.STAGED.transition(ClimateEvent.CONFIRM, 0));
+        assertThrows(AssertionError.class, () -> demo.transition(ClimateEvent.CONFIRM, 1));
+        assertEquals(Request.FINISHED, demo.transition(ClimateEvent.CLOCK, 260));
+        Request original = Request.SENT.transition(ClimateEvent.CANCEL_RETRY, 100);
+        assertEquals(Request.RETRY_DONE, original.transition(ClimateEvent.CLOCK, 2000));
+        assertEquals(Request.FINISHED, original.transition(ClimateEvent.CONFIRM, 200));
+    }
+
     @Test public void temperatureScrubClearsItsPreviewWithoutChangingTheCommittedValue() {
         NativePanelClimateData.TemperaturePreview preview = new NativePanelClimateData.TemperaturePreview();
         assertEquals(22, preview.driverOr(22), 0);

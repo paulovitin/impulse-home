@@ -183,10 +183,9 @@ final class NativeSceneRenderer {
     private String installedWheel;
     private NativeRimFit.WheelProfile importedRim;
     private InputSource wheelSource;
-    private String environment = "dyad";
-    private String installedEnvironment;
+    // Only the identity crosses to environmentIo. All transitions run on the render thread.
+    private volatile EnvironmentLoad environment = new EnvironmentLoad("dyad", null, null);
     private boolean hdrUtilsReady; // Confined to environmentIo.
-    private Consumer<AssetLoad> environmentCompletion;
     private String plate = "";
     private boolean plateVisible;
     private Integer paint;
@@ -198,8 +197,6 @@ final class NativeSceneRenderer {
     private float paintRoughness = 0.38f;
     private float exposure = 1f;
     private float lightIntensity = 1.1f;
-    private volatile int environmentGeneration;
-    private int environmentSettledGeneration;
     private int modelGeneration;
     private int appearanceGeneration;
     private int width;
@@ -395,7 +392,7 @@ final class NativeSceneRenderer {
             choreographer = Choreographer.getInstance();
             setReflections(null, false);
             handler.post(() -> {
-                if (!released && engine != null && environmentGeneration == 0) loadEnvironment();
+                if (!released && engine != null && environment.phase == EnvironmentPhase.SELECTED) loadEnvironment();
             });
             return true;
         } catch (RuntimeException | LinkageError exception) {
@@ -1696,41 +1693,93 @@ final class NativeSceneRenderer {
         if (vehicle.setLight(flag, enabled, System.nanoTime())) requestFrame();
     }
 
+    private enum EnvironmentPhase { SELECTED, LOADING, INSTALLED, FAILED, SUPERSEDED }
+
+    private final class EnvironmentLoad {
+        private EnvironmentPhase phase = EnvironmentPhase.SELECTED;
+        private String selected, installed;
+        private Consumer<AssetLoad> completion;
+
+        EnvironmentLoad(String selected, String installed, Consumer<AssetLoad> completion) {
+            this.selected = selected;
+            this.installed = installed;
+            this.completion = completion;
+        }
+
+        void transition(EnvironmentPhase next) {
+            assert this == environment && phase != EnvironmentPhase.SUPERSEDED;
+            if (next == EnvironmentPhase.LOADING) {
+                assert !released && phase == EnvironmentPhase.SELECTED;
+                phase = next;
+                return;
+            }
+            AssetLoad result;
+            if (next == EnvironmentPhase.SUPERSEDED) {
+                result = AssetLoad.SUPERSEDED;
+            } else {
+                assert !released && phase == EnvironmentPhase.LOADING;
+                if (next == EnvironmentPhase.INSTALLED) {
+                    installed = selected;
+                    result = AssetLoad.INSTALLED;
+                } else {
+                    assert next == EnvironmentPhase.FAILED;
+                    if (installed != null) selected = installed;
+                    result = AssetLoad.FAILED;
+                }
+            }
+            phase = next;
+            Consumer<AssetLoad> callback = completion;
+            completion = null;
+            if (callback != null) mainHandler.post(() -> callback.accept(result));
+        }
+    }
+
+    private void selectEnvironment(String name, Consumer<AssetLoad> completion) {
+        environment.transition(EnvironmentPhase.SUPERSEDED);
+        environment = new EnvironmentLoad(name, environment.installed, completion);
+    }
+
+    private EnvironmentLoad beginEnvironment() {
+        environment.transition(EnvironmentPhase.LOADING);
+        return environment;
+    }
+
     void setEnvironment(String name) {
-        if (name == null || name.equals(environment)) return;
-        finishEnvironmentRequest(AssetLoad.SUPERSEDED);
-        environment = name;
+        if (released || name == null || name.equals(environment.selected)) return;
+        selectEnvironment(name, null);
         if (engine != null) loadEnvironment();
     }
 
     void setCustomHdri(String id, InputSource source, Consumer<AssetLoad> completion) {
-        if (completion == null && id.equals(environment)) return;
+        if (completion == null && id.equals(environment.selected)) return;
         if (!initialize()) {
             if (completion != null) mainHandler.post(() -> completion.accept(AssetLoad.FAILED));
             return;
         }
-        finishEnvironmentRequest(AssetLoad.SUPERSEDED);
-        environmentCompletion = completion;
-        final int generation = ++environmentGeneration;
-        environment = id;
+        selectEnvironment(id, completion);
+        final EnvironmentLoad generation = beginEnvironment();
         environmentIo.execute(() -> {
-            if (generation != environmentGeneration) return;
+            if (generation != environment) return;
+            ByteBuffer prepared = null;
             try (InputStream input = source.open()) {
                 ByteBuffer data = NativeSceneAssets.readImportedEnvironment(input);
                 ensureHdrUtils();
-                handler.post(() -> finishEnvironment(generation, data, false));
+                prepared = data;
             } catch (IOException | RuntimeException exception) {
-                Log.w(TAG, "Could not read the imported HDR environment");
-                handler.post(() -> finishEnvironment(generation, null, false));
+                Log.w(TAG, prepared == null ? "Could not read the imported HDR environment"
+                        : "Could not close the imported HDR stream");
             }
+            // A close failure cannot invalidate prepared pixels or queue a second result.
+            ByteBuffer result = prepared;
+            handler.post(() -> finishEnvironment(generation, result, false));
         });
     }
 
     private void loadEnvironment() {
-        final String name = environment;
-        final int generation = ++environmentGeneration;
+        final EnvironmentLoad generation = beginEnvironment();
+        final String name = generation.selected;
         environmentIo.execute(() -> {
-            if (generation != environmentGeneration) return;
+            if (generation != environment) return;
             try {
                 boolean cube = "dyad".equals(name) || "studio".equals(name);
                 ByteBuffer data;
@@ -1760,23 +1809,15 @@ final class NativeSceneRenderer {
         }
     }
 
-    private void finishEnvironmentRequest(AssetLoad result) {
-        Consumer<AssetLoad> completion = environmentCompletion;
-        environmentCompletion = null;
-        if (completion != null) mainHandler.post(() -> completion.accept(result));
-    }
-
-    private void finishEnvironment(int generation, ByteBuffer data, boolean cubemap) {
-        if (released || generation != environmentGeneration) return;
+    private void finishEnvironment(EnvironmentLoad generation, ByteBuffer data, boolean cubemap) {
+        if (released || generation != environment) return;
+        assert generation.phase == EnvironmentPhase.LOADING : "duplicate environment result";
         boolean installed = data != null && installEnvironment(data, cubemap);
-        if (installed) installedEnvironment = environment;
-        else if (installedEnvironment != null) environment = installedEnvironment;
-        finishEnvironmentRequest(installed ? AssetLoad.INSTALLED : AssetLoad.FAILED);
-        if (!installed && installedEnvironment == null && !"dyad".equals(environment)) {
+        generation.transition(installed ? EnvironmentPhase.INSTALLED : EnvironmentPhase.FAILED);
+        if (!installed && generation.installed == null && !"dyad".equals(generation.selected)) {
             setEnvironment("dyad");
             return;
         }
-        environmentSettledGeneration = generation;
         logRestore("environment settled");
         requestFrame();
     }
@@ -2394,7 +2435,7 @@ final class NativeSceneRenderer {
 
     private boolean modelComplete() {
         return model != null && !needsModelReady && !groundLoading && requests[BODY] == null && requests[WHEELS] == null
-                && appearanceGeneration == modelGeneration && environmentSettledGeneration == environmentGeneration
+                && appearanceGeneration == modelGeneration && environment.phase != EnvironmentPhase.LOADING
                 && (!xray || xrayVisible || requests[POWERTRAIN] == null && requests[GHOST] == null);
     }
 
@@ -2952,7 +2993,7 @@ final class NativeSceneRenderer {
         released = true;
         cancelBodyRequest();
         finishWheelRequest(requests[WHEELS],AssetLoad.SUPERSEDED);
-        finishEnvironmentRequest(AssetLoad.SUPERSEDED);
+        environment.transition(EnvironmentPhase.SUPERSEDED);
         cancelFrame();
         handler.removeCallbacks(loadPump);
         handler.removeCallbacks(wheelBlurFrame);

@@ -149,7 +149,42 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
 
     // ── Checkpoint ─────────────────────────────────────────────────────────
 
+    // An empty row is a decision too. A discarded trip leaves no summary to identify it.
+    static final class Checkpoint {
+        enum Event { CLOSE, DISCARD, ALREADY_COUNTED }
+        static final Checkpoint EMPTY = new Checkpoint(null, 0);
+        final String encoded;
+        final long updatedMs;
+
+        Checkpoint(String encoded, long updatedMs) {
+            this.encoded = encoded;
+            this.updatedMs = updatedMs;
+        }
+
+        static Checkpoint read(SQLiteDatabase db) {
+            try (Cursor c = db.rawQuery("SELECT state,updated_ms FROM main.open_trip WHERE id=1", null)) {
+                return c.moveToFirst() ? new Checkpoint(c.getString(0), c.getLong(1)) : EMPTY;
+            }
+        }
+
+        Checkpoint transition(Event event, long startMs) {
+            if (this == EMPTY) {
+                assert event != Event.ALREADY_COUNTED;
+                return EMPTY;
+            }
+            // Only the final flush can be retried after another drive starts.
+            if (event == Event.CLOSE) return TripState.decode(encoded).startMs == startMs ? EMPTY : this;
+            assert TripState.decode(encoded).startMs == startMs : "clearing another trip's checkpoint";
+            return EMPTY;
+        }
+
+        boolean unchanged(Checkpoint after) {
+            return updatedMs == after.updatedMs && java.util.Objects.equals(encoded, after.encoded);
+        }
+    }
+
     void saveCheckpoint(String state, long now) {
+        assert TripState.decode(state).open;
         ContentValues v = new ContentValues();
         v.put("id", 1);
         v.put("state", state);
@@ -157,13 +192,19 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         getWritableDatabase().insertWithOnConflict("open_trip", null, v, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
+    private static void finishCheckpoint(SQLiteDatabase db, Checkpoint.Event event, long startMs) {
+        Checkpoint current = Checkpoint.read(db);
+        if (current.transition(event, startMs) != current) {
+            db.delete("open_trip", null, null);
+            assert Checkpoint.read(db) == Checkpoint.EMPTY;
+        }
+    }
+
     TripState loadCheckpoint() {
         SQLiteDatabase db = getReadableDatabase();
-        TripState saved;
-        try (Cursor c = db.rawQuery("SELECT state FROM open_trip WHERE id = 1", null)) {
-            if (!c.moveToFirst()) return null;
-            saved = TripState.decode(c.getString(0));
-        }
+        Checkpoint row = Checkpoint.read(db);
+        if (row == Checkpoint.EMPTY) return null;
+        TripState saved = TripState.decode(row.encoded);
         // Older builds committed the summary before the route and checkpoint
         // removal. Never reopen an already counted trip after a power cut.
         boolean needsRoute;
@@ -173,12 +214,8 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             needsRoute = c.getInt(0) != 0;
         }
         if (needsRoute) saveRoute(saved.startMs, ROUTE_POINTS);
-        clearCheckpoint();
+        finishCheckpoint(getWritableDatabase(), Checkpoint.Event.ALREADY_COUNTED, saved.startMs);
         return null;
-    }
-
-    void clearCheckpoint() {
-        getWritableDatabase().delete("open_trip", null, null);
     }
 
     // ── Writes ─────────────────────────────────────────────────────────────
@@ -218,7 +255,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             String[] args = {String.valueOf(startMs)};
             db.delete("trip_points", "start_ms = ?", args);
             db.delete("trip_settings", "start_ms = ?", args);
-            clearCheckpoint();
+            finishCheckpoint(db, Checkpoint.Event.DISCARD, startMs);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -376,12 +413,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             }
 
             pruneDetails(db);
-            // A delayed final flush can finish after the next drive started.
-            try (Cursor c = db.rawQuery("SELECT state FROM open_trip WHERE id=1", null)) {
-                if (c.moveToFirst() && TripState.decode(c.getString(0)).startMs == s.startMs) {
-                    db.delete("open_trip", null, null);
-                }
-            }
+            finishCheckpoint(db, Checkpoint.Event.CLOSE, s.startMs);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();

@@ -15,6 +15,7 @@ function method(signature, source = view) {
 }
 
 const java = `
+import java.io.*;
 import java.util.ArrayDeque;
 import java.nio.ByteBuffer;
 import java.util.function.Consumer;
@@ -25,46 +26,103 @@ class RestoreTest {
         enum AssetLoad { SUPERSEDED, INSTALLED, FAILED }
         final Object engine = new Object();
         boolean released;
-        int environmentGeneration, environmentSettledGeneration, installations;
-        String environment, installedEnvironment;
-        final java.util.List<Integer> jobs = new java.util.ArrayList<>();
-        void loadEnvironment() { jobs.add(++environmentGeneration); }
+        int installations;
+        final Environments mainHandler = this;
+        final ArrayDeque<Runnable> callbacks = new ArrayDeque<>();
+        void post(Runnable task) { callbacks.add(task); }
+        final Environments handler = this;
+        final java.util.concurrent.Executor environmentIo = Runnable::run;
+        static final String TAG = "test";
+        static class Log { static void w(String tag,String text) {} }
+        static class NativeSceneAssets {
+            static ByteBuffer readImportedEnvironment(InputStream input) throws IOException {
+                if(input.read()<0) throw new IOException("empty input");
+                return ByteBuffer.allocate(1);
+            }
+        }
+        boolean initialize() { return !released; }
+        void ensureHdrUtils() {}
+        ${method('interface InputSource',renderer)}
+        ${renderer.match(/private enum EnvironmentPhase [^\n]+/)[0]}
+        ${method('private final class EnvironmentLoad',renderer)}
+        ${renderer.match(/private volatile EnvironmentLoad environment = [^;]+;/)[0]}
+        final java.util.List<EnvironmentLoad> jobs = new java.util.ArrayList<>();
+        void loadEnvironment() { jobs.add(beginEnvironment()); }
         boolean installEnvironment(java.nio.ByteBuffer data, boolean cube) { installations++; return true; }
-        void finishEnvironmentRequest(AssetLoad result) {}
         void logRestore(String text) {}
         void requestFrame() {}
+        ${method('private void selectEnvironment(',renderer)}
+        ${method('private EnvironmentLoad beginEnvironment(',renderer)}
         ${method('void setEnvironment(',renderer)}
+        ${method('void setCustomHdri(',renderer)}
         ${method('private void finishEnvironment(',renderer)}
+
+        void streamFailure(boolean empty) {
+            var results = new java.util.ArrayList<AssetLoad>();
+            setCustomHdri("stream", () -> new ByteArrayInputStream(new byte[empty ? 0 : 1]) {
+                @Override public void close() throws IOException { throw new IOException("close failed"); }
+            }, results::add);
+            assert callbacks.size()==1 : "one stream produced "+callbacks.size()+" replies";
+            while(!callbacks.isEmpty()) callbacks.remove().run();
+            assert results.equals(java.util.List.of(empty ? AssetLoad.FAILED : AssetLoad.INSTALLED));
+            assert installations==(empty ? 0 : 1);
+        }
+
+        void sameName() {
+            var results = new java.util.ArrayList<AssetLoad>();
+            selectEnvironment("import", results::add);
+            var first = beginEnvironment();
+            selectEnvironment("import", results::add);
+            var second = beginEnvironment();
+            finishEnvironment(first,ByteBuffer.allocate(1),false);
+            assert installations==0 && callbacks.size()==1;
+            finishEnvironment(second,ByteBuffer.allocate(1),false);
+            assert callbacks.size()==2;
+            while(!callbacks.isEmpty()) callbacks.remove().run();
+            assert results.equals(java.util.List.of(AssetLoad.SUPERSEDED, AssetLoad.INSTALLED));
+            boolean duplicate=false;
+            try { finishEnvironment(second,ByteBuffer.allocate(1),false); }
+            catch (AssertionError expected) { duplicate=true; }
+            assert duplicate && installations==1 && callbacks.isEmpty();
+        }
 
         void exercise(java.util.Random random) {
             for(int step=0;step<64 || !jobs.isEmpty();step++) {
-                if(step==64) released=random.nextBoolean();
+                if(step==64 && random.nextBoolean()) {
+                    released=true;
+                    environment.transition(EnvironmentPhase.SUPERSEDED);
+                }
                 if(step<64 && (jobs.isEmpty() || random.nextBoolean())) {
-                    int before=environmentGeneration;
-                    String previous=installedEnvironment;
+                    var before=environment;
+                    String previous=environment.installed;
                     setEnvironment("scene"+step);
-                    assert environmentGeneration==before+1 && installedEnvironment==previous;
+                    assert environment!=before && environment.installed==previous;
+                    assert before.phase==EnvironmentPhase.SUPERSEDED && environment.phase==EnvironmentPhase.LOADING;
                     continue;
                 }
-                int id=jobs.remove(random.nextInt(jobs.size()));
-                int generation=environmentGeneration, settled=environmentSettledGeneration;
+                var id=jobs.remove(random.nextInt(jobs.size()));
+                var generation=environment;
+                var phase=environment.phase;
                 int before=installations;
-                String previous=installedEnvironment, selected=environment;
+                String previous=environment.installed, selected=environment.selected;
                 boolean success=random.nextBoolean();
                 finishEnvironment(id,success ? java.nio.ByteBuffer.allocate(1) : null,false);
                 if(released || id!=generation) {
-                    assert environmentGeneration==generation && environmentSettledGeneration==settled;
-                    assert environment==selected && installedEnvironment==previous && installations==before;
+                    assert environment==generation && environment.phase==phase;
+                    assert environment.selected==selected && environment.installed==previous && installations==before;
                 } else if(!success && previous==null && !"dyad".equals(selected)) {
-                    assert environmentGeneration==generation+1 && "dyad".equals(environment);
-                    assert installedEnvironment==null && installations==before;
+                    assert environment!=generation && "dyad".equals(environment.selected);
+                    assert environment.installed==null && installations==before;
+                    assert environment.phase==EnvironmentPhase.LOADING;
                 } else {
-                    assert environmentSettledGeneration==id && environmentGeneration==generation;
+                    assert environment==generation;
+                    assert environment.phase==(success ? EnvironmentPhase.INSTALLED : EnvironmentPhase.FAILED);
                     assert installations==before+(success ? 1 : 0);
-                    assert installedEnvironment==(success ? selected : previous);
+                    assert environment.installed==(success ? selected : previous);
+                    if(!success && previous!=null) assert environment.selected==previous;
                 }
             }
-            assert released || environmentGeneration==environmentSettledGeneration;
+            assert released || environment.phase!=EnvironmentPhase.LOADING;
         }
     }
     boolean resumed=true, sceneVisible=true, released, restoreLayerHidden=true, groundWarmupRequested=true;
@@ -131,6 +189,9 @@ class RestoreTest {
     }
     public static void main(String[] args) {
         java.util.Random random=new java.util.Random(0x546371);
+        new Environments().sameName();
+        new Environments().streamFailure(false);
+        new Environments().streamFailure(true);
         for(int run=0;run<100;run++) new Environments().exercise(random);
         for (String mode : new String[]{"normal","pause","destroy","hide","background","cancel","release","replace"})
             new RestoreTest().verify(mode);

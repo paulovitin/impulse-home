@@ -17,17 +17,22 @@ function checkClose(text) {
     let position = -1;
     for (const step of ['db.beginTransaction()', 'v.put("route", route)',
         'db.insertWithOnConflict("trips", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1',
-        'UPDATE days SET', 'db.delete("open_trip", null, null)', 'db.setTransactionSuccessful()', 'db.endTransaction()']) {
+        'UPDATE days SET', 'finishCheckpoint(db, Checkpoint.Event.CLOSE, s.startMs)',
+        'db.setTransactionSuccessful()', 'db.endTransaction()']) {
         const next = close.indexOf(step, position + 1);
         assert(next > position, step);
         position = next;
     }
+    const finish = text.slice(text.indexOf('void finishCheckpoint('), text.indexOf('TripState loadCheckpoint('));
+    assert(finish.includes('Checkpoint current = Checkpoint.read(db);'));
+    assert.match(finish, /if \(current.transition\(event, startMs\) != current\) \{\s*db.delete\("open_trip", null, null\)/);
 }
 checkClose(store);
+assert.throws(() => checkClose(store.replace('Checkpoint.Event.CLOSE', 'Checkpoint.Event.DISCARD')), assert.AssertionError);
 assert.throws(() => checkClose(store.replace('db.delete("open_trip", null, null)', '')), assert.AssertionError);
 assert.throws(() => checkClose(store.replace('CONFLICT_IGNORE', 'CONFLICT_REPLACE')), assert.AssertionError);
 assert.throws(() => checkClose(store.replace('v.put("route", route)', '')), assert.AssertionError);
-assert.match(store, /if \(!c\.moveToFirst\(\)\) return saved;[\s\S]*if \(needsRoute\) saveRoute\(saved.startMs, ROUTE_POINTS\);\s*clearCheckpoint\(\);\s*return null;/);
+assert.match(store, /if \(!c\.moveToFirst\(\)\) return saved;[\s\S]*if \(needsRoute\) saveRoute\(saved.startMs, ROUTE_POINTS\);\s*finishCheckpoint\(getWritableDatabase\(\), Checkpoint.Event.ALREADY_COUNTED, saved.startMs\);\s*return null;/);
 assert.match(recorder, /engine\.restore\(s\.loadCheckpoint\(\), now\(\)\)/);
 
 const db = new DatabaseSync(':memory:');

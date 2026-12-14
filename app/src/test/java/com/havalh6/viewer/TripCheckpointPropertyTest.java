@@ -2,11 +2,34 @@ package com.havalh6.viewer;
 
 import org.junit.Test;
 
+import com.havalh6.viewer.TripStore.Checkpoint;
+
 import java.util.Random;
 
 import static org.junit.Assert.*;
 
 public class TripCheckpointPropertyTest {
+    @Test public void onlyADelayedCloseMayReferToAnOlderTrip() {
+        Checkpoint row = new Checkpoint("open=1\nstartMs=12\n", 20);
+        for (Checkpoint.Event event : Checkpoint.Event.values()) {
+            assertSame(Checkpoint.EMPTY, row.transition(event, 12));
+        }
+        assertSame(row, row.transition(Checkpoint.Event.CLOSE, 7));
+        assertThrows(AssertionError.class, () -> row.transition(Checkpoint.Event.DISCARD, 7));
+        assertThrows(AssertionError.class, () -> row.transition(Checkpoint.Event.ALREADY_COUNTED, 7));
+        assertSame(Checkpoint.EMPTY, Checkpoint.EMPTY.transition(Checkpoint.Event.DISCARD, 12));
+        assertThrows(AssertionError.class, () -> Checkpoint.EMPTY.transition(Checkpoint.Event.ALREADY_COUNTED, 12));
+    }
+
+    @Test public void historyMustLeaveEvenAnAbsentCheckpointUntouched() {
+        Checkpoint row = new Checkpoint("open=1\nstartMs=12\n", 20);
+        assertTrue(row.unchanged(new Checkpoint(row.encoded, 20)));
+        assertFalse(row.unchanged(new Checkpoint(row.encoded, 21)));
+        assertFalse(row.unchanged(new Checkpoint("open=1\nstartMs=13\n", 20)));
+        assertFalse(Checkpoint.EMPTY.unchanged(row));
+        assertFalse(row.unchanged(Checkpoint.EMPTY));
+    }
+
     // The disk contract is independent of field order and Java field names.
     private static final String[] FLAGS = "open odoFromOpen wasMoving guided arrived".split(" ");
     private static final String[] INTEGERS = ("startMs lastT readyOffAt lastPointT lastOdoT driveMs idleMs evMs "

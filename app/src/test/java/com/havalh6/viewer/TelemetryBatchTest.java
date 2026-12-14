@@ -63,6 +63,27 @@ public class TelemetryBatchTest {
         assertEquals(Arrays.asList("1","2"),seen);
     }
 
+    @Test public void sessionChangeRetainsOnlyNonVehicleEdgesThenRearmsTheQueue() {
+        TelemetryBatch batch = new TelemetryBatch();
+        batch.add("app", "1");
+        batch.add("vehicle", "2");
+        batch.add("app", "3");
+        List<String> delivered = new ArrayList<>();
+        batch.changeSession("vehicle"::equals, (k, v) -> delivered.add(k + v));
+        assertEquals(Arrays.asList("app1", "app3"), delivered);
+        assertTrue(drain(batch).isEmpty());
+        assertTrue(batch.add("vehicle", "4"));
+    }
+
+    @Test public void nestedDrainFailsBeforeStealingTheTailAndTheNextPostRecovers() {
+        TelemetryBatch batch = new TelemetryBatch();
+        batch.add("a", "1");
+        batch.add("b", "2");
+        assertThrows(AssertionError.class, () -> batch.drain((k, v) -> drain(batch)));
+        assertTrue(batch.add("c", "3"));
+        assertEquals(Arrays.asList("b", "2", "c", "3"), drain(batch));
+    }
+
     // Source contracts cover Android wiring while keeping these tests free of Android stubs.
     @Test
     public void placeCallbackUsesTheReceiverBatchWithNegativeControls() throws Exception {

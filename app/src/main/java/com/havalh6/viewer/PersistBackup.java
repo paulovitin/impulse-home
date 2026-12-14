@@ -269,6 +269,8 @@ final class PersistBackup {
                     || columns(db, "main", "trips") != columns(db, "src", "trips")) return false;
             db.beginTransaction();
             try {
+                // Keep both verification reads out of optimized backups.
+                TripStore.Checkpoint local = BuildConfig.DEBUG ? TripStore.Checkpoint.read(db) : null;
                 db.execSQL("INSERT OR IGNORE INTO trips SELECT * FROM src.trips");
                 // Merge history only. An older open trip may already have been
                 // discarded, with no summary and no remaining checkpoint.
@@ -308,6 +310,9 @@ final class PersistBackup {
                             + "WHERE d.cycle_id = p.cycle_id AND d.t = p.t)");
                 }
                 TripStore.pruneCycles(db, RangeLedger.KEEP_CYCLES);
+                if (local != null && !local.unchanged(TripStore.Checkpoint.read(db))) {
+                    throw new AssertionError("history changed the local checkpoint");
+                }
                 db.setTransactionSuccessful();
                 return true;
             } finally {

@@ -128,6 +128,18 @@ public class TripEnginePropertyTest {
         }
     }
 
+    @Test public void restoreCannotReplaceAnActiveOrParkedTrip() {
+        for (boolean parked : new boolean[]{false, true}) {
+            Drive d = new Drive();
+            d.go(10);
+            if (parked) d.signal(KEY_READY, 0, 1);
+            TripState stale = d.saved();
+            stale.startMs--;
+            assertThrows(AssertionError.class, () -> d.engine.restore(stale, START + 2));
+            assertEquals(START, d.saved().startMs);
+        }
+    }
+
     @Test public void readyReplaysNeverExtendTheParkedMergeWindow() {
         for (long gap : new long[]{1, 599999, 600000, 600001}) {
             Drive d = new Drive();

@@ -3670,8 +3670,8 @@ public class MainActivity extends Activity {
         vehicleSession++;
         vehicleAccess = next;
         mainHandler.removeCallbacks(telemetryFlush);
-        telemetryBatch.drain((key, value) -> {
-            if (home != null && !NativePanels.vehicleSignal(key)) home.setSignal(key, value);
+        telemetryBatch.changeSession(NativePanels::vehicleSignal, (key, value) -> {
+            if (home != null) home.setSignal(key, value);
         });
         NativePanels.removeVehicleSignals(telemetryCache);
         if (climateHandoff != null) climateHandoff.stop();

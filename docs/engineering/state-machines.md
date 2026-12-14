@@ -21,6 +21,24 @@ Use `--offline` with a populated Gradle cache and the jar. Use `--inventory-only
 The verifier does not install an APK, open a device connection or send vehicle commands.
 Generated reports stay under `build/formal/`. The APK contains none of the verifier classes.
 
+## Runtime transitions
+
+The [five cross-module invariants](../LEDGER.md#state-transitions) have these owners.
+The JVM tests and the Java code called by TLC run with assertions enabled.
+Stale asynchronous work is a normal input. The receiver checks ownership before
+applying the transition.
+
+| Owner | Rule |
+|---|---|
+| `TripEngine.transition` | READY, timeout, sleep, restart and manual finish share one lifecycle. IDLE and INTERRUPTED await a fresh reading. OFF and PARKED have received READY off. Only DRIVING integrates motion. The serialized open flag must agree with that state. |
+| `TripStore.Checkpoint.transition` | The local SQLite row, including its absence, determines ownership. A delayed close leaves the next trip alone. When merging history, the debug build checks the payload and timestamp inside the transaction. |
+| `TelemetryBatch.transition` | A single main-thread drain owns the queue until it finishes. Synchronous echoes join its tail. Session changes filter the queue after cancelling the pending callback. |
+| `NativePanelClimatePending.Request.transition` | The display phase comes from the request. A staged tap can cover a sent command. Its echo can still settle that command. Cancellation prevents a second send while the original deadline remains in force. |
+| `NativeSceneRenderer.EnvironmentLoad.transition` | Each selection has a distinct object, even when two imports share an ID. The I/O worker checks identity. The render thread owns installation, fallback, completion and retirement. |
+
+See the [regression evidence](../LEDGER.md#phase-5--explicit-transitions) for the
+checks on the host and in the Android preview.
+
 ## Critical models
 
 Run the additional searches independently of the standard CI checks.
@@ -126,7 +144,7 @@ across the independent domains below. No cross-product between rows is assumed.
 | Setup | 5 × 6 | A load failure consumes a pending confirmation. A successful pending confirmation is counted once. |
 | Editor | 4 × 7 | Drag, reversal, cancellation and release select whether to restore, snap or leave the strip alone. |
 | Rail | 6 × 6 | Slop, hold, cancellation and target changes govern a menu tap. |
-| Queue | 4 × 7 | `TelemetryBatch` preserves repeated values and delivery order. Clearing resets the scheduling flag. |
+| Queue | 4 × 7 | `TelemetryBatch` preserves repeated values and delivery order. Clearing returns the queue to idle. |
 | Climate | 7 × 5 | An automatic panel request is spent once. Suppression, dismissal and lease loss invalidate it. This model uses 500 ms steps and a 400 ms quiet interval. |
 | Window / Roof | 7 × 5 each | The UI and the 3D scene agree on a single pending endpoint. They handle intermediate readings, reversals, timeout and session reset between animation ticks. |
 | Corners | 6 × 6 | A four-window indication clears individual corners on matching readings and ignores truncated reports. |
