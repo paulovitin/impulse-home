@@ -46,9 +46,68 @@ final class TripExport {
             "settingsStart", "settingsMain", "settingChanges",
     };
 
-    private static final Pattern ZIP_NAME = Pattern.compile("viagens-\\d{8}-\\d{6}\\.zip");
+    private static final Pattern STEM = Pattern.compile("viagens-\\d{8}-\\d{6}(?:-[1-9]\\d{0,5})?");
 
     private TripExport() {}
+
+    /** One export on the recorder's serial export thread. */
+    static final class Publication implements AutoCloseable {
+        final File json, csv, zip;
+        private final File staging;
+        final File jsonTmp, csvTmp, zipTmp;
+
+        Publication(File dir, long now) throws IOException {
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("export directory");
+            String base = fileStem(now);
+            for (int suffix = 0; suffix < 1_000_000; suffix++) {
+                String stem = suffix == 0 ? base : base + "-" + suffix;
+                File j = new File(dir, stem + ".json"), c = new File(dir, stem + ".csv");
+                File z = new File(dir, stem + ".zip"), tmp = new File(dir, "." + stem + ".tmp");
+                if (j.exists() || c.exists() || z.exists() || tmp.exists()) continue;
+                if (!tmp.mkdir()) throw new IOException("export staging directory");
+                staging = tmp;
+                json = j;
+                csv = c;
+                zip = z;
+                jsonTmp = new File(tmp, j.getName());
+                csvTmp = new File(tmp, c.getName());
+                zipTmp = new File(tmp, z.getName());
+                return;
+            }
+            throw new IOException("no free export name");
+        }
+
+        void publish() throws IOException {
+            zip(zipTmp, jsonTmp, csvTmp);
+            File[] sources = {jsonTmp, csvTmp, zipTmp};
+            File[] targets = {json, csv, zip};
+            int moved = 0;
+            try {
+                for (; moved < targets.length; moved++) {
+                    // The staging directory reserves this stem across publishers on the same volume.
+                    // renameTo may replace files, so check each destination again at publication.
+                    File target = targets[moved];
+                    if (target.exists() || !sources[moved].renameTo(target)) {
+                        throw new IOException("could not publish export file");
+                    }
+                }
+            } catch (IOException | RuntimeException failure) {
+                while (moved > 0) {
+                    if (!targets[--moved].delete()) {
+                        failure.addSuppressed(new IOException("could not roll back export file"));
+                    }
+                }
+                throw failure;
+            }
+        }
+
+        @Override public void close() {
+            jsonTmp.delete();
+            csvTmp.delete();
+            zipTmp.delete();
+            staging.delete();
+        }
+    }
 
     /** "1726221600000,1726308000000" from the page: the set of trips to export; unreadable entries are dropped. */
     static java.util.Set<Long> parseStarts(String list) {
@@ -66,7 +125,6 @@ final class TripExport {
 
     // ── QR CODE (TripExportLink) ───────────────────────────────────────────
 
-    private static final Pattern STEM = Pattern.compile("viagens-\\d{8}-\\d{6}");
     private static final Pattern WIFI_IFACE = Pattern.compile("(wlan|swlan|softap|ap)\\d*");
     private static final char[] TOKEN_CHARS = "abcdefghijkmnpqrstuvwxyz23456789".toCharArray();
 
@@ -150,7 +208,7 @@ final class TripExport {
 
     /** An export zip's bare name, as fileStem makes it: what TripExportProvider may serve. */
     static boolean isZipName(String name) {
-        return name != null && ZIP_NAME.matcher(name).matches();
+        return name != null && name.endsWith(".zip") && STEM.matcher(name.substring(0, name.length() - 4)).matches();
     }
 
     /** {@code files} into {@code out}, each under its own name. */
@@ -167,7 +225,7 @@ final class TripExport {
         }
     }
 
-    /** {@code viagens-20261025-143005}: sorts by time, and two exports a second apart never collide. */
+    /** Local-time base name. Publication picks a free suffix before writing. */
     static String fileStem(long nowMs) {
         return "viagens-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date(nowMs));
     }

@@ -144,4 +144,6 @@ dependencies {
     // Impulse's hub (ImpulseHubClient), so Impulse is the only app holding Shizuku.
     // JVM tests for the pure-Java trip engine (TripEngineTest, TripSignalsTest).
     testImplementation "junit:junit:4.13.2"
+    // Android's SQLite on the JVM, for the trip database only (TripPersistenceTest).
+    testImplementation "org.robolectric:robolectric:4.16"
 }

@@ -55,7 +55,8 @@ final class TripSignals {
         if (raw == null) return Double.NaN;
         String s = raw.trim();
         if (s.startsWith("{")) {
-            String[] parts = stripBraces(s).split(",");
+            // Keep an empty second slot, so the first one is never taken for the reading.
+            String[] parts = stripBraces(s).split(",", 3);
             s = (parts.length > 1 ? parts[1] : parts[0]).trim();
         }
         try {

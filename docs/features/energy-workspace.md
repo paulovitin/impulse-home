@@ -116,6 +116,14 @@ only flushes the recorder.
   - months — a `GROUP BY` over `days`, not a table
   - `open_trip` — the single-row checkpoint
   - `trip_settings` (trip_id, t, drive mode, energy mode, HEV reserve, SOC target, running totals) — forever; see *Driving settings per trip*
+- **Closing and discarding are all or nothing.** The summary, its route, its city /
+  road split, the day's totals and the checkpoint's removal are one transaction, so
+  a power cut leaves the trip either open or closed, and closing it twice counts it
+  once. Samples or a summary that SQLite refuses stay in memory and are retried.
+- **Backup** (`PersistBackup`, shared `trips.db` and `.bak`). Merges closed trips
+  only, under the same 30-trip and 40-cycle retention. It never takes an open trip
+  from a copy: one discarded since would come back. The one exception is a restore
+  into an empty database, which takes the shared copy whole.
 - **Clock.** Everything is stamped with the wall clock, and the MMI's clock may
   be wrong at boot until GNSS/NTP corrects it. A step longer than 10 s is never
   integrated across, so a correction cannot inflate a trip, but the START time of
@@ -416,8 +424,10 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
   time and a sample at a time, so a long drive is never one JSON tree in memory.
   The page polls `getExportStatus` once a second while it runs and commits only
   when the status changes. Not measured on the car.
-- **Safety.** Written to `.tmp` and renamed once complete; a failed or cut export
-  leaves no file that looks finished. One export at a time. Needs the storage
+- **Safety.** The three files are written in a hidden staging directory and moved
+  out once all are complete (`TripExport.Publication`); a failed or cut export
+  leaves no file that looks finished. An export never replaces an earlier one: a
+  second in the same second gets `-1`. One export at a time. Needs the storage
   grant `PersistBackup` already asks for; without it the note says so.
 - Map snapshots are not exported: they are tiles only, and the route is in the JSON.
 - **ENVIAR POR BLUETOOTH.** Each export also writes `viagens-<stamp>.zip` with
@@ -454,7 +464,9 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
     behind a 26-letter random token (`TripLink`; anything else is 404), with
     byte ranges so a download can resume. It listens only on the hotspot's
     address, never the car's internal VLANs, and stops when the code is
-    closed, 5 minutes after the last byte, or after 2 hours.
+    closed, 5 minutes after the last byte, or after 2 hours, cutting a download
+    still running. A new export stops the link. The times are elapsed time, so a
+    clock correction does not move them.
   - **Video:** with the cloud copy available, chosen trips also offer their camera
     video as one MP4. See step 11 in `trips-and-recordings.md`.
   - **Connect first:** the dialog tells the driver to join the car's Wi-Fi, then
@@ -487,7 +499,7 @@ down to a setting.
   change undone within the burst is none. The last written combination is in
   the checkpoint (`settingsSig`), so Impulse's replay after a restart is not a
   change. A discarded trip takes its rows with it; `PersistBackup` merges the
-  table like `trip_stops`.
+  rows of the trips it kept.
 - **Stretches** (`TripSetting.segments`, pure and JVM-tested). Each row runs
   until the next one, or to the trip's end totals: its own km, kWh out and in,
   fuel, EV km and time, with kWh/100 km and km/L. Totals that went backwards

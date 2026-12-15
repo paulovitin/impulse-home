@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.database.sqlite.SQLiteException;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -23,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Records trips natively, off the WebView.
@@ -150,9 +152,7 @@ final class TripRecorder implements TripEngine.Listener {
             ClipTelemetry tlm = ClipTelemetry.peek();
             if (tlm != null) tlm.fix(loc);
             if (engine == null || loc == null) return;
-            engine.onLocation(loc.getLatitude(), loc.getLongitude(),
-                    loc.hasAltitude() ? loc.getAltitude() : Double.NaN,
-                    loc.hasAccuracy() ? loc.getAccuracy() : 30.0, now());
+            recordFix(engine, loc, now(), SystemClock.elapsedRealtimeNanos());
         }
 
         // Abstract on the MMI's Android 9: without these the framework's call
@@ -198,8 +198,7 @@ final class TripRecorder implements TripEngine.Listener {
                 maps = new TripMapWorker(app, s);
                 // Catch up on trips closed while offline or recorded before maps existed.
                 maps.sweepSoon(20_000L);
-                String saved = s.loadCheckpoint();
-                if (saved != null) engine.restore(TripState.decode(saved), now());
+                engine.restore(s.loadCheckpoint(), now());
                 // A refuel made while this process was not running is still a refuel.
                 TripStore.Parked parked = s.lastParked();
                 if (parked != null) engine.primeParked(parked.fuelPct, parked.soc, parked.lat, parked.lon, parked.endMs);
@@ -404,6 +403,7 @@ final class TripRecorder implements TripEngine.Listener {
         if (s == null) return exportJson = exportError("unavailable");
         if (only != null && only.isEmpty()) return exportJson = exportError("empty");
         if (!PersistBackup.hasPermission(app)) return exportJson = exportError("permission");
+        TripExportLink.stop();
         exportJson = "{\"state\":\"running\"}";
         exportThread = new Thread(() -> runExport(s, only), "h6-trip-export");
         exportThread.setPriority(Thread.MIN_PRIORITY);
@@ -414,29 +414,19 @@ final class TripRecorder implements TripEngine.Listener {
     private void runExport(TripStore s, java.util.Set<Long> only) {
         long t = now();
         java.io.File dir = new java.io.File(PersistBackup.dir(), TripExport.DIR);
-        String stem = TripExport.fileStem(t);
-        java.io.File json = new java.io.File(dir, stem + ".json");
-        java.io.File csv = new java.io.File(dir, stem + ".csv");
-        java.io.File jsonTmp = new java.io.File(dir, stem + ".json.tmp");
-        java.io.File csvTmp = new java.io.File(dir, stem + ".csv.tmp");
-        java.io.File zip = new java.io.File(dir, stem + ".zip");
-        java.io.File zipTmp = new java.io.File(dir, stem + ".zip.tmp");
-        try {
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("mkdirs " + dir);
+        try (TripExport.Publication files = new TripExport.Publication(dir, t)) {
+            java.io.File json = files.json, csv = files.csv, zip = files.zip;
             TripStore.ExportCount n;
             try (java.io.Writer jw = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
-                         new java.io.FileOutputStream(jsonTmp), java.nio.charset.StandardCharsets.UTF_8), 64 * 1024);
+                         new java.io.FileOutputStream(files.jsonTmp), java.nio.charset.StandardCharsets.UTF_8), 64 * 1024);
                  java.io.Writer cw = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
-                         new java.io.FileOutputStream(csvTmp), java.nio.charset.StandardCharsets.UTF_8))) {
+                         new java.io.FileOutputStream(files.csvTmp), java.nio.charset.StandardCharsets.UTF_8))) {
                 // A BOM, so a spreadsheet opens the place names as UTF-8.
                 cw.write('﻿');
                 n = s.exportTrips(jw, cw, t, only);
             }
-            // Renamed only once complete: a half-written export never looks like one.
-            if (!jsonTmp.renameTo(json) || !csvTmp.renameTo(csv)) throw new java.io.IOException("rename");
-            // Both in one zip for ENVIAR POR BLUETOOTH (TripExportProvider).
-            TripExport.zip(zipTmp, json, csv);
-            if (!zipTmp.renameTo(zip)) throw new java.io.IOException("rename zip");
+            // The three appear together and only once complete, under a name no earlier export has.
+            files.publish();
             android.media.MediaScannerConnection.scanFile(app,
                     new String[]{json.getAbsolutePath(), csv.getAbsolutePath(), zip.getAbsolutePath()}, null, null);
             JSONObject o = new JSONObject();
@@ -460,9 +450,6 @@ final class TripRecorder implements TripEngine.Listener {
             Log.w(TAG, "trips exported: " + exportJson);
         } catch (Exception e) {
             Log.w(TAG, "trip export failed", e);
-            jsonTmp.delete();
-            csvTmp.delete();
-            zipTmp.delete();
             exportJson = exportError("write");
         }
     }
@@ -504,6 +491,7 @@ final class TripRecorder implements TripEngine.Listener {
             o.put("videoBytes", bytes);
             return o.toString();
         } catch (Exception e) {
+            TripExportLink.stop();
             Log.w(TAG, "export link failed", e);
             return exportError("failed");
         }
@@ -611,10 +599,37 @@ final class TripRecorder implements TripEngine.Listener {
         tripOpen = false;
         TripStore s = store;
         if (s == null) return;
-        flushPoints();
-        s.insertTrip(summary);
-        s.saveRoute(summary.startMs, TripStore.ROUTE_POINTS);
-        s.clearCheckpoint();
+        closeBatch(s, summary, pending, task -> worker.postDelayed(task, CHECKPOINT_MS), () -> tripSaved(summary));
+    }
+
+    /** Saves the trip's last samples, then the trip; whatever was refused is tried again later. */
+    static void closeBatch(TripStore s, TripSummary summary, List<TripPoint> pending,
+                           Consumer<Runnable> retry, Runnable saved) {
+        if (flushPoints(s, summary.startMs, pending) && saveSummary(s, summary)) {
+            saved.run();
+            return;
+        }
+        // The live buffer belongs to the next trip as soon as this returns. When only the
+        // summary failed, the samples are saved already and the retry carries none.
+        List<TripPoint> remaining;
+        synchronized (pending) {
+            remaining = new ArrayList<>(pending);
+            pending.clear();
+        }
+        retry.accept(() -> closeBatch(s, summary, remaining, retry, saved));
+    }
+
+    private static boolean saveSummary(TripStore store, TripSummary summary) {
+        try {
+            store.insertTrip(summary);
+            return true;
+        } catch (SQLiteException failure) {
+            Log.w(TAG, "keeping trip summary for retry", failure);
+            return false;
+        }
+    }
+
+    private void tripSaved(TripSummary summary) {
         TripMapWorker m = maps;
         if (m != null) m.sweepSoon(5_000L);
         Log.w(TAG, String.format(Locale.US,
@@ -651,9 +666,7 @@ final class TripRecorder implements TripEngine.Listener {
             pending.clear();
         }
         if (s == null) return;
-        s.deletePoints(startMs);
-        s.deleteSettings(startMs);
-        s.clearCheckpoint();
+        s.discardTrip(startMs);
         Log.w(TAG, "trip discarded " + startMs);
     }
 
@@ -762,19 +775,36 @@ final class TripRecorder implements TripEngine.Listener {
 
     private void flushPoints() {
         TripStore s = store;
-        if (s == null) return;
+        if (s != null) flushPoints(s, pendingStartMs, pending);
+    }
+
+    /** False when the samples could not be saved: they stay in {@code pending} for the next flush. */
+    static boolean flushPoints(TripStore s, long startMs, List<TripPoint> pending) {
         List<TripPoint> batch;
-        long startMs;
         synchronized (pending) {
-            if (pending.isEmpty()) return;
+            if (pending.isEmpty()) return true;
             batch = new ArrayList<>(pending);
-            startMs = pendingStartMs;
         }
         // Saved before it leaves the buffer, so a live read always finds it in one or the other.
-        s.appendPoints(startMs, batch);
+        try {
+            if (!s.appendPoints(startMs, batch)) return false;
+        } catch (SQLiteException failure) {
+            Log.w(TAG, "keeping point batch for retry", failure);
+            return false;
+        }
         synchronized (pending) {
             pending.subList(0, Math.min(batch.size(), pending.size())).clear();
         }
+        return true;
+    }
+
+    /** The fix's own time, not the callback's: one held back by a busy worker is already old. */
+    static void recordFix(TripEngine engine, Location loc, long now, long elapsedNanos) {
+        long captured = loc.getElapsedRealtimeNanos();
+        if (captured <= 0 || captured > elapsedNanos) return;
+        engine.onLocation(loc.getLatitude(), loc.getLongitude(),
+                loc.hasAltitude() ? loc.getAltitude() : Double.NaN,
+                loc.hasAccuracy() ? loc.getAccuracy() : 30.0, now, elapsedNanos - captured);
     }
 
     private void setGps(boolean on) {
