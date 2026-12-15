@@ -50,6 +50,8 @@ final class RecordingFrames {
     private static final class Frames {
         final List<String> urls = new ArrayList<>();
         final List<Integer> at = new ArrayList<>();
+        /** How many stills the trip gets, once known: the page plays them on the trip's clock. */
+        int n;
         long polled = SystemClock.elapsedRealtime();
         boolean done;
     }
@@ -94,7 +96,7 @@ final class RecordingFrames {
             set = SETS.get(ids);
             if (set != null) {
                 set.polled = SystemClock.elapsedRealtime();
-                return page(set.done, set.urls, set.at, have);
+                return page(set.done, set.n, set.urls, set.at, have);
             }
             set = new Frames();
             SETS.put(ids, set);
@@ -114,9 +116,9 @@ final class RecordingFrames {
         return "{\"state\":\"busy\",\"at\":[],\"frames\":[]}";
     }
 
-    /** Pure. The frames are base64 data URLs, so they need no escaping. */
-    static String page(boolean done, List<String> urls, List<Integer> at, int have) {
-        StringBuilder b = new StringBuilder("{\"state\":\"").append(done ? "done" : "busy").append("\",\"at\":[");
+    /** Pure. The frames are base64 data URLs, so they need no escaping. {@code n}: the trip's stills, read or not. */
+    static String page(boolean done, int n, List<String> urls, List<Integer> at, int have) {
+        StringBuilder b = new StringBuilder("{\"state\":\"").append(done ? "done" : "busy").append("\",\"n\":").append(n).append(",\"at\":[");
         int from = Math.max(0, have);
         for (int i = from; i < at.size(); i++) b.append(i > from ? "," : "").append(at.get(i));
         b.append("],\"frames\":[");
@@ -178,6 +180,9 @@ final class RecordingFrames {
             total += Math.max(0, lengths[i]);
         }
         List<long[]> places = spread(lengths, count(total));
+        synchronized (SETS) {
+            into.n = places.size();
+        }
         MediaMetadataRetriever r = null;
         int open = -1;
         try {

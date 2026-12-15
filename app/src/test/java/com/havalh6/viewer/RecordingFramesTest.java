@@ -23,9 +23,9 @@ public class RecordingFramesTest {
     public void aPageHoldsOnlyTheFramesNotSentYet() {
         List<String> urls = java.util.Arrays.asList("a", "b", "c");
         List<Integer> at = java.util.Arrays.asList(0, 4, 2);
-        assertEquals("{\"state\":\"busy\",\"at\":[0,4,2],\"frames\":[\"a\",\"b\",\"c\"]}", RecordingFrames.page(false, urls, at, 0));
-        assertEquals("{\"state\":\"busy\",\"at\":[2],\"frames\":[\"c\"]}", RecordingFrames.page(false, urls, at, 2));
-        assertEquals("{\"state\":\"done\",\"at\":[],\"frames\":[]}", RecordingFrames.page(true, urls, at, 3));
+        assertEquals("{\"state\":\"busy\",\"n\":6,\"at\":[0,4,2],\"frames\":[\"a\",\"b\",\"c\"]}", RecordingFrames.page(false, 6, urls, at, 0));
+        assertEquals("{\"state\":\"busy\",\"n\":6,\"at\":[2],\"frames\":[\"c\"]}", RecordingFrames.page(false, 6, urls, at, 2));
+        assertEquals("{\"state\":\"done\",\"n\":6,\"at\":[],\"frames\":[]}", RecordingFrames.page(true, 6, urls, at, 3));
     }
 
     @Test
