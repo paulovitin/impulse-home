@@ -46022,7 +46022,9 @@ class Component extends DCLogic {
       });
       root.querySelectorAll('[data-ct]').forEach((n) => {
         const f = n.getAttribute('data-ct');
-        n.classList.toggle('on', f === 'replacePopup' ? this._climReplacePopup() : (!climOff && !!v[f]));
+        // Saved preferences are not A/C state: they keep showing with the climate off.
+        n.classList.toggle('on', f === 'replacePopup' ? this._climReplacePopup()
+          : ((f === 'maxAcUnlock' || f === 'ventWithAc' || !climOff) && !!v[f]));
       });
       root.querySelectorAll('[data-ca="power"]').forEach((n) => n.classList.toggle('on', src !== 'nosignal' && !climOff && !!v.power));
       root.querySelectorAll('[data-cair]').forEach((n) => n.classList.toggle('on', on && Number(n.getAttribute('data-cair')) === v.blower));
