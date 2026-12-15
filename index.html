@@ -2024,7 +2024,7 @@ window.HavalSplash = (function () {
             <div class="hv-rec-cloud-row">
               <div><sc-if value="{{ recCloudQrShow }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-cloud-qr" viewBox="0 0 100 100" role="img" aria-label="Código para o celular"><rect width="100" height="100" fill="#fff"></rect><g transform="{{ recCloudQrTransform }}"><path d="{{ recCloudQr }}" fill="#000"></path></g></svg></sc-if></div>
               <div>
-                <p class="hv-studio-note">Aponte a câmera e entre na sua conta</p>
+                <p class="hv-studio-note">{{ recCloudLoginNote }}</p>
                 <div class="hv-rec-cloud-code">{{ recCloudCode }}</div>
                 <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
               </div>
@@ -10382,7 +10382,7 @@ window.HavalSplash = (function () {
     .hv-tm-lapse > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:100% 50%; }
     .hv-tm-vis.solo .hv-tm-lapse > img { object-fit:contain; object-position:50% 50%; }
     .hv-tm-lapse > img.hv-tm-next { opacity:0; }
-    .hv-tm-lapse > img.hv-tm-next.in { opacity:1; transition:opacity .4s linear; }
+    .hv-tm-lapse > img.hv-tm-next.in { opacity:1; transition:opacity .3s linear; }
     @media (prefers-reduced-motion: reduce) { .hv-tm-lapse > img.hv-tm-next.in { transition:none; } }
     .hv-tm-none { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; font:600 var(--hv-fp-label)/1.2 var(--hv-font); color:var(--hv-text-secondary); }
     .hv-tm-none > svg { width:52px; height:52px; opacity:.55; }
@@ -44864,7 +44864,15 @@ class Component extends DCLogic {
         '.hv-rec-ic span.on{opacity:1}',
         '.hv-rec-ic svg{width:22px;height:22px}',
         '.hv-rec-ic b{margin-left:auto;font-weight:400;font-size:18px;color:#b8c2cc;white-space:nowrap}',
-        '.hv-rec-map{position:relative;flex:1;min-width:0;border-radius:12px;overflow:hidden;background:#151d26}',
+        '.hv-rec-r{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}',
+        '.hv-rec-map{position:relative;flex:1;min-width:0;min-height:120px;border-radius:12px;overflow:hidden;background:#151d26}',
+        '.hv-rec-tiles{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}',
+        '.hv-rec-t{border-radius:10px;background:#141b23;padding:6px 10px;min-width:0}',
+        '.hv-rec-t span{display:block;font-size:13px;color:#8b97a3}',
+        '.hv-rec-t b{display:block;font-size:19px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}',
+        '.hv-rec-leg{position:absolute;left:10px;bottom:10px;z-index:2;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:rgba(15,20,26,.85);font-size:13px;color:#b8c2cc;font-variant-numeric:tabular-nums}',
+        '.hv-rec-leg:empty{display:none}',
+        '.hv-rec-leg i{display:block;width:80px;height:8px;border-radius:4px}',
         '.hv-rec-map>.hv-rec-gl{position:absolute;inset:0}',
         '.hv-rec-map>.hv-rec-gl.scrub::after{content:"";position:absolute;inset:0;z-index:5;pointer-events:none;border-radius:12px;box-shadow:inset 0 0 0 3px #3fe0a8}',
         '.hv-rec-note{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#8b97a3;font-size:16px}',
@@ -44892,21 +44900,31 @@ class Component extends DCLogic {
       + gauge('fuel', '<path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M4 10h10M14 8h2l3 3v6a1.5 1.5 0 0 1-3 0v-3h-2"/>', 'Combustível')
       + '<div class="hv-rec-ic">'
       + lamp('turnL', '<path d="M10 6 4 12l6 6M4 12h16"/>', '#5DCAA5')
+      // Blind spot, by side (bsdL / bsdR): the car seen from above with the waves on that side.
+      + lamp('bsdL', '<path d="M15 4h1a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM8 8a5 5 0 0 0 0 8M5 6a8 8 0 0 0 0 12"/>', '#EF9F27')
       + lamp('lowB', '<path d="M9 7h3a5 5 0 0 1 0 10H9zM3 9h3M3 12h3M3 15h3"/>', '#5DCAA5')
       + lamp('highB', '<path d="M9 7h3a5 5 0 0 1 0 10H9zM2 8h4M2 12h4M2 16h4"/>', '#378ADD')
       + lamp('hazard', '<path d="M12 4 21 19H3zM12 10v4M12 17v.5"/>', '#E24B4A')
       + lamp('doors', '<path d="M5 3h10l4 6v12H5zM15 13h-2"/>', '#EF9F27')
+      + lamp('fog', '<path d="M10 7h3a5 5 0 0 1 0 10h-3zM3 9h4M3 12h4M3 15h4M5 6v12"/>', '#5DCAA5')
+      + lamp('bsdR', '<path d="M8 4h1a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM16 8a5 5 0 0 1 0 8M19 6a8 8 0 0 1 0 12"/>', '#EF9F27')
       + lamp('turnR', '<path d="M14 6l6 6-6 6M20 12H4"/>', '#5DCAA5')
-      + '<b data-r="temp"></b></div></div>'
-      + '<div class="hv-rec-map"><div class="hv-rec-gl" data-r="gl"></div><div class="hv-rec-note" data-r="mapNote">Carregando…</div>'
+      + '</div></div>'
+      + '<div class="hv-rec-r"><div class="hv-rec-map"><div class="hv-rec-gl" data-r="gl"></div><div class="hv-rec-note" data-r="mapNote">Carregando…</div>'
+      + '<div class="hv-rec-leg" data-r="leg"></div>'
       + '<div class="hv-rec-btns"><button data-r="zin" aria-label="Aproximar">+</button><button data-r="zout" aria-label="Afastar">−</button>'
       + '<button data-r="follow" class="on" aria-label="Seguir o carro"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2">'
-      + '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>';
+      + '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>'
+      // Below the map (owner, 2026-12-15): what the trip has done so far and what the car read.
+      + '<div class="hv-rec-tiles">' + [['dist', 'Distância'], ['avg', 'Média'], ['time', 'Tempo'], ['temp', 'Temperatura'],
+        ['v12', 'Bateria 12 V'], ['odo', 'Hodômetro']].map((t) => '<div class="hv-rec-t"><span>' + t[1] + '</span><b data-r="' + t[0] + 'T">–</b></div>').join('')
+      + '</div></div>';
     el.querySelectorAll('[data-r]').forEach((n) => { p.refs[n.getAttribute('data-r')] = n; });
     p.refs.zin.onclick = () => { if (p.map) p.map.zoomIn(); };
     p.refs.zout.onclick = () => { if (p.map) p.map.zoomOut(); };
     p.refs.follow.onclick = () => {
       p.follow = true;
+      if (p.map && p.map.getBearing()) p.map.easeTo({ bearing: 0, duration: 300 });
       p.refs.follow.classList.add('on');
       p.lastMapAt = -1;
       this._recPanelPaint(p);
@@ -44947,17 +44965,49 @@ class Component extends DCLogic {
     gaugeSet('soc', num('soc'), '#5DCAA5');
     gaugeSet('fuel', num('fuel'), '#EF9F27');
     this._recNowPaint(p, at, set);
-    const tout = num('tOut');
-    set(r.temp, isFinite(tout) ? String(Math.round(tout * 10) / 10).replace('.', ',') + ' °C' : '');
+    this._recTilesPaint(p, num, set);
     const on = (id) => { const v = at(id); return v != null && v !== '' && +v !== 0 && v !== '0'; };
     r.turnL.classList.toggle('on', on('turnL'));
     r.turnR.classList.toggle('on', on('turnR'));
     r.lowB.classList.toggle('on', on('lowB'));
     r.highB.classList.toggle('on', on('highB'));
     r.hazard.classList.toggle('on', on('hazard'));
+    r.fog.classList.toggle('on', on('fogF') || on('fogR'));
     r.doors.classList.toggle('on', /[1-9]/.test(String(at('doors') || '')));
+    // Any non-zero warning level, as Impulse reads the pair.
+    r.bsdL.classList.toggle('on', /[1-9]/.test(String(at('bsdL') || '')));
+    r.bsdR.classList.toggle('on', /[1-9]/.test(String(at('bsdR') || '')));
     this._recMapPaint(p);
     this._recStripPaint(p);
+  }
+
+  /** How far into the trip, by the speed the car reported: {done, all} km. */
+  _recKm(p) {
+    const k = this._recIdx(p.odoT || [], p.at);
+    return { done: k >= 0 ? p.odo[k] : 0, all: p.odo && p.odo.length ? p.odo[p.odo.length - 1] : 0 };
+  }
+
+  /** The tiles under the map. "–" where the recording has no such reading. */
+  _recTilesPaint(p, num, set) {
+    const r = p.refs;
+    const f1 = (v) => v.toFixed(1).replace('.', ',');
+    const km = this._recKm(p);
+    set(r.distT, km.all >= 0.1 ? f1(km.done) + ' de ' + f1(km.all) + ' km' : '–');
+    const h = p.at / 3600000;
+    set(r.avgT, h > 0.005 && km.done > 0 ? Math.round(km.done / h) + ' km/h' : '–');
+    const hms = (ms) => {
+      const sec = Math.max(0, Math.round(ms / 1000));
+      return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    };
+    set(r.timeT, hms(p.at) + ' de ' + hms(p.total));
+    const deg = (v) => String(Math.round(v)) + '°';
+    const out = num('tOut');
+    const inside = num('tIn');
+    set(r.tempT, isFinite(out) ? deg(out) + ' fora' + (isFinite(inside) ? ' · ' + deg(inside) + ' dentro' : '') : isFinite(inside) ? deg(inside) + ' dentro' : '–');
+    const v12 = num('v12');
+    set(r.v12T, isFinite(v12) ? v12.toFixed(1).replace('.', ',') + ' V' : '–');
+    const odo = num('odo');
+    set(r.odoT, isFinite(odo) && odo > 0 ? Math.round(odo).toLocaleString('pt-BR') + ' km' : '–');
   }
 
   /** Consumption now and the range left beside each bar (step 8), in the units ENERGIA uses. */
@@ -45027,12 +45077,15 @@ class Component extends DCLogic {
         '.hv-rec-chips{display:flex;align-items:center;gap:8px;height:40px;flex:0 0 40px}',
         '.hv-rec-chip{height:38px;padding:0 14px;border-radius:19px;border:2px solid #2a333d;background:transparent;color:#b8c2cc;',
         'font-size:16px;display:flex;align-items:center;gap:8px;position:relative}',
-        '.hv-rec-chip i{width:12px;height:12px;border-radius:6px;background:var(--c)}',
+        '.hv-rec-chip i{width:18px;height:4px;border-radius:2px;background:var(--c)}',
         '.hv-rec-chip.on{background:#1c242d;border-color:var(--c);color:#e8edf2}',
         '.hv-rec-chip.na{border-style:dashed;opacity:.45}',
-        '.hv-rec-chip b{position:absolute;left:12px;right:12px;bottom:3px;height:3px;border-radius:2px;display:none}',
-        '.hv-rec-chip.map b{display:block}',
-        '.hv-rec-km{margin-left:auto;font-size:18px;color:#b8c2cc;font-variant-numeric:tabular-nums;white-space:nowrap}',
+        '.hv-rec-chip svg{display:none;width:18px;height:18px}',
+        '.hv-rec-chip.map svg{display:block}',
+        '.hv-rec-chip.ev i{width:10px;height:10px;border-radius:5px;background:#E24B4A}',
+        '.hv-rec-chip.ev.on{border-color:#E24B4A}',
+        '.hv-rec-vleg{display:flex;align-items:center;gap:8px;font-size:15px;color:#b8c2cc;margin-left:auto;white-space:nowrap}',
+        '.hv-rec-vleg i{width:22px;height:5px;border-radius:2px;background:rgba(180,140,255,.85)}',
         '.hv-rec-chart{position:relative;flex:1;min-height:60px;border-radius:10px;background:#141b23;overflow:hidden;touch-action:none}',
         '.hv-rec-chart canvas{position:absolute;inset:0;width:100%;height:100%}',
         '.hv-rec-scale{position:absolute;top:4px;font-size:13px;color:#8b97a3;pointer-events:none;font-variant-numeric:tabular-nums}',
@@ -45045,9 +45098,6 @@ class Component extends DCLogic {
       + '<span class="hv-rec-scale" data-s="scale" style="left:8px"></span></div>';
     p.srefs = {};
     el.querySelectorAll('[data-s]').forEach((n) => { p.srefs[n.getAttribute('data-s')] = n; });
-    const km = document.createElement('span');
-    km.className = 'hv-rec-km';
-    p.srefs.km = km;
     this._recStripTouch(p);
     document.body.appendChild(el);
     this._recStripChips(p);
@@ -45065,13 +45115,40 @@ class Component extends DCLogic {
       const on = chosen.indexOf(def.id) >= 0;
       b.className = 'hv-rec-chip' + (on ? ' on' : '') + (na ? ' na' : '') + (on && chosen[0] === def.id ? ' map' : '');
       b.style.setProperty('--c', def.color);
-      b.innerHTML = '<i></i>' + def.label + '<b style="background:linear-gradient(90deg,' + def.ramp.join(',') + ')"></b>';
+      // The first chosen colours the route on the map: a map icon says so, the map has its legend.
+      b.innerHTML = '<i></i>' + def.label + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">'
+        + '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14"/></svg>';
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       if (na) b.disabled = true;
       b.onclick = () => this._recChipToggle(p, def.id);
       box.appendChild(b);
     });
-    box.appendChild(p.srefs.km);
+    // Hard stops and turn signals on the chart, shown or hidden (owner, 2026-12-15).
+    if (p.events && p.events.length) {
+      const ev = document.createElement('button');
+      const on = this._recEventsOn();
+      ev.className = 'hv-rec-chip ev' + (on ? ' on' : '');
+      ev.innerHTML = '<i></i>Freadas e setas';
+      ev.setAttribute('aria-pressed', on ? 'true' : 'false');
+      ev.onclick = () => {
+        try { localStorage.setItem('h6_trip_events', on ? '0' : '1'); } catch (e) {}
+        p.stripBase = null;
+        this._recStripChips(p);
+        this._recStripPaint(p);
+      };
+      box.appendChild(ev);
+    }
+    // What the band along the chart's foot is.
+    if (p.video && p.video.length) {
+      const v = document.createElement('span');
+      v.className = 'hv-rec-vleg';
+      v.innerHTML = '<i></i>Com vídeo';
+      box.appendChild(v);
+    }
+  }
+
+  _recEventsOn() {
+    try { return localStorage.getItem('h6_trip_events') !== '0'; } catch (e) { return true; }
   }
 
   _recChipToggle(p, id) {
@@ -45101,13 +45178,14 @@ class Component extends DCLogic {
     if (cv.width !== W) cv.width = W;
     if (cv.height !== H) cv.height = H;
     const ids = this._recChipsChosen().filter((id) => p.lines[id]);
-    const key = W + 'x' + H + ':' + ids.join(',');
+    const events = this._recEventsOn();
+    const key = W + 'x' + H + ':' + ids.join(',') + (events ? ':ev' : '');
     if (!p.stripBase || p.stripBaseKey !== key) {
       const base = document.createElement('canvas');
       base.width = W;
       base.height = H;
       TripKit.drawChart(base.getContext('2d'), {
-        W, H, dpr, total: p.total, video: p.video, events: p.events, top: 22 * dpr,
+        W, H, dpr, total: p.total, video: p.video, events: events ? p.events : [], top: 22 * dpr,
         lines: ids.map((id) => p.lines[id]),
       });
       p.stripBase = base;
@@ -45126,13 +45204,6 @@ class Component extends DCLogic {
     c.fillRect(x, 0, W - x, H);
     c.fillStyle = '#e8edf2';
     c.fillRect(x - dpr, 0, 2 * dpr, H);
-    // "3,2 de 12,0 km": how far into the trip, by the speed the car reported.
-    const k = this._recIdx(p.odoT, p.at);
-    const done = k >= 0 ? p.odo[k] : 0;
-    const all = p.odo.length ? p.odo[p.odo.length - 1] : 0;
-    const f1 = (v) => v.toFixed(1).replace('.', ',');
-    const text = all >= 0.1 ? f1(done) + ' de ' + f1(all) + ' km' : '';
-    if (r.km.textContent !== text) r.km.textContent = text;
   }
 
   /** Tap or drag on the chart: the cursor goes there, the video follows (paused while dragging). */
@@ -45200,6 +45271,13 @@ class Component extends DCLogic {
     this._tripMapColours(map, pieces);
     const coloured = pieces.length > 0;
     const vis = (layer, on) => { if (map.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', on ? 'visible' : 'none'); };
+    // The legend: what the route's colours mean.
+    const leg = p.refs.leg;
+    if (leg) {
+      const fmt = (v) => String(Math.round(v)).replace('-', '−');
+      leg.innerHTML = coloured ? L.def.label + ' <span>' + fmt(L.scale.lo) + '</span><i style="background:linear-gradient(90deg,'
+        + L.def.ramp.join(',') + ')"></i><span>' + fmt(L.scale.hi) + ' ' + L.def.unit + '</span>' : '';
+    }
     vis('rec-col-case', coloured);
     vis('rec-col', coloured);
     vis('rec-done', !coloured);
@@ -45289,7 +45367,7 @@ class Component extends DCLogic {
   _recMapStart(p) {
     this._ensureMapLibre().then((gl) => {
       if (this._recP !== p) return;
-      const map = this._tripMapNew(gl, p.refs.gl, p.route.map((q) => [q.lon, q.lat]), 40);
+      const map = this._tripMapNew(gl, p.refs.gl, p.route.map((q) => [q.lon, q.lat]), 40, true);
       if (!map) {
         p.refs.mapNote.textContent = 'Mapa indisponível';
         return;
@@ -45315,7 +45393,7 @@ class Component extends DCLogic {
   // (docs/features/trips-and-recordings.md, "Shared pieces")
 
   /** A flat, north-up map framed on a route of [lon, lat]; null when WebGL is not to be had. */
-  _tripMapNew(gl, box, coords, padding) {
+  _tripMapNew(gl, box, coords, padding, rotate) {
     let w = 180, s = 90, e = -180, n = -90;
     coords.forEach((q) => { w = Math.min(w, q[0]); e = Math.max(e, q[0]); s = Math.min(s, q[1]); n = Math.max(n, q[1]); });
     let map;
@@ -45327,14 +45405,15 @@ class Component extends DCLogic {
         style: { version: 8, sources: {}, layers: [{ id: 'rec-bg', type: 'background', paint: { 'background-color': '#151d26' } }] },
         bounds: [[w, s], [e, n]],
         fitBoundsOptions: { padding, maxZoom: 16 },
-        pitch: 0, maxPitch: 0, bearing: 0, dragRotate: false, touchPitch: false,
+        pitch: 0, maxPitch: 0, bearing: 0, dragRotate: false, touchPitch: false, pitchWithRotate: false,
         attributionControl: false, fadeDuration: 0, pixelRatio: 1, antialias: false,
         refreshExpiredTiles: false, maxTileCacheSize: 48,
       });
     } catch (err) {
       return null;
     }
-    map.touchZoomRotate.disableRotation();
+    // Two fingers turn the player's map (owner, 2026-12-15); ENERGIA's stays north-up.
+    if (!rotate) map.touchZoomRotate.disableRotation();
     return map;
   }
 
@@ -45534,7 +45613,7 @@ class Component extends DCLogic {
   _recMapScrubBind(p) {
     const el = p.refs.gl;
     if (!el) return;
-    const HOLD_MS = 280, SLOP = 12, SEEK_MS = 140;
+    const HOLD_MS = 280, SLOP = 12, SEEK_MS = 140, CAR_PX = 44;
     let timer = null, x0 = 0, y0 = 0, lastSeek = 0, pending = null, seekTimer = null;
     const pos = (ev) => {
       const t = ev.touches && ev.touches[0] || ev.changedTouches && ev.changedTouches[0];
@@ -45579,7 +45658,7 @@ class Component extends DCLogic {
       x0 = at.x;
       y0 = at.y;
       clearTimeout(timer);
-      timer = setTimeout(() => {
+      const begin = () => {
         timer = null;
         if (this._recP !== p) return;
         const snap = this._recRouteSnap(p, x0, y0, p.at);
@@ -45592,7 +45671,12 @@ class Component extends DCLogic {
         bridge(true);
         this._recScrubTo(p, snap, false);
         seekSoon(snap);
-      }, HOLD_MS);
+      };
+      // On the car: it goes with the finger at once (owner, 2026-12-15). Anywhere else a drag
+      // pans, and a press held on the route still picks the car up there.
+      const car = p.marker ? p.map.project(p.marker.getLngLat()) : null;
+      if (car && Math.hypot(car.x - x0, car.y - y0) <= CAR_PX) begin();
+      else timer = setTimeout(begin, HOLD_MS);
     }, { capture: true, passive: true });
     el.addEventListener('touchmove', (ev) => {
       const at = pos(ev);
@@ -45765,6 +45849,16 @@ class Component extends DCLogic {
   _openTripVideo(start, ev) {
     this._cardControlEvent(ev);
     const ab = this._recorderBridge();
+    const demo = this._demoVideoOn() ? this._energyRecsOf(start)[0] : null;
+    if (demo && ab) {
+      // As a trip, so the player has its panel, chart and map: the demo trip's samples go along.
+      const trip = ((this._energyCache && this._energyCache.trips) || []).find((t) => String(t.startMs) === String(start));
+      try {
+        if (trip && typeof ab.playDemoTrip === 'function') ab.playDemoTrip(demo.id, JSON.stringify({ points: this._demoTripPoints(trip) }));
+        else if (typeof ab.playRecording === 'function') ab.playRecording(demo.id);
+      } catch (e) {}
+      return;
+    }
     if (ab && typeof ab.playTrip === 'function') {
       try { ab.playTrip(String(start)); return; } catch (e) {}
     }
@@ -45775,6 +45869,54 @@ class Component extends DCLogic {
     if (mine.length && b && typeof b.playRecording === 'function') { try { b.playRecording(mine[0].id); } catch (e) {} }
   }
 
+  /** Debug builds with no car on the bus: every demo trip has the same sample video (DemoVideo.java). */
+  _demoVideoOn() {
+    if (!this._energyDemoOn()) return false;
+    if (this._demoVideoAsked === undefined) {
+      const b = this._recorderBridge();
+      try { this._demoVideoAsked = !!(b && typeof b.demoVideo === 'function' && b.demoVideo()); } catch (e) { this._demoVideoAsked = false; }
+    }
+    return this._demoVideoAsked;
+  }
+
+  /**
+   * listRecordings' shape for the demo trips: one recording each, one-minute clips until the trip's
+   * end. Star and delete stay in the page (_demoRecAct); a deleted one reads "Expirado".
+   */
+  _demoRecordings() {
+    const trips = (this._energyCache && this._energyCache.trips) || [];
+    const mine = this._demoRecs || (this._demoRecs = { kept: {}, gone: {} });
+    const video = this._energyCache ? (this._energyCache.video || (this._energyCache.video = {})) : {};
+    const out = [];
+    trips.forEach((t, i) => {
+      // Most trips have figures and no video, as in the car: video on every third, one expired.
+      if (i % 3 && i !== 4) return;
+      const key = String(t.startMs);
+      const n = Math.max(1, Math.ceil((t.endMs - t.startMs) / 60000));
+      const end = t.startMs + n * 60000;
+      video[key] = { trip: t.startMs, first: t.startMs, last: end, videoMs: n * 60000 };
+      if (i === 4 && !mine.gone[key]) mine.gone[key] = t.endMs + 7 * 86400000;
+      if (mine.gone[key]) { video[key].deleted = mine.gone[key]; return; }
+      out.push({ id: 'demo-' + t.startMs + '-' + t.endMs, start: t.startMs, end: end, bytes: n * 5 * 1048576,
+        kept: !!mine.kept[key], usb: false, live: false, trip: t.startMs });
+    });
+    return out.sort((x, y) => y.start - x.start);
+  }
+
+  /** The demo trip's samples as tripJson's points, on its own clock from start to end. */
+  _demoTripPoints(trip) {
+    const pts = this._energyDemoPoints(trip);
+    const last = Math.max(1, pts.length - 1);
+    return pts.map((p, i) => [trip.startMs + Math.round(i / last * (trip.endMs - trip.startMs))].concat(p.slice(1)));
+  }
+
+  _demoRecAct(name, c, on) {
+    const mine = this._demoRecs || (this._demoRecs = { kept: {}, gone: {} });
+    const key = String(c.trip);
+    if (name === 'keepRecording') mine.kept[key] = !!on;
+    else if (name === 'deleteRecording') mine.gone[key] = Date.now();
+  }
+
   /** Re-read the clip list (Dados tab open, or after starring / deleting). */
   _refreshRecordings(noCommit) {
     const b = this._recorderBridge();
@@ -45782,6 +45924,7 @@ class Component extends DCLogic {
     // Trip headers need ENERGIA's saved trips (places, EV share) even if ENERGIA was never opened.
     if (this._tripGroupOn() && !this._energyCache) this._energyFetchHistory(false);
     try { this._recordings = JSON.parse(b.listRecordings() || '{}') || {}; } catch (e) { this._recordings = {}; }
+    if (this._demoVideoOn()) this._recordings.recordings = this._demoRecordings();
     if (!noCommit) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
   }
 
@@ -45933,10 +46076,15 @@ class Component extends DCLogic {
     return total ? Math.min(100, Math.round(100 * (Number(st.cloudDone) || 0) / total)) : 0;
   }
 
+  /** While the sign-in is on the car's screen, or its code is being exchanged. */
+  _recCloudLoginNote(st) {
+    return st.cloudOnScreen ? 'Entre na sua conta do Dropbox na tela' : 'Aponte a câmera e entre na sua conta';
+  }
+
   _recCloudErrorText(key) {
     if (key === 'nokey-gdrive') return 'O Google Drive não está disponível nesta versão.';
     if (key === 'nokey-dropbox') return 'O Dropbox não está disponível nesta versão.';
-    if (key === 'denied') return 'O acesso foi recusado no celular.';
+    if (key === 'denied') return 'O acesso foi recusado.';
     if (key === 'expired') return 'O código expirou. Tente de novo.';
     if (key === 'network') return 'O carro está sem internet.';
     if (key === 'nowifi') return 'Ligue o Wi-Fi do carro.';
@@ -45988,6 +46136,7 @@ class Component extends DCLogic {
       recCloudManage: on && !login,
       recCloudLogin: login,
       recCloudCode: st.cloudCode || '',
+      recCloudLoginNote: this._recCloudLoginNote(st),
       recCloudWho: who,
       recCloudAccount: st.cloudAccount || '',
       recCloudQrShow: !!st.cloudQr && size > 0,
@@ -48493,17 +48642,27 @@ class Component extends DCLogic {
   }
 
   /**
-   * Plays the stills on the trip's clock, in place and without a commit: each still holds half a
-   * second, a 5 s key frame at 10x (owner, 2026-12-15: 250 ms a still was too fast). One not read yet
+   * Pure: the timelapse's playhead speed, in stills (5 s slots) per ms for a trip of {@code n}. Half a
+   * second a still (owner, 2026-12-15: 250 ms was too fast), but no trip takes longer than a minute
+   * to play (owner, 2026-12-15: an hour's 720 stills at 0.5 s were too slow); a longer one skips stills.
+   */
+  _tripLapseRate(n) {
+    return Math.max(1 / 500, (Number(n) || 0) / 60000);
+  }
+
+  /**
+   * Plays the stills on the trip's clock, in place and without a commit (_tripLapseRate). The picture
+   * changes at most every 350 ms, so a long trip skips stills instead of flickering. One not read yet
    * holds the one before it, so the loop is as long from the first picture on. The next still fades
    * in over the last. Stops by itself when the picture is gone.
    */
   _playTripFrames() {
     if (this._tmTimer) return;
-    const HOLD_MS = 500;
+    const SHOW_MS = 350;
     const TICK_MS = 100;
     let head = 0;
     let shown = -1;
+    let since = SHOW_MS;
     this._tmTimer = setInterval(() => {
       const img = this._tripMgrOn() ? document.querySelector('.hv-tm-lapse > img:not(.hv-tm-next)') : null;
       const next = img && img.parentNode.querySelector('img.hv-tm-next');
@@ -48514,13 +48673,15 @@ class Component extends DCLogic {
         return;
       }
       const n = Math.max(set.n || 0, set.at[set.at.length - 1] + 1);
-      head += TICK_MS / HOLD_MS;
+      head += TICK_MS * this._tripLapseRate(n);
       if (head >= n) head = 0;
+      since += TICK_MS;
       // The last still read at or before the playhead.
       let i = 0;
       while (i + 1 < set.at.length && set.at[i + 1] <= head) i++;
-      if (set.at[i] === shown) return;
+      if (set.at[i] === shown || since < SHOW_MS) return;
       shown = set.at[i];
+      since = 0;
       if (!next) { img.src = set.frames[i]; return; }
       // The faded-in still becomes the picture under the next one.
       if (next.classList.contains('in') && next.getAttribute('src')) img.src = next.getAttribute('src');
@@ -48608,7 +48769,10 @@ class Component extends DCLogic {
     const key = recs.map((c) => c.id).join(',');
     const asked = () => !!this._recAsk && this._recAsk.id === key && Date.now() < this._recAsk.until;
     const cloud = start ? this._energyCloudOf(start) : '';
-    const each = (name, ...rest) => recs.forEach((c) => { if (typeof b[name] === 'function') { try { b[name](c.id, ...rest); } catch (e) {} } });
+    const each = (name, ...rest) => recs.forEach((c) => {
+      if (String(c.id).startsWith('demo-')) this._demoRecAct(name, c, ...rest);
+      else if (typeof b[name] === 'function') { try { b[name](c.id, ...rest); } catch (e) {} }
+    });
     const again = () => this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
     return {
       consumptionRecActions: true,
@@ -48914,9 +49078,9 @@ class Component extends DCLogic {
     if (phase === 'login') {
       v.qr = rec.cloudQr || '';
       v.code = rec.cloudCode || '';
-      const near = rec.cloudNear || '';
-      v.note = near ? 'Com o celular no Wi-Fi ' + near + ', aponte a câmera' : 'Aponte a câmera e entre na sua conta';
-      v.state = { network: 'Sem internet', badcode: 'Código recusado' }[rec.cloudError] || 'Aguardando';
+      // Dropbox signs in on the car's own screen (CloudSignInView), above this dialog.
+      v.note = this._recCloudLoginNote(rec);
+      v.state = { network: 'Sem internet' }[rec.cloudError] || (rec.cloudOnScreen ? 'Conectando' : 'Aguardando');
       return v;
     }
     if (d.state === 'none') { v.state = 'Sem vídeo'; return v; }

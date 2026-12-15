@@ -18,7 +18,7 @@ MP4 per trip) recorded in the session notes that started this plan.
 | 3 | **ENERGIA is about consumption.** A trip with video only shows a camera icon and a VÍDEO › button that opens the trip manager on that trip. Recording, cloud, export, ★ and delete are in the manager. |
 | 4 | **One wide chart, not stacked lanes.** The bottom scrubber becomes a full-width chart with toggle chips: Velocidade, Potência, RPM, Consumo, Tanque, Bateria. Up to 3 lines at once, each on its own scale; the cursor is shared with the video. |
 | 5 | **Burndown in two forms:** Tanque and Bateria lines on the chart, with a dashed forecast; and the range left (EV km, fuel km) beside the panel's battery and fuel bars. The full cycle burndown stays in the range popup and the phone's Ciclos tab. |
-| 6 | **YouTube-style controls.** Play/pause, ±10 s, speed, Fechar, Viagens and Dados float on the video and fade after 3 s. A fullscreen icon sits at the video's bottom right. |
+| 6 | **YouTube-style controls** (revised by the owner, 2026-12-15). Close (an X) is always on screen at the top left, Viagens beside it. −10 s, play/pause and +10 s sit in the video's middle; speed and fullscreen at its bottom right, the clock at its bottom left. An SD / HD / FULL HD badge at the video's top right gives the file's own resolution (by its short side: under 720, 720, 1080 and over). All but close show at the start and fade after 5 s without a touch; a tap on the video shows or hides them. |
 | 7 | **Fullscreen video** across 1920×720, with floating controls, a thin scrubber with video bands and brake marks, and exit via the icon or "←". A small speed / gear / kW readout stays on, and can be turned off. |
 | 8 | **Playback spans the trip.** Recordings play back to back; stretches without video keep playing the telemetry while the video area shows the camera-off icon and "sem vídeo". |
 | 9 | **Video's history is remembered.** trips.db records when video existed, so a pruned trip shows the camera-off icon and "expirado" instead of looking unrecorded. The date stays in the trip's detail, not in lists. |
@@ -35,13 +35,14 @@ On by default since 2026-12-14; choosing "Lista" in the old Dados screen (`h6_tr
 - **How it is built:** the ENERGIA popup with `state.tripMgr` on (`_openRecordings`), so trips, map and export are the same code; only the layout (`.hv-tm`) is its own.
 - **Row icons** (`_tripMgrMarks`): video or expired video, consumption, where the video is (car or USB), cloud (waiting or synced), saved. Rows are two lines high. The filter, Todas or Salvas, is in the header.
 - **The current trip** has one icon: a pulsing red ring while the camera records, a blue P when the car is in P and not recording (`_tripNow`). There is no record button: recording follows the Gravar setting (Não, Nas viagens).
-- **Timelapse:** `RecordingFrames` takes up to 720 key frames spread over the trip's recordings (none closer than 5 s, the recorder's key-frame interval: a still every 5 s up to an hour, every 10 s over two; owner, 2026-12-15), about 16 over the whole trip first and then the ones halfway between, pass by pass, so the whole trip plays early, on one background thread, and returns them as data URLs. The page polls `recordingFrames(ids, have)` and gets only the frames it lacks, so the first picture shows as soon as it is read and the rest join in. Choosing another trip or closing the manager stops the reading. They stay in memory only, so a deleted video leaves no picture; the page and the reader keep only the trip on screen, about 20 MB. The page plays them on the trip's clock without a commit: each still holds 0.5 s (a 5 s key frame at 10x; owner, 2026-12-15), one not read yet holds the one before, so the loop is as long from the first picture on, and each still fades in over the last.
+- **Timelapse:** `RecordingFrames` takes up to 720 key frames spread over the trip's recordings (none closer than 5 s, the recorder's key-frame interval: a still every 5 s up to an hour, every 10 s over two; owner, 2026-12-15), about 16 over the whole trip first and then the ones halfway between, pass by pass, so the whole trip plays early, on one background thread, and returns them as data URLs. The page polls `recordingFrames(ids, have)` and gets only the frames it lacks, so the first picture shows as soon as it is read and the rest join in. Choosing another trip or closing the manager stops the reading. They stay in memory only, so a deleted video leaves no picture; the page and the reader keep only the trip on screen, about 20 MB. The page plays them on the trip's clock without a commit: each still holds 0.5 s (a 5 s key frame at 10x), but no trip takes more than a minute to play: a longer one skips stills, the picture changing at most every 350 ms (owner, 2026-12-15: 250 ms a still was too fast, an hour at 0.5 s too slow; `_tripLapseRate`). One not read yet holds the one before, so the loop is as long from the first picture on, and each still fades in over the last (0.3 s).
 - **Sync beside the title:** while trips wait to go to the cloud, the account's own logo (Drive or Dropbox) sits right of "Viagens", with the count and the going trip's percentage under it ("3 · 62%"); the count alone, in amber, while something holds the queue. The trip going shows "ENVIANDO 62%". Both percentages are painted in place as the bytes climb, without a commit.
 - **Buttons:** ABRIR (the player), CONSUMO (the same trip in ENERGIA, whose close button becomes VOLTAR and leads back here), ENVIAR, ★, delete (the video, never the trip). ENVIAR needs a connected account and a trip not sent yet. At the right, LOCAL or USB says where the video is, beside its cloud state (ENVIAR, NA FILA, SINCRONIZADO).
 - **No export per trip and no selection** (owner, 2026-12-14): USB and the cloud replace them. The export code and the phone's QR code stay for head units without a recorder.
 - **Armazenamento e nuvem** (the labelled button beside close): Câmera, Armazenamento and Nuvem, sized for the 436 px the car leaves a popup. Units and prices stay in ENERGIA's gear. EXPORTAR is gone here (owner, 2026-12-14); only head units without a recorder still have it.
   - *Armazenamento* has one line on what is where: recordings left in LOCAL while USB is chosen (MOVER), recordings that stay on the USB after going back to LOCAL, or "Sem USB: gravando em LOCAL".
   - *Nuvem* shows the connected account, or Conectar / Indisponível under each provider. Indisponível: the build has no keys for it (`cloudGoogleCan`, `cloudDropboxCan`). Every trip with video that ends after connecting is sent by itself; after connecting, the dialog asks whether to send the earlier ones too, and the card keeps that offer until they are sent. *Rede* is QUALQUER (the car's mobile data included), WI-FI (the default) or one Wi-Fi out of those saved in the car. Below: trips sent and pending, what the queue waits for, and the account's used, total and free space (read on connecting, after each trip, and when the sheet opens). DESCONECTAR asks once more.
+- **Demo video (debug builds only; owner, 2026-12-15):** with no car on the bus some demo trips have a sample video, so the timelapse, the player, ★ and delete can be tried on the emulator. As in the car, most have figures and no video: every third has video and one reads Expirado. `DemoVideo` makes the sample once with the device's own encoder (a minute of H.264, a key frame every 5 s, no file in the repository); the page names each recording `demo-<start>-<end>` (`_demoRecordings`), and native serves it as one-minute clips of that file. ABRIR opens it as a trip (`playDemoTrip`) with the demo trip's samples from the page, so the panel, chart and map are there. ★ and delete stay in the page. Release builds never answer (`demoVideo()` is false). A real drive looks better: `npm run emu:demo-video -- <your.mp4>` cuts a minute from its middle on the PC (Windows' own encoder, 640 px wide, about 4 MB), pushes it to the app's external folder, and the app re-encodes it as a recorder clip (640 px, 10 fps, about 3.8 MB) and deletes the copy. Your video stays out of the repository.
 - **USB pulled while recording:** the recorder closes the clip and starts the next in LOCAL; at most the open clip (up to one minute) is lost. With the stick back, the next clip goes to it. Trips whose video is on the missing stick read "Sem USB", never "Expirado". Not yet tried on the car.
 
 ## What exists today (surveyed 2026-12-06)
@@ -151,14 +152,22 @@ Unchanged, plus a camera icon on rows whose trip has video, and **"ABRIR ›"** 
 which opens the trip player.
 
 ### Trip player, compact
-- **Video (left)** with the floating controls: Fechar and Viagens top left, Dados top right,
-  −10 / play-pause / +10 in the centre, speed and the trip summary along the bottom, fullscreen
-  icon bottom right. Double-tap ±10 s stays.
+- **Video (left)** with the floating controls of decision 6. Double-tap ±10 s on the sides stays.
 - **Panel (right)**, as today, plus a "Consumo agora" line and the range left beside the battery
-  and fuel bars. The map shows the whole trip's route coloured EV / fuel.
+  and fuel bars. The lamp row has the fog lamp and, beside each arrow, that side's blind-spot warning (amber; `car.ipk_info.bsd_lca_warning_reqleft` / `reqright`, the pair Impulse's cluster arrows use, kept in the `.tlm` as `bsdL` / `bsdR` from 2026-12-15, so older recordings have none). The outside temperature moved to the tiles.
+- **Map**, with a legend on it for the route's colours (the first chip's name, its low and high
+  ends and unit). One finger pans, two zoom and turn it; the follow button centres the car and
+  puts north up again. A finger on the car drags it along the route at once, and the video with
+  it; a press held on the route picks it up there; a tap on the route jumps there.
+- **Tiles under the map** (owner, 2026-12-15): Distância ("3,2 de 7,0 km"), Média, Tempo,
+  Temperatura (outside and inside), Bateria 12 V and Hodômetro, "–" where the recording has no
+  such reading. The black band under the chart strip stays: it is the 60 px the car's climate
+  bar covers.
 - **Bottom strip**, full width, about a third of the height: the chips, the chart with the
-  shared cursor, purple bands where video exists, brake / turn / stop marks, and the clock with
-  "3,2 de 7 km". Tapping or dragging the chart seeks the video.
+  shared cursor, purple bands where video exists ("Com vídeo" at the right says so), and hard
+  stops and turn signals, which the "Freadas e setas" chip shows or hides (remembered). Each chip
+  shows its line's colour as a short line; the one that colours the map carries a map icon.
+  Tapping or dragging the chart seeks the video.
 - **Viagens drawer** over the video: trip list with a week / month filter.
   Semana is the last 7 days and Mês the last 30 (rolling, so neither starts empty), plus Tudo; the
   choice is remembered and widens by itself to show the trip playing. A camera marks trips with
@@ -233,9 +242,8 @@ Phone, after the car:
     Still to test: iPhone Photos, an Android gallery, speed over the car's Wi-Fi.
 
     **Cloud copy** (owner, 2026-12-13). A trip's ENVIAR, or NUVEM after EXPORTAR, with
-    `h6_trip_group` on. The driver picks Google Drive or the other provider and scans one QR code;
-    the phone shows the provider's own sign-in, and the car connects by itself. No code is typed, and
-    the phone can be on any network.
+    `h6_trip_group` on. The driver picks Google Drive or Dropbox; each signs in on the provider's own
+    page (see "Signing in" below), and the car connects by itself.
     - `CloudLogin` (the code and the wait), `CloudStore` with `DriveClient` and its sibling
       (requests), `CloudUpload` (one trip, resumable), `CloudCopy` (account, queue, networks). The
       file is the same MP4 as above, trip data included, in a folder "Impulse" on Drive or the app's
@@ -251,6 +259,11 @@ Phone, after the car:
       too. The video in the car stays.
     - Always sends each trip with video that ends after the account was connected (owner, 2026-12-14);
       signing in again to the same account goes on from where it was.
+    - Older trips go only when the driver says so (owner, 2026-12-15): on connecting, the dialog asks
+      "N viagens antigas. Enviar agora?" (ENVIAR / AGORA NÃO), and the Nuvem card keeps the same
+      offer. A new connection (another account, or none before) drops any queue it finds, which an
+      earlier build may have left; trips picked in the dialog are queued after that
+      (`CloudCopy.droppedOnConnect`).
     - The access token and the queue are in the app's private storage. Desconectar withdraws the
       access at the provider and forgets the account, except a hash of it with the list of trips
       sent, so connecting it again does not send them twice.
@@ -262,14 +275,22 @@ Phone, after the car:
         does not fill it in. The consent screen must be published: in "Testing", Google ends every
         sign-in after 7 days.
       - *Dropbox:* `dropbox.appKey` alone (no secret: PKCE), app type "App folder", permissions
-        `account_info.read`, `files.metadata.read`, `files.content.write`. It has no short code, so the
-        car serves the phone a page (`CloudPaste`) to open Dropbox and paste its long code into. The
-        phone must be on the Wi-Fi the car joined, or on the car's own; the dialog names it.
+        `account_info.read`, `files.metadata.read`, `files.content.write`, and the redirect URI
+        `http://localhost/impulse-dropbox` listed in the app's settings. It has no short code, so
+        it signs in on the car's own screen (owner, 2026-12-15; it replaced a page the phone opened
+        over the car's Wi-Fi to paste Dropbox's long code into): tapping Dropbox opens its sign-in full
+        screen (`CloudSignInView`, X or Back to give up) with no QR code. Dropbox sends the page back
+        to that address, which is never loaded: the view takes the code out of it, checks the state,
+        and the car exchanges it with its verifier (`CloudWebLogin`). The driver types the e-mail and
+        password there; "Continue with Google / Apple" may not work inside an app. Closing leaves no
+        Dropbox cookies or storage in the car's browser.
     - **The sign-in page** (`relay/`, not published) is optional: with `cloud.relayUrl`,
       `drive.clientId` and `drive.clientSecret` (a "Web application" client) set, both providers use
-      it instead and nothing is pasted. An access is renewed by the client that got it.
+      it instead (a QR code; nothing typed in the car). Not published, since it is a service to keep
+      running (owner, 2026-12-15). An access is renewed by the client that got it.
     - Tested against fake servers (`CloudStoreTest`, `scripts/test-login-relay.mjs`), not yet with a
-      real account or in the car.
+      real account or in the car. On the emulator the Dropbox sign-in opens and closes; Dropbox's
+      page on the car's WebView 91 is not yet seen.
 12. **Web app shell**: installed from a static https page that holds no data; "Baixar do carro"
     opens the car's page, "Importar" brings the file into the app's library.
 13. **Viagens home and trip detail** on the same shared pieces, then **Gravações**, then

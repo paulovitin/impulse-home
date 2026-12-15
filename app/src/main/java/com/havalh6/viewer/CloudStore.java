@@ -93,10 +93,10 @@ abstract class CloudStore {
                 "refresh_token", refreshToken, "grant_type", "refresh_token"));
     }
 
-    /** The same for a code the driver pasted ({@link CloudPaste}): no redirect, and the verifier stands in for a secret. */
-    Tokens exchangePasted(Net net, String verifier, String code) throws IOException {
-        return lasting(form(net, tokenUrl, "client_id", id, "code", code,
-                "code_verifier", verifier, "grant_type", "authorization_code"));
+    /** The same for a sign-in on the car's screen ({@link CloudWebLogin}): the verifier stands in for a secret. */
+    Tokens exchangeOwn(Net net, String verifier, String redirect, String code) throws IOException {
+        return lasting(form(net, tokenUrl, "client_id", id, "code", code, "code_verifier", verifier,
+                "redirect_uri", redirect, "grant_type", "authorization_code"));
     }
 
     private static Tokens tokens(String r) throws IOException {

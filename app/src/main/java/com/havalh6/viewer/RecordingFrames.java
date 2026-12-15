@@ -170,6 +170,7 @@ final class RecordingFrames {
     private static boolean read(Context app, String ids, Frames into) {
         List<RecordingGroups.Clip> clips = new ArrayList<>();
         for (String id : ids.split(",")) {
+            if (DemoVideo.isId(id)) DemoVideo.make(app);
             RecordingGroups.Group g = CameraRecorder.get(app).recording(id);
             if (g != null) clips.addAll(g.clips);
         }

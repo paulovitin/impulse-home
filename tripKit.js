@@ -563,12 +563,19 @@
         c.fillRect(0, Math.round(y(0)), W, d);
       }
     });
-    // Hard stops (red dots) and turn signals (amber ticks) along the top.
+    // Hard stops: a red dot along the top and a faint line down the chart, so the moment reads
+    // against the lines. Turn signals: short amber ticks.
     (o.events || []).forEach(function (e) {
       var ex = x(e[0]);
-      c.fillStyle = e[1] === 1 ? '#E24B4A' : 'rgba(239,159,39,.8)';
-      if (e[1] === 1) { c.beginPath(); c.arc(ex, 4 * d, 3 * d, 0, 6.3); c.fill(); }
-      else c.fillRect(ex - d, 0, 2 * d, 6 * d);
+      if (e[1] === 1) {
+        c.fillStyle = 'rgba(226,75,74,.35)';
+        c.fillRect(ex - d / 2, top, d, bot - top);
+        c.fillStyle = '#E24B4A';
+        c.beginPath(); c.arc(ex, 6 * d, 4.5 * d, 0, 6.3); c.fill();
+      } else {
+        c.fillStyle = 'rgba(239,159,39,.85)';
+        c.fillRect(ex - d, 0, 2 * d, 8 * d);
+      }
     });
   }
 

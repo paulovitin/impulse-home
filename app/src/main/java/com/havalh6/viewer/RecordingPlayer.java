@@ -59,7 +59,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private static final long GAP_JOIN_MS = 2_000;
     private static final int VIDEO_BAND = 0xFFB48CFF;
     /** Floating controls fade out after this long without a touch while playing. */
-    private static final long CONTROLS_HIDE_MS = 4_000;
+    private static final long CONTROLS_HIDE_MS = 5_000;
 
     /** What the activity does with the panel and the position: the page draws the panel. */
     interface Host {
@@ -106,6 +106,13 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private final View panelFoot;
     /** The floating controls over the video's bottom: the timeline line, then the buttons. */
     private final LinearLayout row;
+    /** Top-left: close, always there; Viagens beside it fades with the rest. */
+    private final LinearLayout topRow;
+    private TextView tripsBtn;
+    /** In the video's middle: back, play / pause, forward. */
+    private final LinearLayout center;
+    /** Top right of the video: FULL HD, HD or SD, from the file's own size; fades with the controls. */
+    private final TextView quality;
     private final FullIcon full;
     private final TextView play;
     private final TextView speed;
@@ -228,7 +235,9 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         // Between recordings: the icon and one word, and a way to the next video (compact labels).
         gapBox = new LinearLayout(c);
         gapBox.setOrientation(LinearLayout.VERTICAL);
-        gapBox.setGravity(Gravity.CENTER);
+        // Above the centre controls, below the close button.
+        gapBox.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        gapBox.setPadding(0, dp(96), 0, 0);
         TextView gapText = new TextView(c);
         gapText.setText("⊘  sem vídeo");
         gapText.setTextColor(0xFF8B97A3);
@@ -261,10 +270,16 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         row.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 new int[]{0xE6000000, 0x99000000, 0x00000000}));
         row.setClickable(true);
-        TextView close = button("Fechar", "Fechar a gravação");
-        close.setOnClickListener(v -> close());
         play = button("❚❚", "Pausar");
+        play.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 30);
+        onVideo(play);
         play.setOnClickListener(v -> toggle());
+        TextView back = button("−10 s", "Voltar 10 segundos");
+        onVideo(back);
+        back.setOnClickListener(v -> skip(-1));
+        TextView fwd = button("+10 s", "Avançar 10 segundos");
+        onVideo(fwd);
+        fwd.setOnClickListener(v -> skip(1));
         speed = button("1×", "Velocidade");
         speed.setOnClickListener(v -> {
             if (gap) {
@@ -293,26 +308,44 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         clock = new TextView(c);
         clock.setTextColor(Color.WHITE);
         clock.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        clock.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        clock.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         clock.setShadowLayer(dp(3), 0, 0, Color.BLACK);
         bar = new Scrubber(c);
         bar.setContentDescription("Posição na gravação");
-        // First line: the timeline, the whole width of the video. Second: every button on the
-        // left, within the driver's reach, and the clock on the right.
+        // The video's own controls in its middle (owner, 2026-12-15): back, play / pause, forward.
+        center = new LinearLayout(c);
+        center.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(dp(84), dp(64));
+        side.setMargins(dp(18), 0, dp(18), 0);
+        center.addView(back, side);
+        center.addView(play, new LinearLayout.LayoutParams(dp(96), dp(96)));
+        center.addView(fwd, new LinearLayout.LayoutParams(side));
+        videoBox.addView(center, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        quality = new TextView(c);
+        quality.setTextColor(Color.WHITE);
+        quality.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        quality.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        quality.setPadding(dp(10), dp(4), dp(10), dp(4));
+        GradientDrawable qb = new GradientDrawable();
+        qb.setColor(0x8C000000);
+        qb.setCornerRadius(dp(8));
+        qb.setStroke(dp(1), 0x66FFFFFF);
+        quality.setBackground(qb);
+        quality.setVisibility(INVISIBLE);
+        FrameLayout.LayoutParams qp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        qp.setMargins(0, dp(20), dp(20), 0);
+        videoBox.addView(quality, qp);
+        // Bottom: the timeline the whole width (without the chart strip), the clock on the left,
+        // speed and fullscreen on the right.
         row.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
         LinearLayout buttons = new LinearLayout(c);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
-        buttons.addView(close, cell(dp(110)));
-        if (trip) {
-            TextView trips = button("Viagens", "Escolher outra viagem");
-            trips.setOnClickListener(v -> openDrawer());
-            buttons.addView(trips, cell(dp(110)));
-        }
-        buttons.addView(play, cell(dp(72)));
+        buttons.addView(clock, new LinearLayout.LayoutParams(0, dp(60), 1f));
+        buttons.addView(data, cell(dp(100)));
         buttons.addView(speed, cell(dp(72)));
         if (!files.isEmpty()) buttons.addView(full, cell(dp(72)));
-        buttons.addView(data, cell(dp(100)));
-        buttons.addView(clock, new LinearLayout.LayoutParams(0, dp(60), 1f));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         blp.topMargin = dp(6);
@@ -322,6 +355,27 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         rp.gravity = Gravity.BOTTOM | Gravity.START;
         rp.bottomMargin = bottomInset;
         addView(row, rp);
+        // Close never fades: there is always a way out (owner, 2026-12-15).
+        topRow = new LinearLayout(c);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        CloseIcon close = new CloseIcon(c);
+        close.setContentDescription("Fechar a gravação");
+        close.setOnClickListener(v -> close());
+        topRow.addView(close, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        if (trip) {
+            tripsBtn = button("Viagens", "Escolher outra viagem");
+            onVideo(tripsBtn);
+            tripsBtn.setOnClickListener(v -> openDrawer());
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(dp(120), dp(56));
+            tl.leftMargin = dp(12);
+            topRow.addView(tripsBtn, tl);
+        }
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        tlp.gravity = Gravity.TOP | Gravity.START;
+        tlp.leftMargin = dp(16);
+        tlp.topMargin = topInset + dp(16);
+        addView(topRow, tlp);
         // Below the controls, as the player always covered it: black, and it takes the touch.
         if (bottomInset > 0) {
             View bottomStrip = new View(c);
@@ -446,6 +500,11 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
             rp.bottomMargin = bottomInset + stripH;
             row.setLayoutParams(rp);
         }
+        FrameLayout.LayoutParams tl = (FrameLayout.LayoutParams) topRow.getLayoutParams();
+        if (tl.topMargin != top + dp(16)) {
+            tl.topMargin = top + dp(16);
+            topRow.setLayoutParams(tl);
+        }
         // The strip is the timeline then; the native one stays for fullscreen and no-data.
         bar.setVisibility(shown ? GONE : VISIBLE);
         topStrip.setVisibility(fullscreen ? GONE : VISIBLE);
@@ -553,9 +612,9 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         final boolean wasHidden = !controlsShown;
         pendingTap = () -> {
             pendingTap = null;
-            // Hidden controls: the first tap only brings them back, as on YouTube.
+            // A tap shows or hides the controls; play / pause is the centre button.
             if (wasHidden) showControls();
-            else toggle();
+            else hideControls(true);
         };
         main.postDelayed(pendingTap, DOUBLE_TAP_MS);
     }
@@ -689,6 +748,8 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         gap = on;
         gapBox.setVisibility(on ? VISIBLE : GONE);
         video.setAlpha(on ? 0f : 1f);
+        // No picture, no badge.
+        if (quality != null && quality.length() > 0) quality.setVisibility(!on && controlsShown ? VISIBLE : INVISIBLE);
     }
 
     /** "próximo ›": the start of the next file after here, else the trip's end. */
@@ -791,25 +852,61 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         main.removeCallbacks(hideControls);
         if (!controlsShown) {
             controlsShown = true;
-            row.animate().cancel();
-            row.setVisibility(VISIBLE);
-            row.animate().alpha(1f).setDuration(150).start();
+            for (View v : fading()) {
+                v.animate().cancel();
+                v.setVisibility(VISIBLE);
+                v.animate().alpha(1f).setDuration(150).start();
+            }
         }
         main.postDelayed(hideControls, CONTROLS_HIDE_MS);
     }
 
-    private final Runnable hideControls = this::hideControls;
+    private final Runnable hideControls = () -> hideControls(false);
 
-    private void hideControls() {
+    /** After a while of nothing (not while paused or dragging), or at once on a tap ({@code now}). */
+    private void hideControls(boolean now) {
         if (closed || !controlsShown) return;
-        if (!wantPlay || ended || bar.dragging || scrubbing) {
+        main.removeCallbacks(hideControls);
+        if (!now && (!wantPlay || ended || bar.dragging || scrubbing)) {
             main.postDelayed(hideControls, CONTROLS_HIDE_MS);
             return;
         }
         controlsShown = false;
-        row.animate().alpha(0f).setDuration(300).withEndAction(() -> {
-            if (!controlsShown) row.setVisibility(INVISIBLE);
-        }).start();
+        for (View v : fading()) {
+            v.animate().alpha(0f).setDuration(300).withEndAction(() -> {
+                if (!controlsShown) v.setVisibility(INVISIBLE);
+            }).start();
+        }
+    }
+
+    /** What fades: everything but the close button. */
+    private View[] fading() {
+        List<View> out = new java.util.ArrayList<>(java.util.Arrays.asList(row, center));
+        if (tripsBtn != null) out.add(tripsBtn);
+        if (quality.length() > 0 && !gap) out.add(quality);
+        return out.toArray(new View[0]);
+    }
+
+    /** Pure. The badge for a picture this size, by its short side. */
+    static String qualityLabel(int w, int h) {
+        int s = Math.min(w, h);
+        if (s <= 0) return "";
+        return s >= 1080 ? "FULL HD" : s >= 720 ? "HD" : "SD";
+    }
+
+    /** −10 s / +10 s from the centre buttons. */
+    private void skip(int dir) {
+        seekTo(Math.max(0, Math.min(total - 1, position() + dir * SEEK_STEP_MS)));
+        showControls();
+    }
+
+    /** A button over the video: dark and round, so it reads on any picture. */
+    private void onVideo(TextView b) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0x8C000000);
+        bg.setCornerRadius(dp(48));
+        bg.setStroke(dp(1), 0x40FFFFFF);
+        b.setBackground(bg);
     }
 
     /**
@@ -936,6 +1033,12 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         int w = video.getWidth();
         int h = video.getHeight();
         if (vw <= 0 || vh <= 0 || w <= 0 || h <= 0) return;
+        String q = qualityLabel(vw, vh);
+        if (!q.contentEquals(quality.getText())) {
+            quality.setText(q);
+            quality.setAlpha(controlsShown ? 1f : 0f);
+            quality.setVisibility(controlsShown && !gap ? VISIBLE : INVISIBLE);
+        }
         float s = Math.min((float) w / vw, (float) h / vh);
         android.graphics.Matrix m = new android.graphics.Matrix();
         m.setScale(vw * s / w, vh * s / h, w / 2f, h / 2f);

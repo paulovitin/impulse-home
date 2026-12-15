@@ -89,8 +89,8 @@ final class CloudCopy {
     /** The short code to type, if the phone's page asks for it. */
     private volatile String codeText = "";
     private volatile String codeQr = "";
-    /** The Wi-Fi the phone has to be on to open the code (startPaste); "" when any internet does. */
-    private volatile String near = "";
+    /** The sign-in is on the car's own screen ({@link CloudWebLogin}): no QR code. */
+    private volatile boolean onScreen;
     private volatile int codeQrSize;
     private volatile String error = "";
     /** What holds a non-empty queue: "nowifi", "expired", "full", "recording", "driving" or "". */
@@ -188,7 +188,7 @@ final class CloudCopy {
             o.put("cloudOn", true).put("cloudAccount", account).put("cloudSince", autoFrom);
             if (spaceKnown) o.put("cloudUsed", spaceUsed).put("cloudSpace", spaceTotal);
         }
-        if ("login".equals(phase)) o.put("cloudQr", codeQr).put("cloudQrSize", codeQrSize).put("cloudCode", codeText).put("cloudNear", near);
+        if ("login".equals(phase)) o.put("cloudQr", codeQr).put("cloudQrSize", codeQrSize).put("cloudCode", codeText).put("cloudOnScreen", onScreen);
         if ("sending".equals(phase)) o.put("cloudDone", done).put("cloudTotal", total);
         if ("ready".equals(phase)) o.put("cloudWait", held);
         JSONObject trips;
@@ -383,7 +383,7 @@ final class CloudCopy {
         code = null;
         codeQr = "";
         codeText = "";
-        near = "";
+        onScreen = false;
         byCode = false;
         if (!BuildConfig.CLOUD_RELAY_URL.isEmpty() && !store().id.isEmpty()) {
             CloudLogin l = new CloudLogin(BuildConfig.CLOUD_RELAY_URL, who);
@@ -397,7 +397,7 @@ final class CloudCopy {
             code = mine;
             worker.execute(() -> startDevice(mine));
         } else if ("dropbox".equals(who) && !BuildConfig.DROPBOX_APP_KEY.isEmpty()) {
-            startPaste();
+            startOnScreen();
         } else {
             error = "nokey-" + who;
         }
@@ -411,51 +411,42 @@ final class CloudCopy {
         code = l;
     }
 
-    /** Dropbox without the sign-in page: the car serves the phone one to paste the code into. */
-    private void startPaste() {
-        java.net.InetAddress at = TripExportLink.nearbyAddress(app);
-        if (at == null) {
-            error = "nowifi";
-            return;
-        }
-        String name = joinedName();
-        try {
-            CloudPaste p = new CloudPaste(at, BuildConfig.DROPBOX_APP_KEY);
-            near = name.isEmpty() ? "do carro" : name;
-            show(p, p.url, CloudLogin.TTL_MS);
-            login = "login";
-            p.serve(() -> {
-                if (current(p) && SystemClock.elapsedRealtime() > codeUntil) fail("expired", null);
-                return current(p);
-            }, c -> {
-                try {
-                    return worker.submit(() -> pasted(p, c)).get(60, TimeUnit.SECONDS);
-                } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
-                    return false;
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return false;
-                }
-            });
-        } catch (IOException e) {
-            error = "nowifi";
-            Log.w(TAG, "paste page: " + e.getMessage());
-        }
+    /** Dropbox without the sign-in page: its own sign-in, on the car's screen (MainActivity opens it). */
+    private void startOnScreen() {
+        CloudWebLogin w = new CloudWebLogin(BuildConfig.DROPBOX_APP_KEY);
+        code = w;
+        onScreen = true;
+        login = "login";
     }
 
-    /** Worker thread. A code that does not serve leaves the page open for another. */
-    private boolean pasted(CloudPaste p, String c) {
-        if (!current(p)) return false;
-        try {
-            signedIn(p, store().exchangePasted(CloudCopy::anyNetwork, p.verifier, c));
-            return refresh != null && login.isEmpty();
-        } catch (CloudStore.Refused e) {
-            error = "badcode";
-            Log.w(TAG, "pasted code: " + e.getMessage());
-        } catch (IOException e) {
-            error = "network";
-        }
-        return false;
+    /** The sign-in the car's screen has to show; null when none waits. */
+    CloudWebLogin onScreenLogin() {
+        Object l = code;
+        return l instanceof CloudWebLogin && current(l) ? (CloudWebLogin) l : null;
+    }
+
+    /**
+     * What came back to the car's screen: the code, or "" when the driver said no there. Exchanged on
+     * the worker; a code that is not taken sends the driver back to pick a service.
+     */
+    void onScreenAnswer(CloudWebLogin w, String c) {
+        worker.execute(() -> {
+            if (!current(w)) return;
+            if (c.isEmpty()) {
+                fail("denied", null);
+                return;
+            }
+            try {
+                signedIn(w, store().exchangeOwn(CloudCopy::anyNetwork, w.verifier, CloudWebLogin.REDIRECT, c));
+            } catch (IOException e) {
+                fail(e instanceof CloudStore.Refused ? "rejected" : "network", e);
+            }
+        });
+    }
+
+    /** The driver closed the car's sign-in without finishing it. */
+    void onScreenClosed(CloudWebLogin w) {
+        if (current(w)) act("cancel");
     }
 
     private void startDevice(Object mine) {
@@ -555,20 +546,17 @@ final class CloudCopy {
         // Another account knows nothing of the old one's folder and files.
         String of = CloudLogin.hash(provider + " " + mail);
         boolean other = !of.equals(prefs.getString("sentOf", of));
+        boolean fresh = other || autoFrom == 0;
         synchronized (this) {
-            if (other) {
-                sent = new JSONObject();
-                for (CloudUpload.Job j : queue) {
-                    j.session = null;
-                    j.part = 0;
-                }
-                saveQueue();
-            }
+            if (other) sent = new JSONObject();
+            int dropped = droppedOnConnect(queue, fresh);
+            if (dropped > 0) Log.w(TAG, dropped + " queued from before connecting: left to the old-trips question");
+            if (other || dropped > 0) saveQueue();
         }
         SharedPreferences.Editor e = prefs.edit();
         if (other) e.remove("folder").remove("sent");
         // Signing in again to the same account goes on from where it was.
-        if (other || autoFrom == 0) {
+        if (fresh) {
             autoFrom = System.currentTimeMillis();
             e.putLong("autoFrom", autoFrom);
         }
@@ -582,6 +570,21 @@ final class CloudCopy {
         nextTryAt = 0;
         Log.w(TAG, "connected");
         readSpace(true);
+    }
+
+    /**
+     * Pure: a queue found when an account is connected anew (another account, or none before) is
+     * dropped, since nobody chose it for this account: those trips wait for the page's "N viagens
+     * antigas. Enviar agora?". Trips chosen in the connect dialog are queued after this. Signing in
+     * again to the same account keeps its queue, which goes on where it stopped. Returns how many went.
+     */
+    static int droppedOnConnect(List<CloudUpload.Job> queue, boolean fresh) {
+        int n = queue.size();
+        if (fresh) {
+            queue.clear();
+            return n;
+        }
+        return 0;
     }
 
     private void fail(String why, IOException e) {

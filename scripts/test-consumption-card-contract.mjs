@@ -291,11 +291,21 @@ const CHECKS = {
     const play = method(html, '_playTripFrames') || '';
     return play.includes('clearInterval(this._tmTimer)') && !/setState|SetState/.test(play);
   },
+  // Half a second a still, but no trip plays longer than a minute; the picture changes at most every 350 ms.
+  'the timelapse plays in a minute at most': ({ html }) => {
+    const rate = pure(html, '_tripLapseRate');
+    const loop = (n) => Math.round(n / rate(n));
+    const play = method(html, '_playTripFrames') || '';
+    return loop(40) === 20000 && loop(120) === 60000 && loop(720) === 60000 && loop(0) === 0
+      && play.includes('this._tripLapseRate(n)') && play.includes('since < SHOW_MS');
+  },
   'a sign-in left unfinished is cancelled': ({ html }) =>
     (method(html, '_closeEnergyDrive') || '').includes("this._cloudAct('cancel')"),
 };
 
 const MUTANTS = {
+  'the timelapse plays in a minute at most': (s) => ({ ...s, html: s.html.replace(
+    'return Math.max(1 / 500, (Number(n) || 0) / 60000);', 'return 1 / 500;') }),
   'graph writes do not commit': (s) => ({ ...s, html: s.html.replace(
     '    this._graphLiveAt[key] = Date.now();\n', '    this._graphLiveAt[key] = Date.now();\n    this.setState({ x: 1 });\n') }),
   'live paint path does not commit': (s) => ({ ...s, html: s.html.replace(

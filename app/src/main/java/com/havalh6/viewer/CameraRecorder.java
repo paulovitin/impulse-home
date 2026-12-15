@@ -645,6 +645,7 @@ final class CameraRecorder {
 
     /** The files of one recording, in order; null when it is gone. */
     RecordingGroups.Group recording(String id) {
+        if (DemoVideo.isId(id)) return DemoVideo.group(app, id);
         return RecordingGroups.find(groups(), id);
     }
 

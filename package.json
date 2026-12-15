@@ -31,6 +31,7 @@
     "car:wait-and-deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/wait-and-deploy-car.ps1",
     "emu:deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-emulator.ps1",
     "emu:deploy:skip-build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-emulator.ps1 -SkipBuild",
+    "emu:demo-video": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/demo-video-emulator.ps1 -Source",
     "car:perf": "node scripts/device-perf.mjs",
     "car:perf:assert": "node scripts/device-perf.mjs --assert --sec 12",
     "car:perf:watch": "node scripts/device-perf.mjs --watch",

@@ -124,6 +124,10 @@ final class TelemetryEncoder {
         s("car.intelligent_driving_setting.las.lka_state", "lka", 0);
         s("car.intelligent_driving_info.hazard_brake_info", "aebInfo", 0);
         s("car.intelligent_driving_info.hazard_brake_state", "aeb", 0);
+        // Blind spot, per side: what lights the mirror (Impulse's cluster arrows read the same
+        // pair). Not the ipk_light.bsd_indicator lamp, which only says the system is on.
+        s("car.ipk_info.bsd_lca_warning_reqleft", "bsdL", 0);
+        s("car.ipk_info.bsd_lca_warning_reqright", "bsdR", 0);
         // Navigation: a JSON blob whose distance ticks every second
         s("app.navigation.directions", "nav", 0, 1_000);
         // Not car keys: ClipTelemetry's own GPS and accelerometer.

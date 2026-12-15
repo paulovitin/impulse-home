@@ -84,34 +84,30 @@ public class CloudStoreTest {
     }
 
     @Test
-    public void signsInWithAPastedCode() throws IOException {
+    public void signsInOnTheCarsScreen() throws IOException {
         DropboxClient d = new DropboxClient(google.url, google.url, "id", "");
-        CloudStore.Tokens t = d.exchangePasted(net, "verifier", "code-1");
+        CloudStore.Tokens t = d.exchangeOwn(net, "verifier", CloudWebLogin.REDIRECT, "code-1");
         assertEquals("1/refresh", t.refresh);
-        assertEquals("client_id=id&code=code-1&code_verifier=verifier&grant_type=authorization_code", google.lastBody);
-        assertTrue(CloudPaste.authorize("id", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
-                .endsWith("&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"));
-
-        String[] got = {null};
-        CloudPaste.Taker taker = c -> {
-            got[0] = c;
-            return c.startsWith("good");
-        };
-        assertTrue(ask("/tok/", taker).contains("href=\"https://dbx?a=1&amp;b=2\""));
-        assertTrue(ask("/other/?code=good-aaaaaaaaaaaaaaaa", taker).startsWith("HTTP/1.1 404"));
-        assertNull(got[0]);
-        assertTrue(ask("/tok/?code=short", taker).contains("serviu"));
-        assertNull("not worth a request", got[0]);
-        assertTrue(ask("/tok/?code=bad-aaaaaaaaaaaaaaaaa", taker).contains("serviu"));
-        assertTrue(ask("/tok/?code=+good-aaaaaaaaaaaaaaaa%0A", taker).contains("Conectado"));
-        assertEquals("good-aaaaaaaaaaaaaaaa", got[0]);
+        assertEquals("client_id=id&code=code-1&code_verifier=verifier&redirect_uri=http%3A%2F%2Flocalhost%2Fimpulse-dropbox"
+                + "&grant_type=authorization_code", google.lastBody);
+        String url = CloudWebLogin.authorize("id", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", "st");
+        assertTrue(url.contains("&redirect_uri=http%3A%2F%2Flocalhost%2Fimpulse-dropbox&"));
+        assertTrue(url.endsWith("&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&state=st"));
     }
 
-    private static String ask(String path, CloudPaste.Taker taker) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        CloudPaste.answer(new java.io.ByteArrayInputStream(("GET " + path + " HTTP/1.1\r\nHost: x\r\n\r\n").getBytes("UTF-8")),
-                out, "tok", "https://dbx?a=1&b=2", taker);
-        return out.toString("UTF-8");
+    @Test
+    public void takesOnlyThisSignInsAnswer() {
+        String back = CloudWebLogin.REDIRECT;
+        assertEquals("abc+/=", CloudWebLogin.answer(back + "?code=abc%2B%2F%3D&state=st", "st"));
+        assertEquals("abc", CloudWebLogin.answer(back + "?state=st&code=abc#_=_", "st"));
+        assertEquals("said no there", "", CloudWebLogin.answer(back + "?error=access_denied&state=st", "st"));
+        assertNull("another sign-in", CloudWebLogin.answer(back + "?code=abc&state=other", "st"));
+        assertNull("no state", CloudWebLogin.answer(back + "?code=abc", "st"));
+        assertNull("no code", CloudWebLogin.answer(back + "?state=st", "st"));
+        assertNull("not ours", CloudWebLogin.answer("https://www.dropbox.com/oauth2/authorize?code=abc&state=st", "st"));
+        assertFalse(CloudWebLogin.isBack(back + "-other?code=abc"));
+        assertFalse(CloudWebLogin.isBack("https://evil.example/?r=" + back));
+        assertTrue(CloudWebLogin.isBack(back + "?code=abc"));
     }
 
     @Test

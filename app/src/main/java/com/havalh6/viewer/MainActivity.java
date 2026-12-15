@@ -929,6 +929,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void cloudRecorder(String action) {
             CloudCopy.get(MainActivity.this).act(action);
+            mainHandler.post(MainActivity.this::showCloudSignIn);
         }
 
         /** The Wi-Fis the cloud copy can be held to (CloudCopy.networksJson). */
@@ -941,6 +942,20 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void moveRecordingsToUsb() {
             mainHandler.post(() -> CameraRecorder.get(MainActivity.this).moveToUsb());
+        }
+
+        /** Debug builds with no car: demo trips get the sample video (DemoVideo), made now if missing. */
+        @JavascriptInterface
+        public boolean demoVideo() {
+            if (!DemoVideo.on()) return false;
+            DemoVideo.prepare(MainActivity.this);
+            return true;
+        }
+
+        /** Debug builds: a demo trip in the player with the page's samples ({"points": [...]}). */
+        @JavascriptInterface
+        public void playDemoTrip(String id, String json) {
+            mainHandler.post(() -> openDemoTrip(id, json == null ? "" : json));
         }
 
         @JavascriptInterface
@@ -4914,6 +4929,8 @@ public final class MainActivity extends Activity {
         }
     };
     private FrameLayout rootLayout;
+    /** Dropbox's sign-in on the car's screen while the driver connects the account; null otherwise. */
+    private CloudSignInView cloudSignIn;
     private String shellMode = SHELL_APP_CAR;
     private String launchSidePref = "auto";
     private boolean nextLaunchLeft = true;
@@ -5503,6 +5520,20 @@ public final class MainActivity extends Activity {
      * Measured the same way as {@link #pageSideInsetPx} so a freeform-driven
      * re-frame cannot double-count the header.
      */
+    /** A cloud button may have started a sign-in that the car's screen shows (CloudCopy.onScreenLogin). */
+    private void showCloudSignIn() {
+        CloudWebLogin l = CloudCopy.get(this).onScreenLogin();
+        if (l == null || cloudSignIn != null || rootLayout == null) return;
+        cloudSignIn = new CloudSignInView(this, l, pageTopInsetPx(), compensatedBottomMarginPx(launcherBottomGapPx()), v -> {
+            if (cloudSignIn == v) cloudSignIn = null;
+            rootLayout.removeView(v);
+        });
+        // Above the recording player and the quick cards.
+        cloudSignIn.setElevation(80 * getResources().getDisplayMetrics().density);
+        rootLayout.addView(cloudSignIn, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
     private int pageTopInsetPx() {
         if (!statusBarShown()) return 0;
         return Math.max(0, statusBarHeightPx() - Math.max(0, pageOriginRect().top));
@@ -15266,9 +15297,16 @@ public final class MainActivity extends Activity {
 
     private void openRecordingPlayer(String id) {
         if (rootLayout == null || recordingPlayer != null) return;
+        if (DemoVideo.isId(id) && !DemoVideo.ready(this)) {
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> {
+                if (DemoVideo.make(app) != null) mainHandler.post(() -> openRecordingPlayer(id));
+            }, "demo-video").start();
+            return;
+        }
         RecordingGroups.Group g = CameraRecorder.get(this).recording(id);
         if (g == null) return;
-        openPlayer(g.clips, 0, 0);
+        openPlayer(g.clips, 0, 0, null);
     }
 
     private void openTripPlayer(long tripStart) {
@@ -15284,7 +15322,7 @@ public final class MainActivity extends Activity {
             }
             if (span[1] <= span[0]) return;
         }
-        openPlayer(clips, span[0], span[1]);
+        openPlayer(clips, span[0], span[1], null);
     }
 
     /** Every saved trip for the player's Viagens drawer, newest first, with its video mark. */
@@ -15321,7 +15359,32 @@ public final class MainActivity extends Activity {
     }
 
     /** {@code tripStart} > 0: the clips on the trip's clock, gaps filled from its samples. */
-    private void openPlayer(java.util.List<RecordingGroups.Clip> clips, long tripStart, long tripEnd) {
+    /**
+     * Debug builds: a demo trip in the player, as a trip (panel, chart, map). Its samples come from
+     * the page ({@code json}: {"points": [...]}, as tripJson gives them), its video from DemoVideo.
+     */
+    private void openDemoTrip(String id, String json) {
+        if (rootLayout == null || recordingPlayer != null || !DemoVideo.isId(id)) return;
+        final long[] span = DemoVideo.span(id);
+        if (span == null) return;
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            if (DemoVideo.make(app) == null) return;
+            final java.util.List<double[]> rows = rowsOf(json, span[0]);
+            mainHandler.post(() -> {
+                if (rootLayout == null || recordingPlayer != null) return;
+                RecordingGroups.Group g = DemoVideo.group(app, id);
+                if (g != null) openPlayer(g.clips, span[0], span[1], rows);
+            });
+        }, "demo-video").start();
+    }
+
+    /**
+     * {@code rows}: the trip's samples when the caller has them (the demo); null reads them from
+     * trips.db.
+     */
+    private void openPlayer(java.util.List<RecordingGroups.Clip> clips, long tripStart, long tripEnd,
+                            java.util.List<double[]> rows) {
         java.util.List<java.io.File> files = new java.util.ArrayList<>();
         long[] starts = new long[clips.size()];
         long[] lengths = new long[clips.size()];
@@ -15379,7 +15442,7 @@ public final class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         // Those widgets sit above the page, so they would show through the panel's hole: cover them.
         applyStreamViews(lastStreamViewsJson);
-        loadRecordingTelemetry(self[0], files, starts, lengths, tripStart, tripEnd);
+        loadRecordingTelemetry(self[0], files, starts, lengths, tripStart, tripEnd, rows);
     }
 
     /**
@@ -15388,9 +15451,14 @@ public final class MainActivity extends Activity {
      * per-second points while the trip still has them, else its compact route (kept forever).
      */
     private java.util.List<double[]> tripRows(long tripStart) {
+        return rowsOf(TripRecorder.get(this).tripJson(tripStart, 6000), tripStart);
+    }
+
+    /** tripJson's {"points"} or {"route"} as tripRows gives them; empty if unreadable. */
+    private java.util.List<double[]> rowsOf(String json, long tripStart) {
         java.util.List<double[]> out = new java.util.ArrayList<>();
         try {
-            org.json.JSONObject d = new org.json.JSONObject(TripRecorder.get(this).tripJson(tripStart, 6000));
+            org.json.JSONObject d = new org.json.JSONObject(json);
             org.json.JSONArray pts = d.optJSONArray("points");
             org.json.JSONArray route = d.optJSONArray("route");
             boolean usePoints = pts != null && pts.length() >= 2;
@@ -15421,7 +15489,8 @@ public final class MainActivity extends Activity {
      * its profile and the page its series. A recording with none plays as before, without a panel.
      */
     private void loadRecordingTelemetry(RecordingPlayer p, java.util.List<java.io.File> files,
-                                        long[] starts, long[] lengths, long tripStart, long tripEnd) {
+                                        long[] starts, long[] lengths, long tripStart, long tripEnd,
+                                        java.util.List<double[]> given) {
         final boolean trip = tripStart > 0 && tripEnd > tripStart;
         long total = 0;
         for (long l : lengths) total += l;
@@ -15449,7 +15518,9 @@ public final class MainActivity extends Activity {
                 }
                 off += lengths[i];
             }
-            if (trip) t.addTripPoints(tripStart, tripRows(tripStart), video);
+            // The demo's clips have no .tlm, so its samples run under the video too.
+            if (trip && given != null) t.addTripPoints(tripStart, given, new java.util.ArrayList<>());
+            else if (trip) t.addTripPoints(tripStart, tripRows(tripStart), video);
             t.setVideo(video);
             final boolean any = !t.isEmpty();
             final float[] profile = any ? t.speedProfile(600) : null;
@@ -17172,6 +17243,10 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (cloudSignIn != null) {
+            cloudSignIn.close();
+            return;
+        }
         if (recordingPlayer != null) {
             recordingPlayer.close();
             return;

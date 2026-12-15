@@ -94,6 +94,17 @@ public class TelemetryEncoderTest {
     }
 
     @Test
+    public void theBlindSpotIsKeptPerSide() {
+        TelemetryEncoder e = new TelemetryEncoder();
+        StringBuilder b = new StringBuilder();
+        e.open(0, 0, "c", b);
+        assertTrue(e.offer("car.ipk_info.bsd_lca_warning_reqleft", "1", 0));
+        assertTrue(e.offer("car.ipk_info.bsd_lca_warning_reqright", "2", 0));
+        assertTrue(b.toString().contains("0 bsdL 1\n"));
+        assertTrue(b.toString().contains("0 bsdR 2\n"));
+    }
+
+    @Test
     public void textAndVectorsCompareExactlyAndStayOneLine() {
         TelemetryEncoder e = new TelemetryEncoder();
         StringBuilder b = new StringBuilder();
