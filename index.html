@@ -45925,7 +45925,12 @@ class Component extends DCLogic {
     // Trip headers need ENERGIA's saved trips (places, EV share) even if ENERGIA was never opened.
     if (this._tripGroupOn() && !this._energyCache) this._energyFetchHistory(false);
     try { this._recordings = JSON.parse(b.listRecordings() || '{}') || {}; } catch (e) { this._recordings = {}; }
-    if (this._demoVideoOn()) this._recordings.recordings = this._demoRecordings();
+    if (this._demoVideoOn()) {
+      const recs = this._demoRecordings();
+      this._recordings.recordings = recs;
+      // Their trips too, as the car lists them: the cloud's old-trips offer reads these.
+      this._recordings.trips = recs.map((r) => ({ start: r.trip, end: Number(r.id.split('-')[2]), open: false, videoMs: r.end - r.start }));
+    }
     if (!noCommit) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
   }
 
