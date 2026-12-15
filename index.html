@@ -48441,8 +48441,8 @@ class Component extends DCLogic {
     } else {
       set.state = 'done';
       const keys = Object.keys(all);
-      // Up to 240 stills a trip: only the last few trips stay in memory.
-      while (Object.keys(all).length > 3) delete all[Object.keys(all).find((k) => k !== ids)];
+      // Up to 720 stills a trip (~20 MB): only this trip's stay in memory.
+      while (Object.keys(all).length > 1) delete all[Object.keys(all).find((k) => k !== ids)];
     }
     // Only the first picture (or finding none) changes the page; the rest join the running timelapse.
     if (!had && (set.frames.length || set.state === 'done')) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));

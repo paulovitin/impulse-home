@@ -25,18 +25,18 @@ final class RecordingFrames {
     private static final String TAG = "RecordingFrames";
     /**
      * At most this many stills, and none closer than the recorder's key frames: closer ones repeat.
-     * 240: a still every 5 s up to 20 minutes, every 15 s over an hour (owner, 2026-12-14: 48 skipped too much).
+     * 720: a still every 5 s up to an hour, every 10 s over two (owner, 2026-12-15: 48, then 240, skipped too much).
      */
-    static final int COUNT = 240;
+    static final int COUNT = 720;
     static final long EVERY_MS = CameraRecorder.IFRAME_INTERVAL_S * 1000L;
     /** The first pass reads about this many stills across the whole trip; each next one halves the gaps. */
     private static final int FIRST = 16;
     /** The page polls every 350 ms while it wants them; after this long without a poll, stop reading. */
     private static final long IDLE_MS = 3000;
-    /** About the size the picture is shown at; 240 of them stay a few MB. */
+    /** About the size the picture is shown at; 720 of them stay near 20 MB, so only one trip's are kept. */
     private static final int WIDTH = 560;
     private static final int HEIGHT = 230;
-    private static final int KEEP = 3;
+    private static final int KEEP = 1;
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor((r) -> {
         Thread t = new Thread(() -> {

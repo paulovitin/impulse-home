@@ -49,7 +49,8 @@ public class RecordingFramesTest {
         assertEquals(1, RecordingFrames.count(500));
         assertEquals(4, RecordingFrames.count(20_000));
         assertEquals(240, RecordingFrames.count(1_200_000));
-        assertEquals(240, RecordingFrames.count(3_600_000));
+        assertEquals(720, RecordingFrames.count(3_600_000));
+        assertEquals(720, RecordingFrames.count(7_200_000));
     }
 
     @Test
