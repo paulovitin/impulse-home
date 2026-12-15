@@ -259,14 +259,17 @@ Phone, after the car:
       too. The video in the car stays.
     - Always sends each trip with video that ends after the account was connected (owner, 2026-12-14);
       signing in again to the same account goes on from where it was.
-    - Older trips go only when the driver says so (owner, 2026-12-15): on connecting, the dialog asks
-      "N viagens antigas. Enviar agora?" (ENVIAR / AGORA NÃO), and the Nuvem card keeps the same
-      offer. A new connection (another account, or none before) drops any queue it finds, which an
+    - Older trips go only when the driver says so (owner, 2026-12-15): on connecting, the dialog says
+      "As próximas viagens vão sozinhas" and asks about the N old ones (ENVIAR / AGORA NÃO), and the
+      Nuvem card keeps the same offer. Trips another account already has (Drive before Dropbox, say)
+      are counted apart ("8 já estão no Google Drive") and go only with TODAS. A new connection (another account, or none before) drops any queue it finds, which an
       earlier build may have left; trips picked in the dialog are queued after that
       (`CloudCopy.droppedOnConnect`).
     - The access token and the queue are in the app's private storage. Desconectar withdraws the
       access at the provider and forgets the account, except a hash of it with the list of trips
-      sent, so connecting it again does not send them twice.
+      sent, so connecting it again does not send them twice; it deletes nothing in the cloud, and
+      the confirmation says so. Each account's list is kept under its hash
+      (`CloudCopy.switchAccount`), so switching between Drive and Dropbox and back resends nothing.
     - **Signing in, with no page of ours on the internet** (owner, 2026-12-14). The repository is
       public, so the keys are in `local.properties` or the environment only (`app/build.gradle`);
       without them the card says Indisponível.
@@ -282,15 +285,17 @@ Phone, after the car:
         screen (`CloudSignInView`, X or Back to give up) with no QR code. Dropbox sends the page back
         to that address, which is never loaded: the view takes the code out of it, checks the state,
         and the car exchanges it with its verifier (`CloudWebLogin`). The driver types the e-mail and
-        password there; "Continue with Google / Apple" may not work inside an app. Closing leaves no
-        Dropbox cookies or storage in the car's browser.
+        password there, or uses "Continue with Google" (its window opens inside the view and hands
+        back to Dropbox's page). Closing leaves no cookies or storage of Dropbox, Google, Apple or
+        Microsoft in the car's browser. Dropbox calls with no arguments send a JSON `null` body: with
+        none, Android sends a form type and Dropbox answers 400.
     - **The sign-in page** (`relay/`, not published) is optional: with `cloud.relayUrl`,
       `drive.clientId` and `drive.clientSecret` (a "Web application" client) set, both providers use
       it instead (a QR code; nothing typed in the car). Not published, since it is a service to keep
       running (owner, 2026-12-15). An access is renewed by the client that got it.
     - Tested against fake servers (`CloudStoreTest`, `scripts/test-login-relay.mjs`), not yet with a
-      real account or in the car. On the emulator the Dropbox sign-in opens and closes; Dropbox's
-      page on the car's WebView 91 is not yet seen.
+      real account or in the car. Dropbox, on the emulator (2026-12-15): signed in with Google,
+      connected, and read the space; Dropbox's page on the car's WebView 91 is not yet seen.
 12. **Web app shell**: installed from a static https page that holds no data; "Baixar do carro"
     opens the car's page, "Importar" brings the file into the app's library.
 13. **Viagens home and trip detail** on the same shared pieces, then **Gravações**, then

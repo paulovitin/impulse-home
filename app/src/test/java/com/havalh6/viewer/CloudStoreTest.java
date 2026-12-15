@@ -374,12 +374,13 @@ public class CloudStoreTest {
             String line = line(in);
             if (line == null) return;
             String method = line.split(" ")[0], path = line.split(" ")[1];
-            String auth = "", range = "", arg = "";
+            String auth = "", range = "", arg = "", type = "";
             long n = 0;
             for (String h; (h = line(in)) != null && !h.isEmpty(); ) {
                 String l = h.toLowerCase(Locale.US);
                 if (l.startsWith("content-length:")) n = Long.parseLong(h.substring(15).trim());
                 if (l.startsWith("authorization:")) auth = h.substring(14).trim();
+                if (l.startsWith("content-type:")) type = h.substring(13).trim();
                 if (l.startsWith("dropbox-api-arg:")) arg = h.substring(16).trim();
                 if (l.startsWith("content-range:")) range = h.substring(14).trim();
                 if (l.startsWith("x-upload-content-length:")) length = Long.parseLong(h.substring(24).trim());
@@ -395,6 +396,11 @@ public class CloudStoreTest {
             byte[] body = new byte[(int) n];
             for (int at = 0; at < n; ) at += in.read(body, at, (int) n - at);
             lastBody = new String(body, StandardCharsets.UTF_8);
+            // As Dropbox: a call with no arguments still takes a JSON body ("null"), or it is a 400.
+            if (path.startsWith("/2/") && (!type.startsWith("application/json") || lastBody.isEmpty())) {
+                answer(s, 400, "", "Error in call to API function: Bad HTTP \"Content-Type\" header");
+                return;
+            }
             if (path.equals("/device/code")) {
                 answer(s, 200, "", "{\"device_code\": \"dev\", \"user_code\": \"ABCD-EFGH\", \"verification_url\": \"https://www.google.com/device\", \"expires_in\": 1800, \"interval\": 5}");
             } else if (path.equals("/token") && lastBody.contains("device_code=dev")) {

@@ -9,6 +9,9 @@ import java.net.HttpURLConnection;
  * never the rest of the account, so there is no folder to find or make.
  */
 final class DropboxClient extends CloudStore {
+    /** A call with no arguments still takes a JSON body: with none, Android sends a form type and Dropbox answers 400. */
+    private static final String NO_ARGS = "null";
+
     private final String api;
     private final String content;
 
@@ -25,19 +28,19 @@ final class DropboxClient extends CloudStore {
     /** Dropbox withdraws by access token, which ends the refresh token too. */
     @Override
     void revoke(Net net, String refreshToken) throws IOException {
-        request(net, "POST", api + "/2/auth/token/revoke", refresh(net, refreshToken).access, null);
+        request(net, "POST", api + "/2/auth/token/revoke", refresh(net, refreshToken).access, NO_ARGS);
     }
 
     @Override
     String account(Net net, String access) throws IOException {
-        String mail = field(request(net, "POST", api + "/2/users/get_current_account", access, null), "email");
+        String mail = field(request(net, "POST", api + "/2/users/get_current_account", access, NO_ARGS), "email");
         return mail == null ? "" : mail;
     }
 
     /** In a team's shared space, "allocation" has the team's own "used" beside what it is out of. */
     @Override
     long[] space(Net net, String access) throws IOException {
-        String r = request(net, "POST", api + "/2/users/get_space_usage", access, null);
+        String r = request(net, "POST", api + "/2/users/get_space_usage", access, NO_ARGS);
         String all = r.substring(Math.max(0, r.indexOf("\"allocation\"")));
         return new long[]{number(all, "used", number(r, "used", 0)), number(all, "allocated", 0)};
     }

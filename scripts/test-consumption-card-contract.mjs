@@ -275,6 +275,21 @@ const CHECKS = {
     return old({ cloudOn: true, cloudSince: 8, cloudTrips: { 1: 'sent' } }).join() === '2' && old({}).length === 0
       && (method(html, '_energyRecActions') || '').includes('!!this._recorderState().cloudOn');
   },
+  // After a switch (Drive, then Dropbox) the trips the other service has are counted apart and go
+  // only if asked; the dialog says new trips go by themselves, and leaving says nothing is deleted.
+  'what another service has goes again only if asked': ({ html }) => {
+    const app = new Function(`return ({ ${['_cloudOldTrips', '_cloudOldText', '_cloudElsewhereText', '_cloudConnectedNote']
+      .map((m) => method(html, m)).join(',\n')} });`)();
+    const trips = { trips: [{ start: 1, end: 2 }, { start: 2, end: 3 }, { start: 4, end: 5 }] };
+    const st = { cloudOn: true, cloudSince: 8, cloudProvider: 'dropbox', cloudTrips: { 4: 'sent' }, cloudElsewhere: { 1: 'gdrive', 4: 'gdrive' } };
+    Object.assign(app, { _recorderState: () => st, _recordings: trips });
+    const note = app._cloudConnectedNote(st, 1, 1);
+    return app._cloudOldTrips().join() === '2' && app._cloudOldTrips(true).join() === '1,2'
+      && note === 'As próximas viagens vão sozinhas. 1 viagem antiga fora da nuvem; 1 já está no Google Drive. Enviar também?'
+      && app._cloudConnectedNote(Object.assign({}, st, { cloudAccount: 'conta' }), 0, 0) === 'conta · As próximas viagens vão sozinhas.'
+      && app._cloudElsewhereText(Object.assign({}, st, { cloudProvider: 'gdrive' }), 2) === '2 já estão na outra conta'
+      && (method(html, '_cloudLeaveFields') || '').includes("consumptionCloudAccount: 'Os vídeos enviados continuam na nuvem'");
+  },
   // One place for trips and video: every way in opens the trip manager, and Dados is gone. Consumo
   // only links to it: no recording controls, no delete, no export there.
   'recordings live with the trips, once': ({ html }) =>
@@ -383,6 +398,8 @@ const MUTANTS = {
     'return this._tripGroupOn() && !!b && typeof b.sendTripsToCloud', 'return !!b && typeof b.sendTripsToCloud') }),
   'sending needs a connected account': (s) => ({ ...s, html: s.html.replace(
     'this._energyCanCloud() && !!this._recorderState().cloudOn,', 'this._energyCanCloud(),') }),
+  'what another service has goes again only if asked': (s) => ({ ...s, html: s.html.replace(
+    "const there = also ? {} : st.cloudElsewhere || {};", 'const there = {};') }),
   'recordings live with the trips, once': (s) => ({ ...s, html: s.html.replace(
     'desksShowData: (!this._energyRecOn() && (', 'desksShowData: ((') }),
   'the timelapse does not commit': (s) => ({ ...s, html: s.html.replace(

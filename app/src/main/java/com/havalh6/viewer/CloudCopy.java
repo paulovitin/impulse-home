@@ -64,6 +64,14 @@ final class CloudCopy {
     /** Guarded by this: the trips to send, in order, and the ids of those already sent. */
     private final List<CloudUpload.Job> queue = new ArrayList<>();
     private JSONObject sent = new JSONObject();
+    /**
+     * Guarded by this: what went to the other accounts connected before, so switching back sends nothing
+     * twice and switching away can say what is there already. {hash of the account: {"p": provider,
+     * "t": its sent}}; the accounts themselves are not kept.
+     */
+    private JSONObject others = new JSONObject();
+    /** Guarded by this: {@link #elsewhere} of {@link #others}, made when they change, not every state read. */
+    private JSONObject elsewhereNow = new JSONObject();
     /** How this session's trips ended, for the page: "sent", or "gone" when the video is no longer in the car. Earlier ones: {@link #sent}. */
     private JSONObject ended = new JSONObject();
 
@@ -135,6 +143,8 @@ final class CloudCopy {
         if (refresh != null && autoFrom == 0) setAuto();
         try {
             sent = new JSONObject(prefs.getString("sent", "{}"));
+            others = new JSONObject(prefs.getString("sentOthers", "{}"));
+            elsewhereNow = elsewhere(others);
             JSONArray a = new JSONArray(prefs.getString("queue", "[]"));
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
@@ -202,6 +212,8 @@ final class CloudCopy {
                 trips.put(k, ended.getString(k));
             }
             o.put("cloudPending", queue.size());
+            // What an earlier account has already: the old-trips offer leaves those out unless asked.
+            if (refresh != null && elsewhereNow.length() > 0) o.put("cloudElsewhere", elsewhereNow);
             for (CloudUpload.Job j : queue) trips.put(Long.toString(j.trip), j.trip == sendingTrip ? "sending" : "queued");
         }
         o.put("cloudTrips", trips);
@@ -325,6 +337,7 @@ final class CloudCopy {
             queue.clear();
             ended = new JSONObject();
             prefs.edit().clear().putString("sent", sent.toString()).putString("sentOf", of)
+                    .putString("sentBy", provider).putString("sentOthers", others.toString())
                     .putString("netMode", netMode).putString("netName", netName).apply();
         }
         worker.execute(() -> {
@@ -545,22 +558,31 @@ final class CloudCopy {
         }
         // Another account knows nothing of the old one's folder and files.
         String of = CloudLogin.hash(provider + " " + mail);
-        boolean other = !of.equals(prefs.getString("sentOf", of));
+        String was = prefs.getString("sentOf", of);
+        boolean other = !of.equals(was);
         boolean fresh = other || autoFrom == 0;
         synchronized (this) {
-            if (other) sent = new JSONObject();
+            if (other) {
+                sent = switchAccount(others, was, prefs.getString("sentBy", prefs.getString("provider", "")), sent, of);
+                elsewhereNow = elsewhere(others);
+            }
             int dropped = droppedOnConnect(queue, fresh);
             if (dropped > 0) Log.w(TAG, dropped + " queued from before connecting: left to the old-trips question");
             if (other || dropped > 0) saveQueue();
         }
         SharedPreferences.Editor e = prefs.edit();
-        if (other) e.remove("folder").remove("sent");
+        if (other) {
+            e.remove("folder");
+            synchronized (this) {
+                e.putString("sent", sent.toString()).putString("sentOthers", others.toString());
+            }
+        }
         // Signing in again to the same account goes on from where it was.
         if (fresh) {
             autoFrom = System.currentTimeMillis();
             e.putLong("autoFrom", autoFrom);
         }
-        e.putBoolean("byCode", byCode).putString("sentOf", of).putString("refresh", t.refresh).putString("provider", provider).putString("account", mail).apply();
+        e.putBoolean("byCode", byCode).putString("sentOf", of).putString("sentBy", provider).putString("refresh", t.refresh).putString("provider", provider).putString("account", mail).apply();
         account = mail;
         refresh = t.refresh;
         took(t);
@@ -570,6 +592,44 @@ final class CloudCopy {
         nextTryAt = 0;
         Log.w(TAG, "connected");
         readSpace(true);
+    }
+
+    /**
+     * Pure: connecting another account files {@code sent} under the one it belonged to ({@code was},
+     * whose {@code provider}) and returns what the new one ({@code of}) got before, if it was ever
+     * connected; an empty list otherwise.
+     */
+    static JSONObject switchAccount(JSONObject others, String was, String provider, JSONObject sent, String of) {
+        try {
+            if (was != null && !was.equals(of) && sent.length() > 0) {
+                others.put(was, new JSONObject().put("p", provider == null ? "" : provider).put("t", sent));
+            }
+            Object back = others.remove(of);
+            JSONObject t = back instanceof JSONObject ? ((JSONObject) back).optJSONObject("t") : null;
+            return t == null ? new JSONObject() : t;
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    /**
+     * Pure: the trips that went to another account, and where: {start: "gdrive" or "dropbox"}.
+     * The latest one wins when a trip went to more than one.
+     */
+    static JSONObject elsewhere(JSONObject others) {
+        JSONObject out = new JSONObject();
+        for (java.util.Iterator<String> a = others.keys(); a.hasNext(); ) {
+            JSONObject o = others.optJSONObject(a.next());
+            JSONObject t = o == null ? null : o.optJSONObject("t");
+            if (t == null) continue;
+            for (java.util.Iterator<String> k = t.keys(); k.hasNext(); ) {
+                try {
+                    out.put(k.next(), o.optString("p"));
+                } catch (JSONException ignored) {
+                }
+            }
+        }
+        return out;
     }
 
     /**

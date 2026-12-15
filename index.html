@@ -2040,6 +2040,7 @@ window.HavalSplash = (function () {
                 <p class="hv-studio-note">{{ recCloudStatus }}</p>
               </div>
             </div>
+            <p class="hv-studio-note">Desconectar não apaga os vídeos que já estão na nuvem.</p>
             <div class="hv-studio-actions">
               <sc-if value="{{ recCloudExpired }}" hint-placeholder-val="{{ false }}"><button type="button" class="on" onClick="{{ recCloudRetry }}">Conectar de novo</button></sc-if>
               <sc-if value="{{ recCloudFull }}" hint-placeholder-val="{{ false }}"><button type="button" class="on" onClick="{{ recCloudRetrySend }}">Tentar de novo</button></sc-if>
@@ -48901,11 +48902,27 @@ class Component extends DCLogic {
   }
 
   /** Trips with video from before the account was connected, never sent: later ones go by themselves. */
-  _cloudOldTrips() {
+  /**
+   * Trips from before connecting that this account does not have. Those another account already has
+   * (Drive before Dropbox, say) are left out unless {@code also}: sending them again is a choice.
+   */
+  _cloudOldTrips(also) {
     const st = this._recorderState();
     if (!st.cloudOn) return [];
     const sent = st.cloudTrips || {};
-    return ((this._recordings || {}).trips || []).filter((t) => !t.open && !sent[String(t.start)] && t.end < (Number(st.cloudSince) || Infinity)).map((t) => t.start);
+    const there = also ? {} : st.cloudElsewhere || {};
+    return ((this._recordings || {}).trips || []).filter((t) => !t.open && !sent[String(t.start)] && !there[String(t.start)]
+      && t.end < (Number(st.cloudSince) || Infinity)).map((t) => t.start);
+  }
+
+  /** Pure: "8 já estão no Google Drive": old trips another account has ('' when none). */
+  _cloudElsewhereText(st, n) {
+    if (!n) return '';
+    const there = st.cloudElsewhere || {};
+    const drive = Object.keys(there).filter((k) => there[k] === 'gdrive').length;
+    const p = drive * 2 >= Object.keys(there).length ? 'gdrive' : 'dropbox';
+    const where = p === (st.cloudProvider || 'gdrive') ? 'na outra conta' : p === 'gdrive' ? 'no Google Drive' : 'no Dropbox';
+    return n + (n === 1 ? ' já está ' : ' já estão ') + where;
   }
 
   /** Pure: "12 enviadas · 3 pendentes". */
@@ -48934,6 +48951,8 @@ class Component extends DCLogic {
     const again = () => this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
     return {
       consumptionCloudLeaveLabel: asked() ? 'CONFIRMAR?' : 'DESCONECTAR',
+      // In place of the account while asking: disconnecting deletes nothing there.
+      ...(asked() ? { consumptionCloudAccount: 'Os vídeos enviados continuam na nuvem' } : {}),
       consumptionCloudLeaveClass: asked() ? 'ask' : '',
       consumptionCloudLeave: (ev) => {
         clearTimeout(this._cloudLeaveTimer);
@@ -48986,9 +49005,23 @@ class Component extends DCLogic {
     return n ? n + (n === 1 ? ' viagem antiga' : ' viagens antigas') : '';
   }
 
-  _sendOldTrips(ev) {
+  /**
+   * Pure: what the dialog says right after connecting. New trips go by themselves; the old ones only
+   * if asked, and those in the other service are counted apart.
+   */
+  _cloudConnectedNote(st, old, there) {
+    const head = 'As próximas viagens vão sozinhas.';
+    if (!old && !there) return st.cloudAccount ? st.cloudAccount + ' · ' + head : head;
+    const parts = [];
+    if (old) parts.push(this._cloudOldText(old) + ' fora da nuvem');
+    if (there) parts.push(this._cloudElsewhereText(st, there));
+    return head + ' ' + parts.join('; ') + '. Enviar também?';
+  }
+
+  /** {@code also}: the trips another service has already go too. */
+  _sendOldTrips(ev, also) {
     this._cardControlEvent(ev);
-    const old = this._cloudOldTrips();
+    const old = this._cloudOldTrips(also);
     if (!old.length) return;
     const sent = this._energyCloudSend(old);
     this._recorderJson = null;
@@ -49113,15 +49146,17 @@ class Component extends DCLogic {
     const close = { label: v.qr || v.ask === 'provider' ? 'CANCELAR' : 'OK', onClick: (ev) => this._closeEnergyDrive(ev) };
     const size = Number(rec.cloudQrSize) || 0;
     // Just connected: what is already recorded goes only if asked for.
-    const old = d && d.state === 'on' ? this._cloudOldTrips().length : 0;
-    if (old) close.label = 'AGORA NÃO';
+    const on = !!d && d.state === 'on';
+    const old = on ? this._cloudOldTrips().length : 0;
+    const there = on ? this._cloudOldTrips(true).length - old : 0;
+    if (old || there) close.label = 'AGORA NÃO';
     return {
       consumptionExportCanDrive: this._energyExportCanDrive(),
       consumptionDriveOpen: (ev) => this._openEnergyCloud(this.state.energyExportStarts, ev),
       consumptionDriveOpenNow: !!d,
       consumptionDriveBoxClass: v.qr ? 'qr' : '',
       consumptionDriveTitle: v.title,
-      consumptionDriveNote: old ? this._cloudOldText(old) + '. Enviar agora?' : v.note,
+      consumptionDriveNote: on ? this._cloudConnectedNote(rec, old, there) : v.note,
       consumptionDriveQr: v.qr,
       consumptionDriveCode: v.code,
       consumptionDrivePick: v.ask === 'provider',
@@ -49132,7 +49167,8 @@ class Component extends DCLogic {
       consumptionDriveStateClass: 'hv-energy-qrstate' + (v.busy ? ' busy' : v.done ? ' done' : ''),
       consumptionDriveBar: 'width:' + v.percent + '%',
       consumptionDriveActions: v.ask === 'retry' ? [act('RECONECTAR', rec.cloudProvider === 'dropbox' ? 'dropbox' : 'google'), close]
-        : old ? [{ label: 'ENVIAR', onClick: (ev) => this._sendOldTrips(ev) }, close] : [close],
+        : old && there ? [{ label: 'ENVIAR ' + old, onClick: (ev) => this._sendOldTrips(ev) }, { label: 'TODAS', onClick: (ev) => this._sendOldTrips(ev, true) }, close]
+        : old || there ? [{ label: 'ENVIAR', onClick: (ev) => this._sendOldTrips(ev, !old) }, close] : [close],
     };
   }
 
