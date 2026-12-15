@@ -376,7 +376,7 @@ const MUTANTS = {
   'recordings live with the trips, once': (s) => ({ ...s, html: s.html.replace(
     'desksShowData: (!this._energyRecOn() && (', 'desksShowData: ((') }),
   'the timelapse does not commit': (s) => ({ ...s, html: s.html.replace(
-    '      img.src = set.frames[i];', '      this._uiOnlySetState({ recRev: i });') }),
+    '      next.src = set.frames[i];', '      this._uiOnlySetState({ recRev: i });') }),
   'a sign-in left unfinished is cancelled': (s) => ({ ...s, html: s.html.replace(
     "this._cloudAct('cancel');\n    this._uiOnly", 'this._uiOnly') }),
 };
