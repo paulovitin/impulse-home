@@ -3,6 +3,8 @@ package com.havalh6.viewer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Google Drive. Scope {@code drive.file} (the sign-in page asks for it): the app sees only the files
@@ -92,6 +94,34 @@ final class DriveClient extends CloudStore {
         } catch (Refused e) {
             if (e.code == 404) return false;
             throw e;
+        }
+    }
+
+    @Override
+    List<Item> list(Net net, String access, String folder) throws IOException {
+        List<Item> out = new ArrayList<>();
+        String q = "'" + folder.replace("\\", "\\\\").replace("'", "\\'") + "' in parents and trashed=false";
+        String page = null;
+        do {
+            String r = request(net, "GET", api + "/drive/v3/files?pageSize=1000&fields=" + enc("nextPageToken,files(id,name,size)")
+                    + "&q=" + enc(q) + (page == null ? "" : "&pageToken=" + enc(page)), access, null);
+            for (String o : objects(r, "files")) {
+                String id = field(o, "id");
+                String name = field(o, "name");
+                if (id != null && name != null) out.add(new Item(id, name, number(o, "size", 0)));
+            }
+            page = field(r, "nextPageToken");
+        } while (page != null && !page.isEmpty());
+        return out;
+    }
+
+    /** Deleted outright, not binned: Drive's bin counts against the account until it is emptied. */
+    @Override
+    void delete(Net net, String access, String fileId) throws IOException {
+        try {
+            request(net, "DELETE", api + "/drive/v3/files/" + enc(fileId), access, null);
+        } catch (Refused e) {
+            if (e.code != 404) throw e;
         }
     }
 

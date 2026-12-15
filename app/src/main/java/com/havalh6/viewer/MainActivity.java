@@ -14728,11 +14728,12 @@ public final class MainActivity extends Activity {
     }
 
     private View makeGwmHubTile(GwmHub.Action action, float d) {
-        boolean ready = action.reboot
+        boolean ready = action.reboot || action.trips
                 || (hubPackageBound(action.packageName) && !isUserHidden(action.packageName));
         // Impulse bottom bar v2 style (AppMenuFixedShortcuts): a borderless tile, the GWM
-        // logo in its own colours for Veículo / Configurações / Início GWM, a theme-tinted
-        // glyph for Energia and Reboot, one short label under it.
+        // logo in its own colours for Veículo / Configurações / Home, a theme-tinted
+        // glyph for Energia and Reboot, the trips icon in its own colours for Viagens,
+        // one short label under it.
         android.widget.LinearLayout tile = new android.widget.LinearLayout(this);
         tile.setOrientation(android.widget.LinearLayout.VERTICAL);
         tile.setGravity(android.view.Gravity.CENTER);
@@ -14758,14 +14759,14 @@ public final class MainActivity extends Activity {
         lp.setMargins(gap, 0, gap, 0);
         tile.setLayoutParams(lp);
 
-        boolean logo = !action.reboot && !GwmHub.ENERGY.equals(action.packageName);
+        boolean logo = !action.reboot && !action.trips && !GwmHub.ENERGY.equals(action.packageName);
         FrameLayout iconBox = new FrameLayout(this);
         int boxPx = Math.round(44 * d);
         tile.addView(iconBox, new android.widget.LinearLayout.LayoutParams(boxPx, boxPx));
         android.widget.ImageView iv = new android.widget.ImageView(this);
         iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         iv.setImageDrawable(gwmHubIcon(action, dockLabelColor()));
-        int iconPx = Math.round((logo ? 40 : 30) * d);
+        int iconPx = Math.round((logo ? 40 : action.trips ? 34 : 30) * d);
         iconBox.addView(iv, new FrameLayout.LayoutParams(iconPx, iconPx, android.view.Gravity.CENTER));
 
         android.widget.TextView label = new android.widget.TextView(this);
@@ -14821,6 +14822,10 @@ public final class MainActivity extends Activity {
                 return;
             }
             dismissGwmHubMenu();
+            if (action.trips) {
+                callViewerDock("openTrips");
+                return;
+            }
             launchAppForPackage(action.packageName, action.label);
         });
         return tile;
@@ -14832,6 +14837,10 @@ public final class MainActivity extends Activity {
      * Reboot. All white in Impulse; here tinted {@code tint} so the light dock theme reads.
      */
     private Drawable gwmHubIcon(GwmHub.Action action, int tint) {
+        if (action.trips) {
+            // Its own colours: the green route and purple camera mark Viagens everywhere.
+            try { return getDrawable(R.drawable.ic_trips); } catch (Exception e) { return null; }
+        }
         int res;
         if (action.reboot) {
             res = R.drawable.ic_hub_reboot;

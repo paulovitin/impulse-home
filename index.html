@@ -2124,6 +2124,7 @@ window.HavalSplash = (function () {
               <sc-if value="{{ focusedConsumptionCloudOff }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-cloud-tile {{ focusedConsumptionDriveClass }}" onClick="{{ focusedConsumptionCloudDrive }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg><span><strong>Google Drive</strong><small>{{ focusedConsumptionCloudDriveState }}</small></span></button><button type="button" class="hv-cloud-tile {{ focusedConsumptionDropboxClass }}" onClick="{{ focusedConsumptionCloudDropbox }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg><span><strong>Dropbox</strong><small>{{ focusedConsumptionCloudDropboxState }}</small></span></button><sc-if value="{{ focusedConsumptionCloudNote }}" hint-placeholder-val="{{ false }}"><small class="hv-energy-setnote">{{ focusedConsumptionCloudNote }}</small></sc-if></sc-if>
               <sc-if value="{{ focusedConsumptionCloudOn }}" hint-placeholder-val="{{ false }}"><div class="hv-cloud-tile on"><sc-if value="{{ focusedConsumptionCloudIsDrive }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg></sc-if><sc-if value="{{ focusedConsumptionCloudIsDropbox }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg></sc-if><span><strong>{{ focusedConsumptionCloudName }}</strong><small>{{ focusedConsumptionCloudAccount }}</small></span><button type="button" class="{{ focusedConsumptionCloudLeaveClass }}" onClick="{{ focusedConsumptionCloudLeave }}">{{ focusedConsumptionCloudLeaveLabel }}</button></div>
               <div class="hv-energy-setrow line"><small>Rede</small><div class="hv-energy-seg hv-energy-setone"><sc-for list="{{ focusedConsumptionCloudNets }}" as="cn" hint-placeholder-count="3"><button type="button" class="{{ cn.cls }}" onClick="{{ cn.onClick }}">{{ cn.label }}</button></sc-for></div></div>
+              <div class="hv-energy-setrow line"><small>Cheia</small><div class="hv-energy-seg hv-energy-setone"><sc-for list="{{ focusedConsumptionCloudFulls }}" as="cf" hint-placeholder-count="2"><button type="button" class="{{ cf.cls }}" onClick="{{ cf.onClick }}">{{ cf.label }}</button></sc-for></div></div>
               <div class="hv-energy-recnote"><span>{{ focusedConsumptionCloudCount }}</span><small>{{ focusedConsumptionCloudState }}</small><sc-if value="{{ focusedConsumptionCloudRetry }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionCloudRetryTap }}">{{ focusedConsumptionCloudRetry }}</button></sc-if></div>
               <sc-if value="{{ focusedConsumptionCloudSpace }}" hint-placeholder-val="{{ false }}"><div class="hv-cloud-space"><sc-if value="{{ focusedConsumptionCloudSpaceBar }}" hint-placeholder-val="{{ false }}"><i><b class="{{ focusedConsumptionCloudSpaceClass }}" style="{{ focusedConsumptionCloudSpaceBar }}"></b></i></sc-if><small>{{ focusedConsumptionCloudSpace }}</small></div></sc-if>
               <sc-if value="{{ focusedConsumptionCloudOld }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-recnote"><span>{{ focusedConsumptionCloudOld }}</span><button type="button" onClick="{{ focusedConsumptionCloudOldSend }}">ENVIAR</button></div></sc-if></sc-if>
@@ -11685,7 +11686,8 @@ const SCROLL_FADE_SEL = '.hv-sf, .hv-studio-body, .hv-studio-columns > div, .hv-
   + '.hv-energy-datapane, .hv-energy-settings, .hv-energy-histdata, .hv-clock-config-gallery, '
   + '.hv-wallpaper-pop, .hv-hs-roof-pop, .hv-driving-groups, .hv-driving-focus';
 const REC_MODES = [['manual', 'Manual'], ['trip', 'Automática']];
-const REC_DAY_CHOICES = [1, 3, 7, 14, 30];
+// CameraRecorder.DAY_CHOICES. 0 is Sem limite: no age rule, only the space limit.
+const REC_DAY_CHOICES = [1, 3, 7, 14, 30, 0];
 // CameraRecorder.MB_CHOICES. 0 is Sem limite: the oldest go only when 1 GB of the card is left.
 const REC_MB_CHOICES = [512, 1024, 2048, 0];
 // Layout manager → Cards & widgets explains each half in the driver's language.
@@ -46185,7 +46187,7 @@ class Component extends DCLogic {
       recToggleClass: on ? 'on' : '',
       recToggle: (ev) => this._toggleRecording(ev),
       recDayItems: REC_DAY_CHOICES.map((d) => ({
-        label: d === 1 ? '1 dia' : d + ' dias', cls: chip(st.maxDays === d),
+        label: d === 0 ? 'Sem limite' : d === 1 ? '1 dia' : d + ' dias', cls: chip(st.maxDays === d),
         onClick: (ev) => this._setRecorderPolicy({ maxDays: d }, ev),
       })),
       recQualityItems: [['normal', 'Normal'], ['high', 'Alta']].map(([key, label]) => ({
@@ -46200,7 +46202,8 @@ class Component extends DCLogic {
         onClick: (ev) => this._setRecorderPolicy({ maxMb: mb }, ev),
       })),
       recSpaceNote: st.maxMb === 0
-        ? 'Sem limite: as mais antigas saem só quando restar 1 GB livre.'
+        ? (st.maxDays === 0 ? 'Sem limite de dias nem de espaço: as mais antigas saem só quando restar 1 GB livre.'
+          : 'Sem limite: as mais antigas saem só quando restar 1 GB livre.')
         : 'Usando ' + this._fmtBytes(list.usedBytes) + ' de ' + this._fmtBytes((st.maxMb || 0) * 1024 * 1024)
           + '. As mais antigas saem primeiro.',
       recGroupListClass: chip(!this._tripGroupOn()),
@@ -48707,10 +48710,10 @@ class Component extends DCLogic {
     return this._energyRecs().filter((c) => c.trip != null && String(c.trip) === String(start));
   }
 
-  /** '', 'queued', 'sending' or 'sent'. */
+  /** '', 'queued', 'sending' or 'sent'. Deleted there to make room ('pruned') reads as not sent. */
   _energyCloudOf(start) {
     const now = (this._recorderState().cloudTrips || {})[String(start)];
-    return now && now !== 'gone' ? now : '';
+    return now && now !== 'gone' && now !== 'pruned' ? now : '';
   }
 
   /** The filter, and a row of its own for each recording that belongs to no listed trip. Newest first; in place. */
@@ -48838,7 +48841,7 @@ class Component extends DCLogic {
       consumptionRecError: st.error ? f.recStatus : '',
       consumptionRecDests: short(f.recDestItems, (it, i) => (i ? 'USB' : 'LOCAL')),
       ...this._recStorageNote(st, this._recordings || {}),
-      consumptionRecDays: short(f.recDayItems, (it, i) => String(REC_DAY_CHOICES[i])),
+      consumptionRecDays: short(f.recDayItems, (it, i) => (REC_DAY_CHOICES[i] ? String(REC_DAY_CHOICES[i]) : '∞')),
       consumptionRecMbs: short(f.recMbItems, (it, i) => (REC_MB_CHOICES[i] ? String(REC_MB_CHOICES[i] / 1024).replace('.', ',') : '∞')),
       consumptionRecMoveYes: f.recMoveYes,
       consumptionCloudOff: !account,
@@ -48930,11 +48933,13 @@ class Component extends DCLogic {
     return n + (n === 1 ? ' já está ' : ' já estão ') + where;
   }
 
-  /** Pure: "12 enviadas · 3 pendentes". */
+  /** Pure: "12 enviadas · 3 pendentes", and "· 4 apagadas" once trips were deleted there to make room. */
   _cloudCountText(st) {
     const sent = Number(st.cloudSent) || 0;
     const left = Number(st.cloudPending) || 0;
-    return sent + (sent === 1 ? ' enviada' : ' enviadas') + ' · ' + left + (left === 1 ? ' pendente' : ' pendentes');
+    const gone = Number(st.cloudPruned) || 0;
+    return sent + (sent === 1 ? ' enviada' : ' enviadas') + ' · ' + left + (left === 1 ? ' pendente' : ' pendentes')
+      + (gone ? ' · ' + gone + (gone === 1 ? ' apagada' : ' apagadas') : '');
   }
 
   /** Pure: the account's room; nothing until the provider has answered once. */
@@ -48985,6 +48990,11 @@ class Component extends DCLogic {
         { label: 'QUALQUER', cls: net === 'any' ? 'on' : '', onClick: (ev) => this._cloudAct('net-any', ev) },
         { label: 'WI-FI', cls: net === 'wifi' ? 'on' : '', onClick: (ev) => this._cloudAct('net-wifi', ev) },
         { label: one && st.cloudNetName ? st.cloudNetName : 'ESCOLHER', cls: one ? 'on' : '', onClick: (ev) => this._openCloudWifis(ev) },
+      ],
+      // When the account is full (owner, 2026-12-15): stop, or delete the oldest trips sent (CloudPrune).
+      consumptionCloudFulls: [
+        { label: 'PARAR', cls: st.cloudFullMode !== 'prune' ? 'on' : '', onClick: (ev) => this._cloudAct('full-stop', ev) },
+        { label: 'APAGAR ANTIGAS', cls: st.cloudFullMode === 'prune' ? 'on' : '', onClick: (ev) => this._cloudAct('full-prune', ev) },
       ],
       consumptionWifisOpen: !!nets,
       consumptionWifisNone: !!nets && !nets.names.length,
@@ -49132,9 +49142,9 @@ class Component extends DCLogic {
     }
     const trips = rec.cloudTrips || {};
     const how = (d.trips || []).map((t) => trips[String(t)] || 'queued');
-    if (how.every((h) => h === 'sent' || h === 'gone')) {
+    if (how.every((h) => h === 'sent' || h === 'gone' || h === 'pruned')) {
       v.done = how.indexOf('sent') >= 0;
-      v.state = v.done ? 'Sincronizado' : 'Sem vídeo';
+      v.state = v.done ? 'Sincronizado' : how.indexOf('pruned') >= 0 ? 'Apagada para abrir espaço' : 'Sem vídeo';
       return v;
     }
     v.state = this._energyCloudState(rec) || 'Na fila';
@@ -54985,6 +54995,9 @@ class Component extends DCLogic {
         break;
       case 'openConsumption':
         this._openFocusedCard('consumption');
+        break;
+      case 'openTrips': // the GWM dock hub's Viagens
+        this._openRecordings();
         break;
       case 'openTires': // legacy: the Tires popup was folded into Vehicle Status
       case 'openVehicleStatus':

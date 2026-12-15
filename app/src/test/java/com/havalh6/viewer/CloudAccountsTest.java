@@ -46,4 +46,18 @@ public class CloudAccountsTest {
         assertEquals(0, CloudCopy.switchAccount(others, null, null, sent("1"), "b").length());
         assertEquals(0, others.length());
     }
+
+    @Test
+    public void tripsDeletedToMakeRoomAreMarkedAndNotElsewhere() throws JSONException {
+        long a = 1_796_000_000_000L, b = a + 86_400_000L;
+        JSONObject sent = sent(Long.toString(a), Long.toString(b));
+        java.util.Set<String> gone = new java.util.HashSet<>(java.util.Arrays.asList(CloudPrune.key(a)));
+        assertEquals(1, CloudCopy.markPruned(sent, gone));
+        assertEquals(CloudCopy.PRUNED, sent.getString(Long.toString(a)));
+        assertEquals("id-" + b, sent.getString(Long.toString(b)));
+        JSONObject others = new JSONObject().put("acc", new JSONObject().put("p", "gdrive").put("t", sent));
+        JSONObject there = CloudCopy.elsewhere(others);
+        assertFalse("deleted there", there.has(Long.toString(a)));
+        assertEquals("gdrive", there.getString(Long.toString(b)));
+    }
 }

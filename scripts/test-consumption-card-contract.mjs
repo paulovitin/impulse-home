@@ -290,6 +290,21 @@ const CHECKS = {
       && app._cloudElsewhereText(Object.assign({}, st, { cloudProvider: 'gdrive' }), 2) === '2 já estão na outra conta'
       && (method(html, '_cloudLeaveFields') || '').includes("consumptionCloudAccount: 'Os vídeos enviados continuam na nuvem'");
   },
+  // When the account is full: PARAR unless the driver chose APAGAR ANTIGAS. A trip deleted there to
+  // make room reads as not sent, and the count says how many went.
+  'a full cloud stops unless told to delete': ({ html }) => {
+    const app = new Function(`return ({ ${['_cloudNetFields', '_cloudCountText', '_energyCloudOf']
+      .map((m) => method(html, m)).join(',\n')} });`)();
+    app.state = {};
+    app._cloudAct = () => {};
+    const on = (st) => app._cloudNetFields(st).consumptionCloudFulls.filter((c) => c.cls === 'on').map((c) => c.label).join();
+    app._recorderState = () => ({ cloudTrips: { 1: 'pruned', 2: 'sent' } });
+    return on({}) === 'PARAR' && on({ cloudFullMode: 'prune' }) === 'APAGAR ANTIGAS'
+      && app._cloudCountText({ cloudSent: 3, cloudPending: 0, cloudPruned: 2 }) === '3 enviadas · 0 pendentes · 2 apagadas'
+      && app._cloudCountText({ cloudSent: 1, cloudPending: 1 }) === '1 enviada · 1 pendente'
+      && app._energyCloudOf(1) === '' && app._energyCloudOf(2) === 'sent'
+      && html.split('{{ focusedConsumptionCloudFulls }}').length === 2;
+  },
   // One place for trips and video: every way in opens the trip manager, and Dados is gone. Consumo
   // only links to it: no recording controls, no delete, no export there.
   'recordings live with the trips, once': ({ html }) =>
@@ -400,6 +415,8 @@ const MUTANTS = {
     'this._energyCanCloud() && !!this._recorderState().cloudOn,', 'this._energyCanCloud(),') }),
   'what another service has goes again only if asked': (s) => ({ ...s, html: s.html.replace(
     "const there = also ? {} : st.cloudElsewhere || {};", 'const there = {};') }),
+  'a full cloud stops unless told to delete': (s) => ({ ...s, html: s.html.replace(
+    "cls: st.cloudFullMode !== 'prune' ? 'on' : ''", "cls: st.cloudFullMode !== 'stop' ? 'on' : ''") }),
   'recordings live with the trips, once': (s) => ({ ...s, html: s.html.replace(
     'desksShowData: (!this._energyRecOn() && (', 'desksShowData: ((') }),
   'the timelapse does not commit': (s) => ({ ...s, html: s.html.replace(

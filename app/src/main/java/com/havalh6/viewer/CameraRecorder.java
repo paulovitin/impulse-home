@@ -94,7 +94,8 @@ final class CameraRecorder {
     private static final long TRIP_CHECK_MS = 5_000L;
     private static final long RETRY_MS = 3_000L;
 
-    static final int[] DAY_CHOICES = {1, 3, 7, 14, 30};
+    /** 0 is "Sem limite" (owner, 2026-12-15): no age rule, only the size limit and free space. */
+    static final int[] DAY_CHOICES = {1, 3, 7, 14, 30, 0};
     /** 0 is "Sem limite": clips stay until the card nears full (UNLIMITED_FREE_BYTES free). */
     static final int[] MB_CHOICES = {512, 1024, 2048, 0};
     private static final long UNLIMITED_FREE_BYTES = 1024L * 1024 * 1024;
@@ -767,9 +768,9 @@ final class CameraRecorder {
         for (File f : clips) total += f.length();
         long cap = maxMb <= 0 ? Long.MAX_VALUE : (long) maxMb * 1024 * 1024;
         long floor = maxMb <= 0 ? UNLIMITED_FREE_BYTES : MIN_FREE_BYTES;
-        long cutoff = System.currentTimeMillis() - maxDays * 24L * 3600_000L;
+        long now = System.currentTimeMillis();
         for (File f : clips) {
-            boolean old = startOf(f.getName()) < cutoff;
+            boolean old = tooOld(startOf(f.getName()), now, maxDays);
             boolean over = total > cap;
             boolean full = dir.getUsableSpace() < floor;
             if (!old && !over && !full) break;
@@ -780,6 +781,11 @@ final class CameraRecorder {
                 Log.w(TAG, "pruned " + f.getName() + (old ? " (age)" : over ? " (size)" : " (free space)"));
             }
         }
+    }
+
+    /** Pure. Past the age limit; never with no limit (maxDays 0). */
+    static boolean tooOld(long clipStart, long now, int maxDays) {
+        return maxDays > 0 && clipStart < now - maxDays * 24L * 3600_000L;
     }
 
     private static List<File> clips(File dir) {

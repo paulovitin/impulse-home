@@ -9,9 +9,9 @@ import org.junit.Test;
 
 public class GwmHubTest {
     @Test
-    public void fiveLinksFollowImpulseOrderAndNames() {
+    public void sixLinksFollowImpulseOrderWithViagensAfterEnergia() {
         GwmHub.Action[] actions = GwmHub.actions();
-        assertEquals(5, actions.length);
+        assertEquals(6, actions.length);
 
         assertEquals(GwmHub.CAR, actions[0].packageName);
         assertEquals("Veículo", actions[0].label);
@@ -23,13 +23,20 @@ public class GwmHubTest {
         assertEquals(GwmHub.ENERGY, actions[2].packageName);
         assertEquals("Energia", actions[2].label);
 
-        assertEquals(GwmHub.HOME, actions[3].packageName);
-        assertEquals("com.beantechs.applist", actions[3].packageName);
-        assertEquals("Início GWM", actions[3].label);
+        assertNull(actions[3].packageName);
+        assertEquals("Viagens", actions[3].label);
+        assertTrue(actions[3].trips);
+        assertFalse(actions[3].reboot);
 
-        assertNull(actions[4].packageName);
-        assertEquals("Reboot", actions[4].label);
-        assertTrue(actions[4].reboot);
+        assertEquals(GwmHub.HOME, actions[4].packageName);
+        assertEquals("com.beantechs.applist", actions[4].packageName);
+        assertEquals("Home", actions[4].label);
+        assertFalse(actions[4].trips);
+
+        assertNull(actions[5].packageName);
+        assertEquals("Reboot", actions[5].label);
+        assertTrue(actions[5].reboot);
+        assertFalse(actions[5].trips);
     }
 
     @Test

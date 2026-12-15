@@ -50,6 +50,13 @@ final class CloudCopy {
     private static final String NET_ANY = "any";
     private static final String NET_WIFI = "wifi";
     private static final String NET_ONE = "one";
+    /** {@link #fullMode}: when the account is full, stop (the default) or delete the oldest trips sent. */
+    private static final String FULL_STOP = "stop";
+    private static final String FULL_PRUNE = "prune";
+    /** In {@link #sent}: a trip whose video was deleted there to make room. Not sent again unasked. */
+    static final String PRUNED = "-";
+    /** Right after making room, the account may still count the old files: not a reason to delete more. */
+    private static final long PRUNE_SETTLE_MS = 10 * 60_000;
 
     private static CloudCopy instance;
 
@@ -86,6 +93,8 @@ final class CloudCopy {
     /** Which network uploads may use; {@link #netName} is the Wi-Fi of NET_ONE. */
     private volatile String netMode;
     private volatile String netName;
+    /** FULL_STOP or FULL_PRUNE. */
+    private volatile String fullMode;
     /** The account's bytes, as last read; total 0: no limit. {@link #spaceKnown} until then. */
     private volatile long spaceUsed;
     private volatile long spaceTotal;
@@ -119,6 +128,7 @@ final class CloudCopy {
     private long nextTryAt;
     private long spaceAt = -SPACE_MS;
     private long retryMs = RETRY_MIN_MS;
+    private long prunedAt = -PRUNE_SETTLE_MS;
 
     static synchronized CloudCopy get(Context c) {
         if (instance == null) instance = new CloudCopy(c.getApplicationContext());
@@ -136,6 +146,7 @@ final class CloudCopy {
         if (prefs.contains("wifiMode")) adopt();
         netMode = prefs.getString("netMode", NET_WIFI);
         netName = prefs.getString("netName", "");
+        fullMode = FULL_PRUNE.equals(prefs.getString("fullMode", FULL_STOP)) ? FULL_PRUNE : FULL_STOP;
         spaceKnown = prefs.contains("spaceUsed");
         spaceUsed = prefs.getLong("spaceUsed", 0);
         spaceTotal = prefs.getLong("spaceTotal", 0);
@@ -193,6 +204,7 @@ final class CloudCopy {
         String phase = phase();
         o.put("cloudGoogleCan", can("gdrive")).put("cloudDropboxCan", can("dropbox"));
         o.put("cloud", phase).put("cloudError", error).put("cloudNet", netMode).put("cloudNetName", netName);
+        o.put("cloudFullMode", fullMode).put("cloudPruned", prefs.getInt("pruned", 0));
         if (refresh != null || !login.isEmpty()) o.put("cloudProvider", provider);
         if (refresh != null) {
             o.put("cloudOn", true).put("cloudAccount", account).put("cloudSince", autoFrom);
@@ -205,8 +217,16 @@ final class CloudCopy {
         synchronized (this) {
             trips = new JSONObject();
             // Kept after Desconectar (disconnect), but nothing is "sent" without an account.
-            if (refresh != null) for (java.util.Iterator<String> it = sent.keys(); it.hasNext(); ) trips.put(it.next(), "sent");
-            o.put("cloudSent", refresh == null ? 0 : sent.length());
+            int n = 0;
+            if (refresh != null) {
+                for (java.util.Iterator<String> it = sent.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    boolean gone = PRUNED.equals(sent.optString(k));
+                    trips.put(k, gone ? "pruned" : "sent");
+                    if (!gone) n++;
+                }
+            }
+            o.put("cloudSent", n);
             for (java.util.Iterator<String> it = ended.keys(); it.hasNext(); ) {
                 String k = it.next();
                 trips.put(k, ended.getString(k));
@@ -261,6 +281,16 @@ final class CloudCopy {
                 break;
             case "net-wifi":
                 allow(NET_WIFI, netName);
+                break;
+            case "full-stop":
+            case "full-prune":
+                fullMode = "full-prune".equals(action) ? FULL_PRUNE : FULL_STOP;
+                prefs.edit().putString("fullMode", fullMode).apply();
+                // Held for want of room: deleting may now make it.
+                if (FULL_PRUNE.equals(fullMode) && "full".equals(held)) {
+                    held = "";
+                    soon();
+                }
                 break;
             case "space":
                 worker.execute(() -> readSpace(false));
@@ -338,7 +368,7 @@ final class CloudCopy {
             ended = new JSONObject();
             prefs.edit().clear().putString("sent", sent.toString()).putString("sentOf", of)
                     .putString("sentBy", provider).putString("sentOthers", others.toString())
-                    .putString("netMode", netMode).putString("netName", netName).apply();
+                    .putString("netMode", netMode).putString("netName", netName).putString("fullMode", fullMode).apply();
         }
         worker.execute(() -> {
             access = null;
@@ -623,8 +653,11 @@ final class CloudCopy {
             JSONObject t = o == null ? null : o.optJSONObject("t");
             if (t == null) continue;
             for (java.util.Iterator<String> k = t.keys(); k.hasNext(); ) {
+                String start = k.next();
+                // Deleted there to make room: no longer there.
+                if (PRUNED.equals(t.optString(start))) continue;
                 try {
-                    out.put(k.next(), o.optString("p"));
+                    out.put(start, o.optString("p"));
                 } catch (JSONException ignored) {
                 }
             }
@@ -716,7 +749,7 @@ final class CloudCopy {
         } catch (CloudUpload.Paused e) {
             Log.w(TAG, "paused");
         } catch (CloudStore.Refused e) {
-            if (mine == era) refused(drive, e, job);
+            if (mine == era) refused(drive, net, e, job);
         } catch (IOException e) {
             Log.w(TAG, "upload: " + e.getMessage());
             // To the back: one trip on a stick that is out must not hold up the rest.
@@ -732,13 +765,13 @@ final class CloudCopy {
         }
     }
 
-    private void refused(CloudStore drive, CloudStore.Refused e, CloudUpload.Job job) {
+    private void refused(CloudStore drive, CloudStore.Net net, CloudStore.Refused e, CloudUpload.Job job) {
         Log.w(TAG, "upload: " + e.getMessage());
         if ("invalid_grant".equals(e.reason)) {
             access = null;
             held = "expired";
         } else if (drive.isFull(e)) {
-            held = "full";
+            if (!(FULL_PRUNE.equals(fullMode) && madeRoom(drive, net, job))) held = "full";
         } else {
             if (e.code == 401) access = null;
             // Our folder may have been deleted, or the upload forgotten: both are made again.
@@ -751,6 +784,64 @@ final class CloudCopy {
             }
             later();
         }
+    }
+
+    /**
+     * Worker thread. Deletes the oldest trips sent until {@code job} fits (CloudPrune); true when the
+     * upload should try again, false when nothing could be done and the queue should hold "full".
+     */
+    private boolean madeRoom(CloudStore drive, CloudStore.Net net, CloudUpload.Job job) {
+        try {
+            long[] space = drive.space(net, access);
+            long need = CloudPrune.need(total, space[0], space[1]);
+            if (need < 0) return false;
+            if (need == 0) {
+                // It fits by the account's own count: just made room, and it has not caught up yet.
+                if (SystemClock.elapsedRealtime() - prunedAt >= PRUNE_SETTLE_MS) return false;
+                later();
+                return true;
+            }
+            String folder = prefs.getString("folder", null);
+            if (folder == null) {
+                folder = drive.folder(net, access, FOLDER);
+                prefs.edit().putString("folder", folder).apply();
+            }
+            java.util.Set<String> keep = starredTrips();
+            keep.add(CloudPrune.key(job.trip));
+            CloudPrune.Plan p = CloudPrune.plan(drive.list(net, access, folder), keep, need);
+            if (p.ids.isEmpty()) {
+                Log.w(TAG, "full, and no trip can go to make room");
+                return false;
+            }
+            for (String id : p.ids) drive.delete(net, access, id);
+            synchronized (this) {
+                pruned(p.trips);
+            }
+            prefs.edit().putInt("pruned", prefs.getInt("pruned", 0) + p.trips.size()).apply();
+            Log.w(TAG, "made room: " + p.trips.size() + " trips deleted there");
+            prunedAt = SystemClock.elapsedRealtime();
+            readSpace(true);
+            soon(); // the trip again, now
+            return true;
+        } catch (IOException e) {
+            Log.w(TAG, "making room: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** Starred (Salvas) trips, by CloudPrune.key: never deleted to make room. */
+    private java.util.Set<String> starredTrips() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        try {
+            JSONArray recs = new JSONObject(CameraRecorder.get(app).listJson()).optJSONArray("recordings");
+            for (int i = 0; recs != null && i < recs.length(); i++) {
+                JSONObject r = recs.getJSONObject(i);
+                if (r.optBoolean("kept") && r.has("trip")) out.add(CloudPrune.key(r.getLong("trip")));
+            }
+        } catch (JSONException e) {
+            Log.w(TAG, "recordings unreadable");
+        }
+        return out;
     }
 
     /** Worker thread. The account's room, for the page: a few bytes, so over any network. */
@@ -791,7 +882,7 @@ final class CloudCopy {
             before = sent.optString(Long.toString(job.trip), "");
         }
         // Asked for again: only if the driver deleted it there.
-        if (!before.isEmpty() && job.session == null && job.part == 0 && drive.exists(net, access, before)) return before;
+        if (!before.isEmpty() && !PRUNED.equals(before) && job.session == null && job.part == 0 && drive.exists(net, access, before)) return before;
         TripExportSite.Trip trip = TripRecorder.get(app).tripVideo(job.trip, job.askedAt);
         if (trip == null) return null;
         List<TripExportSite.Video> videos = TripExportSite.videosOf(trip);
@@ -911,6 +1002,29 @@ final class CloudCopy {
             ended.put(Long.toString(trip), how);
         } catch (JSONException ignored) {
         }
+    }
+
+    /** Marks the trips deleted there ({@link CloudPrune#key}s) in {@link #sent}. */
+    private void pruned(List<String> keys) {
+        markPruned(sent, new java.util.HashSet<>(keys));
+        prefs.edit().putString("sent", sent.toString()).apply();
+    }
+
+    /** Pure: the sent trips whose key is in {@code keys} become {@link #PRUNED}; returns how many. */
+    static int markPruned(JSONObject sent, java.util.Set<String> keys) {
+        int n = 0;
+        List<String> all = new ArrayList<>();
+        for (java.util.Iterator<String> it = sent.keys(); it.hasNext(); ) all.add(it.next());
+        for (String k : all) {
+            try {
+                if (keys.contains(CloudPrune.key(Long.parseLong(k)))) {
+                    sent.put(k, PRUNED);
+                    n++;
+                }
+            } catch (NumberFormatException | JSONException ignored) {
+            }
+        }
+        return n;
     }
 
     private void remember(long trip, String id) {

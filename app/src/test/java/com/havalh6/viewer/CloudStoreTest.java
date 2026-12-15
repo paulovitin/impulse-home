@@ -20,6 +20,7 @@ import java.net.Socket;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -159,6 +160,49 @@ public class CloudStoreTest {
         } catch (CloudStore.Refused e) {
             assertTrue(drive.isFull(e));
         }
+    }
+
+    @Test
+    public void driveListsOurFolderPageByPageAndDeletesForGood() throws IOException {
+        google.store("file-a", "viagem-20261201-0800.mp4", 300);
+        google.store("file-b", "viagem-20261201-0800-2.mp4", 200);
+        google.store("file-c", "viagem-20261202-0900.mp4", 400);
+        List<CloudStore.Item> got = drive.list(net, "access-1", "folder-1");
+        assertEquals(3, got.size());
+        assertEquals("file-c", got.get(2).id);
+        assertEquals("viagem-20261202-0900.mp4", got.get(2).name);
+        assertEquals(400, got.get(2).size);
+        drive.delete(net, "access-1", "file-a");
+        assertEquals(Arrays.asList("file-a"), google.deleted);
+        assertEquals(2, drive.list(net, "access-1", "folder-1").size());
+        drive.delete(net, "access-1", "file-a");
+        assertEquals("already gone is fine", 1, google.deleted.size());
+    }
+
+    @Test
+    public void dropboxListsItsFilesOnlyAndDeletes() throws IOException {
+        drive = new DropboxClient(google.url, google.url, "id", "s3cret");
+        google.store("id:a", "viagem-20261201-0800.mp4", 300);
+        google.store("id:b", "viagem-20261202-0900.mp4", 400);
+        google.store("id:c", "viagem-20261203-1000.mp4", 100);
+        List<CloudStore.Item> got = drive.list(net, "access-1", "");
+        assertEquals("three files over two pages, and not the folder", 3, got.size());
+        assertEquals("id:b", got.get(1).id);
+        assertEquals(400, got.get(1).size);
+        drive.delete(net, "access-1", "id:b");
+        assertEquals(Arrays.asList("id:b"), google.deleted);
+        drive.delete(net, "access-1", "id:b");
+        assertEquals("already gone is fine", 1, google.deleted.size());
+        assertEquals(2, drive.list(net, "access-1", "").size());
+    }
+
+    @Test
+    public void readsTheObjectsOfAnArray() {
+        List<String> o = CloudStore.objects("{\"entries\": [{\"name\": \"a}[\\\"\", \"x\": {\"id\": 1}}, {\"name\": \"b\"}], \"more\": [{}]}", "entries");
+        assertEquals(2, o.size());
+        assertEquals("a}[\"", CloudStore.field(o.get(0), "name"));
+        assertEquals("b", CloudStore.field(o.get(1), "name"));
+        assertTrue(CloudStore.objects("{}", "entries").isEmpty());
     }
 
     @Test
@@ -354,6 +398,39 @@ public class CloudStoreTest {
         volatile String lastBody = "", name = "";
         volatile byte[] file;
         ByteArrayOutputStream held = new ByteArrayOutputStream();
+        /** Our folder's files: {id, name, MB}; and what was deleted, in order. */
+        final List<String[]> stored = new ArrayList<>();
+        final List<String> deleted = new ArrayList<>();
+
+        void store(String id, String name, long size) {
+            stored.add(new String[]{id, name, Long.toString(size)});
+        }
+
+        /** Two at a time, so every list has more than one page. */
+        private String page(int from, boolean drive) {
+            StringBuilder b = new StringBuilder();
+            for (int i = from; i < Math.min(from + 2, stored.size()); i++) {
+                String[] f = stored.get(i);
+                if (b.length() > 0) b.append(", ");
+                b.append(drive
+                        ? "{\"id\": \"" + f[0] + "\", \"name\": \"" + f[1] + "\", \"size\": \"" + f[2] + "\"}"
+                        : "{\".tag\": \"file\", \"name\": \"" + f[1] + "\", \"id\": \"" + f[0] + "\", \"size\": " + f[2]
+                                + ", \"sharing_info\": {\"read_only\": false, \"modified_by\": \"dbid:x\"}}");
+            }
+            if (!drive && from == 0) b.append(", {\".tag\": \"folder\", \"name\": \"outra\", \"id\": \"id:folder\"}");
+            return b.toString();
+        }
+
+        private boolean remove(String id) {
+            for (int i = 0; i < stored.size(); i++) {
+                if (stored.get(i)[0].equals(id)) {
+                    stored.remove(i);
+                    deleted.add(id);
+                    return true;
+                }
+            }
+            return false;
+        }
 
         Google() throws IOException {
             Thread t = new Thread(() -> {
@@ -428,6 +505,21 @@ public class CloudStoreTest {
                 answer(s, 200, "", "{\"user\": {\"emailAddress\": \"a@example.com\"}}");
             } else if (path.equals("/2/users/get_current_account")) {
                 answer(s, 200, "", "{\"account_id\": \"x\", \"email\": \"b@example.com\"}");
+            } else if (path.equals("/2/files/list_folder") || path.equals("/2/files/list_folder/continue")) {
+                int from = path.endsWith("continue") ? Integer.parseInt(CloudStore.field(lastBody, "cursor").substring(1)) : 0;
+                boolean more = from + 2 < stored.size();
+                answer(s, 200, "", "{\"entries\": [" + page(from, false) + "], \"cursor\": \"c" + (from + 2) + "\", \"has_more\": " + more + "}");
+            } else if (path.equals("/2/files/delete_v2")) {
+                if (remove(CloudStore.field(lastBody, "path"))) answer(s, 200, "", "{\"metadata\": {}}");
+                else answer(s, 409, "", "{\"error_summary\": \"path_lookup/not_found/..\", \"error\": {\".tag\": \"path_lookup\"}}");
+            } else if (method.equals("DELETE") && path.startsWith("/drive/v3/files/")) {
+                if (remove(path.substring(16))) answer(s, 204, "", "");
+                else answer(s, 404, "", "{\"error\": {\"errors\": [{\"reason\": \"notFound\"}]}}");
+            } else if (method.equals("GET") && path.startsWith("/drive/v3/files?") && URLDecoder.decode(path, "UTF-8").contains("'folder-1' in parents")) {
+                String token = path.contains("pageToken=") ? path.substring(path.indexOf("pageToken=") + 10) : "p0";
+                int from = Integer.parseInt(token.substring(1));
+                String next = from + 2 < stored.size() ? "\"nextPageToken\": \"p" + (from + 2) + "\", " : "";
+                answer(s, 200, "", "{" + next + "\"files\": [" + page(from, true) + "]}");
             } else if (path.equals("/2/files/get_metadata")) {
                 if (lastBody.equals("{\"path\":\"id:1\"}")) answer(s, 200, "", "{\"id\": \"id:1\"}");
                 else answer(s, 409, "", "{\"error_summary\": \"path/not_found/..\", \"error\": {\".tag\": \"path\"}}");

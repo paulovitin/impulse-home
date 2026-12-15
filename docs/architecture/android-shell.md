@@ -579,16 +579,17 @@ signals are applied after saved settings on load, so the car wins over them.
 
 The GWM tile on the launcher strip opens one card the size of a bottom-left 2×1
 on the 6×2 widget board: two columns of the lower row, the same gap the page
-uses between widgets. Five actions sit in that card. The top row is Início,
-Energia and Reiniciar; the bottom row is Sistema and Veículo.
+uses between widgets. Six actions sit in one row, in Impulse's bottom-bar order
+with Viagens added after Energia (owner, 2026-12-15):
 
 | Tile | Opens |
 | --- | --- |
-| Início | `com.beantechs.applist` |
-| Energia | `com.beantechs.energyassistant` |
-| Reiniciar | `/system/bin/reboot` through Shizuku |
-| Sistema | `com.beantechs.settings` |
 | Veículo | `com.beantechs.vehiclecenter` |
+| Configurações | `com.beantechs.settings` |
+| Energia | `com.beantechs.energyassistant` |
+| Viagens | the page's trip manager (`dockCommand('openTrips')`) |
+| Home | `com.beantechs.applist` (Impulse calls it "Início GWM") |
+| Reboot | the head unit's reboot, after a second tap to confirm |
 
 Shizuku asks for its grant the first time Reiniciar is tapped. The shell
 command itself runs in a Shizuku user service (`GwmRebootService`), as

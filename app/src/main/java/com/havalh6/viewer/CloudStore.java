@@ -8,6 +8,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -52,6 +54,19 @@ abstract class CloudStore {
         String refresh;
         String access;
         long expiresInS;
+    }
+
+    /** A file in our folder. */
+    static final class Item {
+        final String id;
+        final String name;
+        final long size;
+
+        Item(String id, String name, long size) {
+            this.id = id;
+            this.name = name;
+            this.size = size;
+        }
     }
 
     /** Where an upload stands: the next byte wanted, or the finished file. */
@@ -134,6 +149,15 @@ abstract class CloudStore {
 
     /** The account has no room left. */
     abstract boolean isFull(Refused e);
+
+    /** Every file in our folder (the app sees no other), all pages of the answer. */
+    abstract List<Item> list(Net net, String access, String folder) throws IOException;
+
+    /**
+     * Deletes a file we sent, for good where the service allows it: a file in the bin still counts
+     * against the account, and making room is why this is called (CloudPrune). Already gone is fine.
+     */
+    abstract void delete(Net net, String access, String fileId) throws IOException;
 
     // ── HTTP ────────────────────────────────────────────────────────────────
 
@@ -236,6 +260,36 @@ abstract class CloudStore {
             }
         }
         return b.toString();
+    }
+
+    /** The objects of the array called {@code name}, each as its own text (strings and nesting respected). */
+    static List<String> objects(String json, String name) {
+        List<String> out = new ArrayList<>();
+        int at = json.indexOf("\"" + name + "\"");
+        if (at < 0) return out;
+        at = json.indexOf('[', at);
+        if (at < 0) return out;
+        int depth = 0;
+        int from = -1;
+        boolean text = false;
+        for (int i = at + 1; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (text) {
+                if (c == '\\') i++;
+                else if (c == '"') text = false;
+            } else if (c == '"') {
+                text = true;
+            } else if (c == '{' || c == '[') {
+                if (depth++ == 0) from = i;
+            } else if (c == '}' || c == ']') {
+                if (depth == 0) break; // the array's own end
+                if (--depth == 0 && from >= 0) {
+                    out.add(json.substring(from, i + 1));
+                    from = -1;
+                }
+            }
+        }
+        return out;
     }
 
     static String need(String json, String name) throws IOException {

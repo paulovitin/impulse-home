@@ -1,12 +1,14 @@
 package com.havalh6.viewer;
 
 /**
- * The GWM dock hub: five actions in one row, in a card the size of a
+ * The GWM dock hub: six actions in one row, in a card the size of a
  * bottom-left 2×1 widget (two columns, the lower row of the 6×2 board).
- * Order, names and glyphs follow Impulse's bottom bar v2 app menu
- * (BottomBarUI APP_MENU_FIXED_SHORTCUTS), so the two hubs read the same.
- * Início GWM opens the BeanTechs app list. Reboot is not a package: Impulse
- * runs it (ImpulseHubClient.reboot), after a second tap to confirm.
+ * Order and glyphs follow Impulse's bottom bar v2 app menu
+ * (BottomBarUI APP_MENU_FIXED_SHORTCUTS), plus Viagens after Energia (owner,
+ * 2026-12-15): our trip manager, opened in the page, not a package. Home
+ * (Impulse's "Início GWM", renamed by the owner) opens the BeanTechs app list.
+ * Reboot is not a package either: Impulse runs it (ImpulseHubClient.reboot),
+ * after a second tap to confirm.
  */
 public final class GwmHub {
     private GwmHub() {}
@@ -20,15 +22,22 @@ public final class GwmHub {
     public static final long REBOOT_CONFIRM_MS = 3000L;
 
     public static final class Action {
-        /** Package to launch, or null for {@link #reboot}. */
+        /** Package to launch, or null for {@link #reboot} and {@link #trips}. */
         public final String packageName;
         public final String label;
         public final boolean reboot;
+        /** Opens the page's trip manager (Viagens). */
+        public final boolean trips;
 
         Action(String packageName, String label, boolean reboot) {
+            this(packageName, label, reboot, false);
+        }
+
+        Action(String packageName, String label, boolean reboot, boolean trips) {
             this.packageName = packageName;
             this.label = label;
             this.reboot = reboot;
+            this.trips = trips;
         }
     }
 
@@ -47,13 +56,14 @@ public final class GwmHub {
         }
     }
 
-    /** Impulse's order: vehicle, settings, energy, GWM home, reboot. */
+    /** Impulse's order (vehicle, settings, energy, GWM home, reboot), with Viagens after energy. */
     public static Action[] actions() {
         return new Action[] {
             new Action(CAR, "Veículo", false),
             new Action(SYSTEM, "Configurações", false),
             new Action(ENERGY, "Energia", false),
-            new Action(HOME, "Início GWM", false),
+            new Action(null, "Viagens", false, true),
+            new Action(HOME, "Home", false),
             new Action(null, "Reboot", true),
         };
     }

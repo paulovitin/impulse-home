@@ -58,7 +58,14 @@ async function browserCheck(source, support, react, reactDom) {
       });
       equal(input.value, text, 'typed text survives controlled rerender');
     }
-    function blur(input) { ReactDOM.flushSync(() => input.blur()); }
+    // Headless Chrome 159 gives an unfocused page no focus events, so input.blur() alone never
+    // reaches React's onBlur (which listens for focusout); send it ourselves there.
+    function blur(input) {
+      ReactDOM.flushSync(() => {
+        if (document.hasFocus()) input.blur();
+        else input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      });
+    }
     try {
       // Each value is what a real keyboard leaves after the next keystroke.
       for (const text of ['0', '0,', '0,9', '0,95']) edit(kwh, text);

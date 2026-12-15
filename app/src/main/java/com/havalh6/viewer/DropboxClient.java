@@ -3,6 +3,8 @@ package com.havalh6.viewer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Dropbox. The app is registered for "App folder" access: it sees only its own folder (Aplicativos/…),
@@ -63,6 +65,32 @@ final class DropboxClient extends CloudStore {
         } catch (Refused e) {
             if (e.code == 409) return false;
             throw e;
+        }
+    }
+
+    /** The app folder's top level, where every trip goes. Folders in it are not ours: left out. */
+    @Override
+    List<Item> list(Net net, String access, String folder) throws IOException {
+        List<Item> out = new ArrayList<>();
+        String r = request(net, "POST", api + "/2/files/list_folder", access, "{\"path\":\"\",\"limit\":2000}");
+        while (true) {
+            for (String o : objects(r, "entries")) {
+                String id = field(o, "id");
+                String name = field(o, "name");
+                if ("file".equals(field(o, ".tag")) && id != null && name != null) out.add(new Item(id, name, number(o, "size", 0)));
+            }
+            if (!"true".equals(field(r, "has_more"))) return out;
+            r = request(net, "POST", api + "/2/files/list_folder/continue", access, "{\"cursor\":" + quote(need(r, "cursor")) + "}");
+        }
+    }
+
+    /** Dropbox keeps deleted files for a while, but they no longer count against the account. */
+    @Override
+    void delete(Net net, String access, String fileId) throws IOException {
+        try {
+            request(net, "POST", api + "/2/files/delete_v2", access, "{\"path\":" + quote(fileId) + "}");
+        } catch (Refused e) {
+            if (!(e.code == 409 && e.reason.contains("not_found"))) throw e;
         }
     }
 
