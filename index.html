@@ -48461,7 +48461,8 @@ class Component extends DCLogic {
       const i = Math.max(0, set.at.findIndex((x) => x > shown));
       shown = set.at[i];
       img.src = set.frames[i];
-    }, 250);
+      // 600 ms a still: 250 was too fast to follow (owner, 2026-12-14).
+    }, 600);
   }
 
   _energyRecs() {
