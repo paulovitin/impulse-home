@@ -23,15 +23,19 @@ import java.util.concurrent.Executors;
  */
 final class RecordingFrames {
     private static final String TAG = "RecordingFrames";
-    /** At most this many stills, and none closer than the recorder's key frames: closer ones repeat. */
-    static final int COUNT = 48;
+    /**
+     * At most this many stills, and none closer than the recorder's key frames: closer ones repeat.
+     * 240: a still every 5 s up to 20 minutes, every 15 s over an hour (owner, 2026-12-14: 48 skipped too much).
+     */
+    static final int COUNT = 240;
     static final long EVERY_MS = CameraRecorder.IFRAME_INTERVAL_S * 1000L;
-    /** Every fourth still first: the whole trip plays at once, then fills in. */
-    private static final int STEP = 4;
+    /** The first pass reads about this many stills across the whole trip; each next one halves the gaps. */
+    private static final int FIRST = 16;
     /** The page polls every 350 ms while it wants them; after this long without a poll, stop reading. */
     private static final long IDLE_MS = 3000;
-    private static final int WIDTH = 720;
-    private static final int HEIGHT = 296;
+    /** About the size the picture is shown at; 240 of them stay a few MB. */
+    private static final int WIDTH = 560;
+    private static final int HEIGHT = 230;
     private static final int KEEP = 3;
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor((r) -> {
@@ -125,12 +129,19 @@ final class RecordingFrames {
         return (int) Math.max(1, Math.min(COUNT, totalMs / EVERY_MS));
     }
 
-    /** The order to read {@code n} stills in: every fourth, then the ones between. Pure. */
+    /** The order to read {@code n} stills in: a few over the whole trip, then the ones halfway between, and so on. Pure. */
     static int[] order(int n) {
         int[] out = new int[n];
+        boolean[] taken = new boolean[n];
+        int step = 1;
+        while (step * 2 * FIRST <= n) step *= 2;
         int k = 0;
-        for (int first : new int[]{0, 2, 1, 3}) {
-            for (int i = first; i < n; i += STEP) out[k++] = i;
+        for (; step >= 1; step /= 2) {
+            for (int i = 0; i < n; i += step) {
+                if (taken[i]) continue;
+                taken[i] = true;
+                out[k++] = i;
+            }
         }
         return out;
     }
@@ -214,7 +225,7 @@ final class RecordingFrames {
         }
         if (b == null) return null;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        b.compress(Bitmap.CompressFormat.JPEG, 65, out);
+        b.compress(Bitmap.CompressFormat.JPEG, 60, out);
         b.recycle();
         return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
     }

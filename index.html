@@ -48424,7 +48424,7 @@ class Component extends DCLogic {
     const had = set.frames.length;
     let r = null;
     try { r = JSON.parse(this._recorderBridge().recordingFrames(ids, had)); } catch (e) {}
-    // They come every fourth first, then the ones between: each goes to its place in the trip.
+    // They come a few over the whole trip first, then the ones between: each goes to its place in the trip.
     if (r && Array.isArray(r.frames)) {
       r.frames.forEach((f, n) => {
         const at = r.at[n];
@@ -48439,7 +48439,8 @@ class Component extends DCLogic {
     } else {
       set.state = 'done';
       const keys = Object.keys(all);
-      if (keys.length > 8) delete all[keys.find((k) => k !== ids)];
+      // Up to 240 stills a trip: only the last few trips stay in memory.
+      while (Object.keys(all).length > 3) delete all[Object.keys(all).find((k) => k !== ids)];
     }
     // Only the first picture (or finding none) changes the page; the rest join the running timelapse.
     if (!had && (set.frames.length || set.state === 'done')) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
@@ -48461,8 +48462,7 @@ class Component extends DCLogic {
       const i = Math.max(0, set.at.findIndex((x) => x > shown));
       shown = set.at[i];
       img.src = set.frames[i];
-      // 600 ms a still: 250 was too fast to follow (owner, 2026-12-14).
-    }, 600);
+    }, 250);
   }
 
   _energyRecs() {

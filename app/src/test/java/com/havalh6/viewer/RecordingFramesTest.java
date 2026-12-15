@@ -29,8 +29,17 @@ public class RecordingFramesTest {
     }
 
     @Test
-    public void everyFourthFrameIsReadFirstAndEachOnce() {
-        assertArrayEquals(new int[]{0, 4, 8, 2, 6, 1, 5, 9, 3, 7}, RecordingFrames.order(10));
+    public void theWholeTripFirstThenTheGapsHalvedAndEachOnce() {
+        assertArrayEquals(new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, RecordingFrames.order(10));
+        int[] o = RecordingFrames.order(240);
+        assertEquals(0, o[0]);
+        assertEquals("first pass every 8th, the whole trip", 232, o[29]);
+        assertEquals(4, o[30]);
+        boolean[] seen = new boolean[240];
+        for (int i : o) {
+            assertTrue(!seen[i]);
+            seen[i] = true;
+        }
         assertArrayEquals(new int[]{0}, RecordingFrames.order(1));
         assertEquals(0, RecordingFrames.order(0).length);
     }
@@ -39,7 +48,8 @@ public class RecordingFramesTest {
     public void aShortVideoHasFewerFrames() {
         assertEquals(1, RecordingFrames.count(500));
         assertEquals(4, RecordingFrames.count(20_000));
-        assertEquals(48, RecordingFrames.count(1_800_000));
+        assertEquals(240, RecordingFrames.count(1_200_000));
+        assertEquals(240, RecordingFrames.count(3_600_000));
     }
 
     @Test
