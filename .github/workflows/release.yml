@@ -71,6 +71,12 @@ jobs:
         run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
       - name: Build (unsigned)
+        # The cloud copy's sign-in keys (trips-and-recordings.md, step 11). Empty secrets build an APK
+        # whose Nuvem card says Indisponível; nothing else changes.
+        env:
+          DRIVE_TV_CLIENT_ID: ${{ secrets.DRIVE_TV_CLIENT_ID }}
+          DRIVE_TV_CLIENT_SECRET: ${{ secrets.DRIVE_TV_CLIENT_SECRET }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --console=plain             -PappVersionName="${{ steps.v.outputs.version }}"             -PappVersionCode="${{ steps.v.outputs.code }}"

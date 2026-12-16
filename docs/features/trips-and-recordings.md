@@ -283,7 +283,8 @@ Phone, after the car:
       it: Drive's `drive.file` reaches only the app's own files, Dropbox's app folder only its own.
     - **Signing in, with no page of ours on the internet** (owner, 2026-12-14). The repository is
       public, so the keys are in `local.properties` or the environment only (`app/build.gradle`);
-      without them the card says Indisponível.
+      without them the card says Indisponível. Release builds take them from the repository's
+      Actions secrets ([RELEASING](../release/RELEASING.md), step 2).
       - *Drive:* `google.drive.clientId` and `google.drive.clientSecret`, type "TVs and limited input
         devices". The QR code opens Google's own page and a short code is shown, to type if the page
         does not fill it in. The consent screen must be published: in "Testing", Google ends every
