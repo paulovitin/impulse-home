@@ -32,25 +32,35 @@ Print the certificate fingerprint you will publish and pin:
 keytool -list -v -keystore impulse-home-release.jks -alias impulse-home | grep SHA256
 ```
 
-### 2. Repository secrets and variable
+### 2. Secrets and variable
 
-Settings -> Secrets and variables -> Actions:
+The release job runs in the `release` environment (Settings -> Environments), whose deployment
+policy accepts `v*` tags only. Everything that signs or ships the APK is an environment secret
+there, so a collaborator with write access cannot read it from a branch or a pull request.
+`ASSETS_TOKEN` stays a repository secret because CI reads it too.
 
-| Name | Kind | Value |
-|---|---|---|
-| `KEYSTORE_BASE64` | secret | `base64 -w0 impulse-home-release.jks` |
-| `KEYSTORE_PASSWORD` | secret | store password |
-| `KEY_ALIAS` | secret | `impulse-home` |
-| `KEY_PASSWORD` | secret | key password |
-| `ASSETS_TOKEN` | secret | fine-grained PAT, **read-only** `Contents` on `haval-h6-assets` only |
-| `DRIVE_TV_CLIENT_ID`, `DRIVE_TV_CLIENT_SECRET` | secret | the Google client of type "TVs and limited input devices" (cloud copy); missing, the Nuvem card says Indisponível |
-| `DROPBOX_APP_KEY` | secret | the Dropbox app's key (no secret: PKCE) |
-| `RELEASE_SIGNER_SHA256` | variable | the fingerprint above, no colons; the workflow refuses to publish if the key differs |
+| Name | Where | Kind | Value |
+|---|---|---|---|
+| `KEYSTORE_BASE64` | `release` environment | secret | `base64 -w0 impulse-home-release.jks` |
+| `KEYSTORE_PASSWORD` | `release` environment | secret | store password |
+| `KEY_ALIAS` | `release` environment | secret | `impulse-home` |
+| `KEY_PASSWORD` | `release` environment | secret | key password |
+| `DRIVE_TV_CLIENT_ID`, `DRIVE_TV_CLIENT_SECRET` | `release` environment | secret | the Google client of type "TVs and limited input devices" (cloud copy); missing, the Nuvem card says Indisponível |
+| `DROPBOX_APP_KEY` | `release` environment | secret | the Dropbox app's key (no secret: PKCE) |
+| `ASSETS_TOKEN` | repository | secret | fine-grained PAT, **read-only** `Contents` on `haval-h6-assets` only |
+| `RELEASE_SIGNER_SHA256` | repository | variable | the fingerprint above, no colons; the workflow refuses to publish if the key differs |
 
 ### 3. Branch protection on `main`
 
 Require a pull request, require the `tests` and `android` checks, block force
 pushes. `CODEOWNERS` then makes you the required reviewer.
+
+Two rulesets (Settings -> Rules) complete it, both with repository admins as the only bypass:
+
+- **Release tags:** `refs/tags/v*` cannot be created, moved or deleted. Together with the
+  environment's tag policy, only an admin can start a signed release.
+- **Release branches:** `preview` and `feat/release-*` need a pull request and cannot be deleted
+  or force-pushed.
 
 ## The key-rotation lineage
 
