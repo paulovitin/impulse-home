@@ -104,6 +104,9 @@ the slider, the thumb position remains authoritative for that gesture.
 ## Emulator deploy
 
 Use an Android 9 emulator with a 1920×720 landscape display, 160 dpi and hardware graphics.
+Filament needs OpenGL ES 3. On some hosts the Android 9 image offers only ES 2 (the log reads
+`gles_max_version_2`) and the renderer crashes at start; boot it with
+`emulator -avd <name> -gpu host -feature GLESDynamicVersion`.
 Select it with `ANDROID_SERIAL` when multiple devices are attached. Build the dedicated
 preview package to keep the signed launcher's installation and its private data separate.
 The emulator preview and benchmark share the package `com.havalh6.viewer.nativepreview`

@@ -204,6 +204,31 @@ public class TripPersistenceTest implements TripEngine.Listener {
         assertEquals(route, DatabaseUtils.stringForQuery(db, "SELECT route FROM trips", null));
     }
 
+    @Test public void theCompactRouteKeepsItsCapAndBothEnds() throws Exception {
+        store = open(local);
+        List<TripPoint> points = new ArrayList<>();
+        for (int t = 1; t <= 700; t++) {
+            // Every seventh sample but the last has no GPS fix: 601 fixes for 300 places.
+            double lat = t % 7 == 0 && t != 700 ? Double.NaN : t / 1000.0;
+            points.add(new TripPoint(t, lat, 2, 3, 40, 0, 0, 0, 0, 0));
+        }
+        assertTrue(store.appendPoints(1, points));
+        store.insertTrip(new TripSummary(state(1), 701, 10));
+        org.json.JSONArray route = new org.json.JSONArray(DatabaseUtils.stringForQuery(
+                store.getReadableDatabase(), "SELECT route FROM trips", null));
+        assertEquals(TripStore.ROUTE_POINTS, route.length());
+        assertEquals(1, route.getJSONArray(0).getLong(7));
+        assertEquals(700, route.getJSONArray(route.length() - 1).getLong(7));
+        long last = 0;
+        for (int i = 0; i < route.length(); i++) {
+            org.json.JSONArray p = route.getJSONArray(i);
+            assertTrue("in order, once each", p.getLong(7) > last);
+            assertTrue("a fix, never a gap", p.getLong(7) % 7 != 0 || p.getLong(7) == 700);
+            assertEquals(9, p.length());
+            last = p.getLong(7);
+        }
+    }
+
     @Test public void aTripCountedByAnOlderBuildIsNotReopened() {
         store = open(local);
         closeTrip(store, 1_000);

@@ -386,8 +386,8 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
                 && next != null && next.startMs == 4, "wrong checkpoint or duplicated batch");
     }
 
-    // Version 4 added the compact route and stops. Versions 5 and 6 added
-    // range history and settings. Keep the real constraints on the v3 columns.
+    // Version 4 added the compact route and stops, 5 range history, 6 settings,
+    // 7 the city and road split, 8 trip video. Keep the real constraints on the v3 columns.
     private static void makeVersionThree(TripStore trips) {
         SQLiteDatabase db = trips.getWritableDatabase();
         String sql = DatabaseUtils.stringForQuery(db,
@@ -397,7 +397,7 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
         try (android.database.Cursor c = db.rawQuery("SELECT * FROM trips LIMIT 0", null)) {
             db.execSQL("INSERT INTO trips SELECT " + String.join(",", c.getColumnNames()) + " FROM newer");
         }
-        for (String name : new String[]{"newer", "trip_stops", "range_cycles", "range_samples", "trip_settings"}) {
+        for (String name : new String[]{"newer", "trip_stops", "range_cycles", "range_samples", "trip_settings", "trip_classes", "trip_video"}) {
             db.execSQL("DROP TABLE " + name);
         }
         db.setVersion(3);
@@ -591,13 +591,13 @@ final class NativeTripPersistenceCheck extends ContextWrapper implements TripEng
         SQLiteDatabase db = store.getWritableDatabase();
         db.disableWriteAheadLogging();
         closeTrip(store, 1);
-        store.setTripPlaces(1, "before", "before");
+        store.setTripPlaces(1, "before", "before", "", "");
         check(PersistBackup.checkpoint(db) && PersistBackup.checkpoint(db), "checkpoint");
         byte[] before = Files.readAllBytes(local.toPath());
         CountDownLatch started = new CountDownLatch(1);
         FutureTask<Void> writer = new FutureTask<>(() -> {
             started.countDown();
-            store.setTripPlaces(1, "after!", "after!");
+            store.setTripPlaces(1, "after!", "after!", "", "");
             return null;
         });
         byte[] copy;

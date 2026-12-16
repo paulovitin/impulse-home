@@ -7,7 +7,7 @@
     void insertTrip(com.havalh6.viewer.TripSummary);
     void discardTrip(long);
     boolean appendPoints(long,java.util.List);
-    void setTripPlaces(long,java.lang.String,java.lang.String);
+    void setTripPlaces(long,java.lang.String,java.lang.String,java.lang.String,java.lang.String);
     void pruneCycles(int);
     double[][] fixes(long,int);
     java.lang.String tripJson(long,int);

@@ -719,20 +719,18 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 new String[]{String.valueOf(startMs)})) {
             long[] times = new long[c.getCount()];
             double[] speeds = new double[times.length];
+            int[] fixAt = new int[times.length];
             int fixes = 0;
             for (int n = 0; c.moveToNext(); n++) {
                 times[n] = c.getLong(7);
                 speeds[n] = c.isNull(2) ? Double.NaN : c.getDouble(2);
-                if (!c.isNull(0) && !c.isNull(1)) fixes++;
+                if (!c.isNull(0) && !c.isNull(1)) fixAt[fixes++] = n;
             }
+            // Every row feeds the road replay; at most max fixes, first and last included, are kept.
             boolean[] road = RoadClassifier.replay(times, speeds);
-            int stride = Math.max(1, (int) Math.ceil(fixes / (double) Math.max(1, max)));
-            int i = 0;
-            c.moveToPosition(-1);
-            while (c.moveToNext()) {
-                if (c.isNull(0) || c.isNull(1)) continue;
-                int fix = i++;
-                if (fix % stride != 0 && fix != fixes - 1) continue;
+            int count = Math.min(fixes, max);
+            for (int i = 0; i < count; i++) {
+                c.moveToPosition(fixAt[sampleIndex(i, count, fixes)]);
                 JSONArray p = new JSONArray();
                 p.put(round(c.getDouble(0), 5));
                 p.put(round(c.getDouble(1), 5));
