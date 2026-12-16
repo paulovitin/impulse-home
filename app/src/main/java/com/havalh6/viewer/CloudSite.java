@@ -25,8 +25,8 @@ import java.util.regex.Pattern;
  * a PC by the provider's app, the folder opens with a double click on the page, as the stick does.
  *
  * <p>Top level only, as the videos: a folder inside ours would be one more thing to find on Drive.
- * A file is replaced by deleting it and sending it again: both services would keep the old one
- * beside a new one of the same name. CloudCopy runs it after trips are sent or deleted there; the
+ * A file there is sent again as a new version of itself, never beside it (both services would keep
+ * two of one name, and the PC would show "viagens (1).js"). CloudCopy runs it after trips are sent or deleted there; the
  * calls go through {@link CloudStore} only: CloudSiteTest.
  */
 final class CloudSite {
@@ -138,12 +138,16 @@ final class CloudSite {
         return out;
     }
 
-    /** {@code name} as one file: every file of that name deleted, then the new one sent whole. */
+    /**
+     * {@code name} as one file, sent whole: a new version of the one there (the PC that syncs the
+     * folder updates it in place), any other of that name deleted; a new file when there is none.
+     */
     private static void replace(CloudStore drive, CloudStore.Net net, String access, String folder,
             Map<String, List<CloudStore.Item>> byName, String name, long length, CloudStore.Body body) throws IOException {
         List<CloudStore.Item> old = byName.remove(name);
-        if (old != null) for (CloudStore.Item f : old) drive.delete(net, access, f.id);
-        String session = drive.startUpload(net, access, folder, name, length);
+        if (old != null) for (CloudStore.Item f : old.subList(1, old.size())) drive.delete(net, access, f.id);
+        String session = old != null ? drive.startReplace(net, access, old.get(0).id, name, length)
+                : drive.startUpload(net, access, folder, name, length);
         CloudStore.Progress p = drive.put(net, access, session, 0, length, length, body);
         // All bytes in, the file not named yet: ask, as CloudUpload does.
         for (int i = 0; p.fileId == null && p.next == length && i < 3; i++) p = drive.progress(net, access, session, length);

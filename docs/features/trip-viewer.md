@@ -135,16 +135,22 @@ background shows first and stays offline. Its setup is the page's own: the car's
   when it is missing or its length changed), `viagens.js` (every trip; `IMPULSE_VIDEOS` lists the
   trips whose data file and video are both there) and one data file per trip sent.
 - `CloudCopy` runs it once the queue is empty, after a trip is sent, after trips are deleted to make
-  room, and on connecting, under the uploads' rules (the network allowed, not while driving or
-  recording), on the cloud's low-priority thread. A few MB a run, against hundreds per trip.
-- A file is replaced by deleting it and sending it again: Drive would keep both, Dropbox would name
-  the new one "viagens (1).js". Drive is told each file's type by its name (`DriveClient.typeOf`).
+  room, on connecting, and once after the app is installed or updated (a new page), under the
+  uploads' rules (the network allowed, not while driving or recording), on the cloud's low-priority
+  thread. A few MB a run, against hundreds per trip.
+- A file already there gets a new version of itself (Drive: an upload to its id; Dropbox: overwrite
+  at its path), so the PC that syncs the folder updates it in place; any other of that name goes.
+  Drive is told each file's type by its name (`DriveClient.typeOf`).
 - A data file is built from the trip's clips while the car still has them, laid out as the video
   was sent: at most 3 a run, the newest first, so trips sent before this get theirs too. A trip
   whose clips are gone is not asked again (the `site` state, kept per account as `sent` is). A
   data file whose video is gone there goes with it.
-- Tested against a folder kept in memory (`CloudSiteTest`); not yet against a real account or in
-  the car.
+- Copies put in the folder by hand (from a PC) are not the app's: Drive's `drive.file` hides them
+  from the car, so it adds its own beside them and the PC shows "viagens (1).js". Delete the hand-made
+  ones once. Opened as "Impulse Viagens (1).html", the page reads "viagens (1).js" too.
+- Tested against a folder kept in memory (`CloudSiteTest`), and on the emulator against a real Drive
+  (2026-12-16): signed in, it sent the page and `viagens.js` in 5 s and the PC got them. The
+  emulator has no saved trips (the demo's are the page's own), so the data files wait for the car.
 
 ## Build
 

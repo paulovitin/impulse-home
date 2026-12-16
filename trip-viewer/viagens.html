@@ -256,6 +256,14 @@
 <script src="../tripKit.js" data-inline></script>
 <!-- The car writes its trips next to this page (UsbTripSite). Missing elsewhere: the page asks for files. -->
 <script src="viagens.js"></script>
+<script>
+  // A sync app that finds two files of one name keeps both as "name (1)": this page and its data
+  // then share the number, so the copy is read too.
+  (function () {
+    var n = /\((\d+)\)\.html?$/i.exec(decodeURIComponent(location.pathname));
+    if (!window.IMPULSE_TRIPS && n) document.write('<script src="viagens%20(' + n[1] + ').js"><\/script>');
+  })();
+</script>
 </head>
 <body>
 <header>
@@ -435,7 +443,7 @@ async function addFiles(list) {
     try {
       if (name.endsWith('.mp4') && name.startsWith('viagem-')) await addMp4(f);
       else if (name.endsWith('.json')) addExport(JSON.parse(await f.text()));
-      else if (name === 'viagens.js') { await runScript(URL.createObjectURL(f)); takeCarData(); }
+      else if (/^viagens( \(\d+\))?\.js$/.test(name)) { await runScript(URL.createObjectURL(f)); takeCarData(); }
     } catch (e) {
       notes.push(f.name + ': ' + e.message);
     }

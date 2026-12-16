@@ -151,6 +151,23 @@ assert.ok(PAGE.includes('K.playerKw(d)') && PAGE.includes('K.addTlm(d, c.tlm') &
 ran++;
 console.log('ok - the car player and the viewer share the panel rules');
 
+// A sync app's "Impulse Viagens (1).html" reads "viagens (1).js" beside it: the page's own loader, run.
+{
+  const m = /<script>\s*(\/\/ A sync app[\s\S]*?)<\/script>/.exec(PAGE);
+  assert.ok(m, 'the numbered-copy loader is in the page');
+  const load = (path, trips) => {
+    const wrote = [];
+    new Function('window', 'location', 'document', m[1])({ IMPULSE_TRIPS: trips }, { pathname: path }, { write: (h) => wrote.push(h) });
+    return wrote.join('');
+  };
+  assert.equal(load('/G:/Impulse/Impulse%20Viagens%20(1).html'), '<script src="viagens%20(1).js"></script>');
+  assert.equal(load('/G:/Impulse/Impulse%20Viagens%20(12).html'), '<script src="viagens%20(12).js"></script>');
+  assert.equal(load('/G:/Impulse/Impulse%20Viagens.html'), '', 'the plain page has viagens.js only');
+  assert.equal(load('/G:/Impulse/Impulse%20Viagens%20(1).html', {}), '', 'viagens.js found: nothing more');
+  ran++;
+  console.log('ok - a numbered copy of the page reads its numbered data');
+}
+
 // VIAGENS → DADOS: the car's screen and the viewer's trip page draw the kit's rows, groups and icons.
 const carStats = ['TripKit.tripStats(t, detail, {', 'return TripKit.statIcon(group, r);', 'return TripKit.statGroups(rows);', 'return TripKit.citySplit(city, road, {', 'return TripKit.settingRows(segments, {'];
 for (const call of carStats) assert.ok(HTML.includes(call), 'the car reads ' + call);

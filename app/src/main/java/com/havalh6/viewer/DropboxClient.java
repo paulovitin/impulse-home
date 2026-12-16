@@ -94,10 +94,27 @@ final class DropboxClient extends CloudStore {
         }
     }
 
-    /** The name is given only when the file is finished, so it travels in the session: "ID/NAME". */
+    /**
+     * The name is given only when the file is finished, so it travels in the session: "ID/NAME", or
+     * "overwrite:ID/NAME" to write over the file of that name rather than beside it.
+     */
     @Override
     String startUpload(Net net, String access, String folder, String name, long length) throws IOException {
         return need(upload(net, access, "start", "{\"close\":false}", 0, null), "session_id") + "/" + name;
+    }
+
+    /** A file in the app folder is its path: the same name, overwritten. */
+    @Override
+    String startReplace(Net net, String access, String fileId, String name, long length) throws IOException {
+        return OVERWRITE + startUpload(net, access, "", name, length);
+    }
+
+    private static final String OVERWRITE = "overwrite:";
+
+    /** The session id, without the mode and the name. */
+    private static String sessionId(String session) {
+        String s = session.startsWith(OVERWRITE) ? session.substring(OVERWRITE.length()) : session;
+        return s.substring(0, s.indexOf('/'));
     }
 
     /** Dropbox has no question for this: an empty append at the wrong place is answered with the right one. */
@@ -135,7 +152,8 @@ final class DropboxClient extends CloudStore {
         Progress p = new Progress();
         p.next = length;
         p.fileId = need(upload(net, access, "finish", "{\"cursor\":" + cursor(session, length) + ",\"commit\":{\"path\":"
-                + quote("/" + session.substring(session.indexOf('/') + 1)) + ",\"mode\":\"add\",\"autorename\":true}}", 0, null), "id");
+                + quote("/" + session.substring(session.indexOf('/') + 1))
+                + (session.startsWith(OVERWRITE) ? ",\"mode\":\"overwrite\"}}" : ",\"mode\":\"add\",\"autorename\":true}}"), 0, null), "id");
         return p;
     }
 
@@ -144,7 +162,7 @@ final class DropboxClient extends CloudStore {
     }
 
     private static String cursor(String session, long at) {
-        return "{\"session_id\":" + quote(session.substring(0, session.indexOf('/'))) + ",\"offset\":" + at + "}";
+        return "{\"session_id\":" + quote(sessionId(session)) + ",\"offset\":" + at + "}";
     }
 
     private String upload(Net net, String access, String step, String arg, long n, Body body) throws IOException {

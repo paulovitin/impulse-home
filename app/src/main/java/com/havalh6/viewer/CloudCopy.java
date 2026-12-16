@@ -153,8 +153,10 @@ final class CloudCopy {
         spaceKnown = prefs.contains("spaceUsed");
         spaceUsed = prefs.getLong("spaceUsed", 0);
         spaceTotal = prefs.getLong("spaceTotal", 0);
-        // Connected before the viewer went to the cloud: its trips get it once.
-        siteDue = prefs.getBoolean("siteDue", refresh != null && !prefs.contains("site"));
+        // Connected before the viewer went to the cloud: its trips get it once. An app installed or
+        // updated since the last run may bring another page.
+        siteDue = prefs.getBoolean("siteDue", refresh != null && !prefs.contains("site"))
+                || refresh != null && prefs.getLong("siteFor", 0) != installedAt();
         // Connected when sending every new trip was still a choice.
         if (refresh != null && autoFrom == 0) setAuto();
         try {
@@ -931,6 +933,15 @@ final class CloudCopy {
         return folder;
     }
 
+    /** When this app was installed or last updated: a new build may carry another viewer page. */
+    private long installedAt() {
+        try {
+            return app.getPackageManager().getPackageInfo(app.getPackageName(), 0).lastUpdateTime;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return 0;
+        }
+    }
+
     private void setSiteDue(boolean due) {
         siteDue = due;
         prefs.edit().putBoolean("siteDue", due).apply();
@@ -965,7 +976,7 @@ final class CloudCopy {
             for (java.util.Map.Entry<Long, Boolean> e : now.entrySet()) {
                 if (owed.contains(e.getKey())) o.put(Long.toString(e.getKey()), e.getValue());
             }
-            prefs.edit().putString("site", o.toString()).apply();
+            prefs.edit().putString("site", o.toString()).putLong("siteFor", installedAt()).apply();
             // More trips than one run makes: the next tick goes on.
             int left = 0;
             for (long start : owed) if (!now.containsKey(start)) left++;

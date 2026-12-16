@@ -144,6 +144,28 @@ public class CloudStoreTest {
         assertArrayEquals(new long[]{900L, 1000L}, drive.space(net, "access-1"));
     }
 
+    /** CloudSite: a file there gets a new version of itself, never a second one beside it. */
+    @Test
+    public void bothWriteOverAFileOfOurs() throws Exception {
+        byte[] js = "window.IMPULSE_TRIPS = {};".getBytes(StandardCharsets.UTF_8);
+        String s = drive.startReplace(net, "access-1", "file-7", "viagens.js", js.length);
+        assertEquals("file-1", drive.put(net, "access-1", s, 0, js.length, js.length, out -> out.write(js)).fileId);
+        assertEquals("file-7", google.replaced);
+        assertEquals("PATCH", google.override);
+        assertEquals("text/javascript", google.uploadType);
+        assertArrayEquals(js, google.file);
+
+        CloudStore box = new DropboxClient(google.url, google.url, "id", "s3cret");
+        s = box.startReplace(net, "access-1", "id:9", "viagens.js", js.length);
+        assertEquals("id:1", box.put(net, "access-1", s, 0, js.length, js.length, out -> out.write(js)).fileId);
+        assertEquals("/viagens.js", google.name);
+        assertEquals("overwrite", google.mode);
+        assertArrayEquals(js, google.file);
+        s = box.startUpload(net, "access-1", "", "viagem-1.mp4", js.length);
+        box.put(net, "access-1", s, 0, js.length, js.length, out -> out.write(js));
+        assertEquals("a video still goes beside", "add", google.mode);
+    }
+
     @Test
     public void dropboxStartsOverAndSaysFull() throws Exception {
         drive = new DropboxClient(google.url, google.url, "id", "s3cret");
@@ -396,6 +418,8 @@ public class CloudStoreTest {
         volatile int folders, sessions;
         volatile long dropAfter = -1, received, length;
         volatile String lastBody = "", name = "";
+        /** An upload's type, method override, the file it writes over (Drive) and its mode (Dropbox). */
+        volatile String uploadType = "", override = "", replaced = "", mode = "";
         volatile byte[] file;
         ByteArrayOutputStream held = new ByteArrayOutputStream();
         /** Our folder's files: {id, name, MB}; and what was deleted, in order. */
@@ -461,6 +485,8 @@ public class CloudStoreTest {
                 if (l.startsWith("dropbox-api-arg:")) arg = h.substring(16).trim();
                 if (l.startsWith("content-range:")) range = h.substring(14).trim();
                 if (l.startsWith("x-upload-content-length:")) length = Long.parseLong(h.substring(24).trim());
+                if (l.startsWith("x-upload-content-type:")) uploadType = h.substring(22).trim();
+                if (l.startsWith("x-http-method-override:")) override = h.substring(23).trim();
             }
             if (path.startsWith("/session/")) {
                 session(s, in, path, range, n);
@@ -523,6 +549,12 @@ public class CloudStoreTest {
             } else if (path.equals("/2/files/get_metadata")) {
                 if (lastBody.equals("{\"path\":\"id:1\"}")) answer(s, 200, "", "{\"id\": \"id:1\"}");
                 else answer(s, 409, "", "{\"error_summary\": \"path/not_found/..\", \"error\": {\".tag\": \"path\"}}");
+            } else if (path.startsWith("/upload/drive/v3/files/") && path.contains("?uploadType=resumable")) {
+                replaced = path.substring(23, path.indexOf('?'));
+                name = "";
+                held = new ByteArrayOutputStream();
+                sessions++;
+                answer(s, 200, "Location: " + url + "/session/" + sessions + "\r\n", "");
             } else if (path.startsWith("/upload/drive/v3/files?uploadType=resumable")) {
                 if (full) {
                     answer(s, 403, "", "{\"error\": {\"errors\": [{\"domain\": \"global\", \"reason\": \"storageQuotaExceeded\"}], \"code\": 403}}");
@@ -577,6 +609,7 @@ public class CloudStoreTest {
                 answer(s, 409, "", "{\"error_summary\": \"path/insufficient_space/..\", \"error\": {\".tag\": \"path\"}}");
             } else {
                 name = CloudStore.field(arg, "path");
+                mode = CloudStore.field(arg, "mode");
                 file = held.toByteArray();
                 answer(s, 200, "", "{\"name\": \"x\", \"id\": \"id:1\"}");
             }

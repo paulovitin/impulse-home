@@ -149,6 +149,25 @@ final class DriveClient extends CloudStore {
         }
     }
 
+    /** The same resumable upload, to the file's own address: Drive keeps its id and makes it a new version. */
+    @Override
+    String startReplace(Net net, String access, String fileId, String name, long length) throws IOException {
+        // HttpURLConnection has no PATCH; Google takes the override.
+        HttpURLConnection c = open(net, "POST", api + "/upload/drive/v3/files/" + fileId + "?uploadType=resumable&fields=id", access);
+        try {
+            c.setRequestProperty("X-HTTP-Method-Override", "PATCH");
+            c.setRequestProperty("X-Upload-Content-Type", typeOf(name));
+            c.setRequestProperty("X-Upload-Content-Length", Long.toString(length));
+            send(c, "application/json; charset=UTF-8", "{}");
+            check(c);
+            String at = c.getHeaderField("Location");
+            if (at == null || at.isEmpty()) throw new IOException("no upload address");
+            return at;
+        } finally {
+            c.disconnect();
+        }
+    }
+
     @Override
     Progress progress(Net net, String access, String session, long length) throws IOException {
         HttpURLConnection c = open(net, "PUT", session, access);

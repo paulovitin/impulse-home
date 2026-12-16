@@ -142,6 +142,12 @@ abstract class CloudStore {
     /** Opens an upload, good for about a week, and returns all that going on with it needs. */
     abstract String startUpload(Net net, String access, String folder, String name, long length) throws IOException;
 
+    /**
+     * As startUpload, but the bytes become a new version of a file of ours, {@code fileId}, named
+     * {@code name}: the same file to the PC that syncs the folder, not a second one beside it.
+     */
+    abstract String startReplace(Net net, String access, String fileId, String name, long length) throws IOException;
+
     abstract Progress progress(Net net, String access, String session, long length) throws IOException;
 
     /** Bytes [from, to) of the file. An error in {@code body} ends the request and passes through. */

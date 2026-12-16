@@ -45,6 +45,12 @@ public class CloudSiteTest {
             files.put("id" + ++ids, new String[]{name, text});
         }
 
+        List<String> ids(String name) {
+            List<String> out = new ArrayList<>();
+            for (Map.Entry<String, String[]> e : files.entrySet()) if (e.getValue()[0].equals(name)) out.add(e.getKey());
+            return out;
+        }
+
         List<String> named(String name) {
             List<String> out = new ArrayList<>();
             for (String[] f : files.values()) if (f[0].equals(name)) out.add(f[1]);
@@ -72,6 +78,13 @@ public class CloudSiteTest {
             return name;
         }
 
+        /** The session names what it writes: "id:ID" over a file there, else the new file's name. */
+        @Override
+        String startReplace(Net net, String access, String fileId, String name, long length) {
+            assertTrue("a file of ours", files.containsKey(fileId));
+            return "id:" + fileId;
+        }
+
         @Override
         Progress progress(Net net, String access, String session, long length) {
             return new Progress();
@@ -82,11 +95,19 @@ public class CloudSiteTest {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             body.write(out);
             assertEquals("sent whole", length, out.size());
-            add(session, new String(out.toByteArray(), StandardCharsets.UTF_8));
-            sent.add(session);
+            String text = new String(out.toByteArray(), StandardCharsets.UTF_8);
+            String id;
+            if (session.startsWith("id:")) {
+                id = session.substring(3);
+                files.get(id)[1] = text;
+            } else {
+                add(session, text);
+                id = "id" + ids;
+            }
+            sent.add(files.get(id)[0]);
             Progress p = new Progress();
             p.next = length;
-            p.fileId = "id" + ids;
+            p.fileId = id;
             return p;
         }
     }
@@ -127,10 +148,11 @@ public class CloudSiteTest {
     }
 
     @Test
-    public void aSecondRunReplacesTheTripsAndLeavesNoCopies() throws IOException {
+    public void aSecondRunUpdatesTheSameFilesInPlace() throws IOException {
         folder.add(TripExport.videoName(A, 1), "mp4");
         clips.put(A, "{}");
         Map<Long, Boolean> state = run(PAGE, none(), A);
+        List<String> page = folder.ids(CloudSite.PAGE), trips = folder.ids(CloudSite.DATA);
         folder.sent.clear();
         clips.clear(); // a data file sent is not built again
         run(PAGE, state, A);
@@ -138,8 +160,20 @@ public class CloudSiteTest {
         assertEquals(1, folder.named(CloudSite.DATA).size());
         assertEquals(1, folder.named(CloudSite.dataName(A)).size());
 
+        assertEquals("a new version of the same file, not a new file", trips, folder.ids(CloudSite.DATA));
+
         run("<!DOCTYPE html>a newer viewer".getBytes(StandardCharsets.UTF_8), state, A);
         assertEquals(Arrays.asList("<!DOCTYPE html>a newer viewer"), folder.named(CloudSite.PAGE));
+        assertEquals(page, folder.ids(CloudSite.PAGE));
+    }
+
+    @Test
+    public void twoOfOneNameBecomeOne() throws IOException {
+        folder.add(CloudSite.DATA, "old");
+        folder.add(CloudSite.DATA, "older");
+        String first = folder.ids(CloudSite.DATA).get(0);
+        run(PAGE, none());
+        assertEquals(Arrays.asList(first), folder.ids(CloudSite.DATA));
     }
 
     @Test
