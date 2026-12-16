@@ -5,8 +5,7 @@ from the cloud copy and a USB layout written by hand. The car side is tested by 
 not yet written by the car to a real stick.
 
 One HTML file that shows, on a PC, what the car's trip manager shows: the trip list, a trip's
-consumption page with the car's DADOS, HISTÓRICO, and the trip player with its video, chart,
-panel and map. It needs no server and
+page with its video, map, chart and the car's DADOS, and HISTÓRICO. It needs no server and
 no account: it opens from the disk, and nothing it reads leaves the browser.
 
 ## Where it runs
@@ -55,17 +54,34 @@ The same trip from several sources is one trip: the copy with the most samples w
   drawing carries the town (`startCity`, or "A → B" when the trip changed towns), kept by the
   car since TripStore v9: older trips get theirs when the car looks them up again, so a video
   sent to the cloud before that has none.
-- **A trip**: the town, day, times and odometer under the title; four figures (distance, time with the
+- **A trip** (one page, `#/consumo/<start>`; `#/video/<start>` opens it with the video shown): the
+  town, day, times and odometer under the title; four figures (distance, time with the
   time moving, fuel with km/L and L/100 km, electric share with kWh and kWh/100 km) from
-  `TripKit.kpis`; the route on the map coloured by Velocidade, Elétrico, Combustível or Altitude
-  (`TripKit.routeSegments`, ENERGIA's bands); the chart over time (`TripKit.energyChart`, ENERGIA's
-  lines, with Estrada as a shade, the first two lines' scales on the left and right edges in their
-  colours), whose cursor shows the time and the values there and moves the car on the map;
+  `TripKit.kpis`. Then the video and the map side by side, the same height, each with its own
+  row under it: under the video the moment (playback's, or the chart's under the pointer), each
+  part only where the trip has it (a trip without video: speed, power and consumption, from its
+  samples). Two rows, speed and gear, lamps and blind spot, a thermometer with Ext and Int and the 12 V battery (its
+  voltage in a battery's outline, red under 12 V); then power (kW, its mode under it, the icon
+  regen, electric or engine), consumption now (Instantâneo), and the battery and tank gauges
+  filling the rest, to the right. One line where the strip is 1300 px wide (the video or the map hidden on a big screen).
+  The clock is on the picture's corner, and in the strip while the video is hidden; under the map its colours, Velocidade, Elétrico, Combustível or Altitude on the left
+  (`TripKit.routeSegments`, ENERGIA's bands) and their legend on the right. **Vídeo** and
+  **Mapa** in the title's corner (or V and M) hide either, and the other takes the row; the choices
+  are kept in the browser. Then the chart across. The route stays in view as the map's box changes,
+  until it is moved by hand; the chart over time (`TripKit.energyChart`, ENERGIA's lines, with Estrada as a shade, and,
+  once the video's data is read, the clips' RPM, Tanque and Bateria, `TripKit.CHART_LINES`, on the
+  chart's clock: `chartClock`). Here it is drawn smooth (`drawChart`'s `smooth`, the PC's only: the
+  car keeps its steps): thin curves, the first two over a fading fill, a value held until the next
+  sample (`TripKit.smoothRuns`); the grid and the first two lines' scales, on the left and right edges
+  in their colours, at round values (`TripKit.niceTicks`). Hovering shows a dot on each line and a tip
+  with the time and the values there, and moves the car on the map; a click or a drag on the chart,
+  a click on the map, or dragging the car along the route (the video and the strip follow as it
+  moves; between two fixes far apart it goes along the line joining them), goes to that moment;
   refuels and charges as pins on the map. Below, **Dados da viagem**: the car's VIAGENS → DADOS
-  (VIAGEM four and three, COMBUSTÍVEL, ELÉTRICO, CUSTO, ANDROID AUTO), the same rows, groups and
+  (VIAGEM four and three, centred, COMBUSTÍVEL, ELÉTRICO, CUSTO, ANDROID AUTO), the same rows, groups and
   icons, with pt-BR decimals; then drawn here from the trip's own figures:
   - ABASTECIMENTOS E RECARGAS: what went in (L, or % of battery), the levels, and a refuel's cost.
-  - AJUSTES, the full width: the trip's clock as a bar coloured by energy mode (EV, EVP, HEV) with
+  - AJUSTES, beside CUSTO, half each: the trip's clock as a bar coloured by energy mode (EV, EVP, HEV) with
     the drive mode on it, then a row per setting with its share of the distance, km, km/L and
     kWh/100 km. Stretches with the same label are one row (`settingRuns`).
   - CIDADE E ESTRADA: a column each with distance, electric share, km/L, kWh/100 km and what was
@@ -80,34 +96,32 @@ The same trip from several sources is one trip: the copy with the most samples w
   used, refuelled from the stops) and ELÉTRICO (average, from the battery, recovered with its
   share, recharged). Not what only the car knows: the tank and panel readings, prices, WLTP.
   Electric km is capped at each trip's km, as the integration can edge past the odometer.
-- **The player**: the trip on one timeline, as on the car. The clips play back to back (a cloud
-  MP4's clips are one file, a stick's are one file each); between them the trip's samples go on
-  without video. The panel (speed, gear, power mode, consumption now, battery and tank, lamps, blind
-  spot, temperatures, 12 V), the chart with the car's chips (`TripKit.CHART_LINES`, the scrubber
-  too), and the map with the route coloured by the first chip and the car on it (a click goes to
-  that moment). The controls are on the picture, as in a video player: a big play button while
+- **The video**, on the trip page: the trip on one timeline, as on the car. The clips play back to
+  back (a cloud MP4's clips are one file, a stick's are one file each); between them the trip's
+  samples go on without video, and the chart marks the stretches with video. Playing moves the
+  chart's cursor, the moment and the car. Under the map's zoom two buttons: Centralizar no carro keeps the car in the middle (playing, seeking, hovering; not while the car is dragged; moving the map by hand turns it off), and Ver a rota inteira fits the route again. The controls are on the picture, as in a video player: a big play button while
   paused, a scrubber with the video stretches marked, then −10 s, play, +10 s, the time, 1× to
   8× and fullscreen; they hide 2.5 s into playback and come back on the mouse or a key. A click
-  on the picture plays or pauses, a double click goes fullscreen. Keys: Space, the arrows (10 s), F.
+  on the picture plays or pauses, a double click goes fullscreen. Keys: Space, the arrows (10 s), F, V and M (the video, the map).
 
 ## Layout
 
 One spacing (`--gap`, `--pad`) for every page, so cards, map, chart and video share their edges,
 and the pages take the window's width (up to 2400 px; the list 1800 px).
 
-| Width | List | Trip | Player |
-|---|---|---|---|
-| 1280 px and up | Totals and filters in a sticky column beside the trips | Title, figures, map and chart fill the first screen, map and chart side by side and the same height; the cards below on 4 columns (2 under 1400 px), VIAGEM and CIDADE E ESTRADA across two | From 1100 px: video and panel on top, chart and map below, fitting the window; the panel takes the video's height (the trip's totals at its foot) and scrolls inside if need be; on a very wide window the video stops at a height that leaves the chart 240 px |
-| Under 1200 px | Totals across the top | One column: map, then chart | Under 1100 px: one column, video, panel, chart, map |
-| Phone (under 600 px) | A trip on two lines: time and km, then the places and the video mark | Figures 2 by 2, cards in one column | Smaller controls on the picture |
+| Width | List | Trip |
+|---|---|---|
+| 1280 px and up | Totals and filters in a sticky column beside the trips | From 1100 px the video (about 55 %) and the map side by side, the moment and the map's colours under them; from 1100 px and 760 px tall the title, figures, those rows and the chart fit the window: with the video its shape sets the row (at most what leaves the chart 200 px) and the chart takes the rest, with the map alone the map takes the room and the chart stays short. The cards below on 4 columns (2 under 1400 px), VIAGEM and CIDADE E ESTRADA across two. From 1400 px the cards fill rows of twelfths: VIAGEM across in one line, COMBUSTÍVEL, ELÉTRICO and CUSTO by thirds, then halves, CIDADE E ESTRADA across when it would be alone |
+| Under 1200 px | Totals across the top | Under 1100 px one column: video, the moment, map, its colours, chart |
+| Phone (under 600 px) | A trip on two lines: time and km, then the places and the video mark | Figures 2 by 2, cards in one column, smaller controls on the picture and lamps |
 
-Checked headless at 390×844, 820×1180, 1280×720, 1366×768, 1920×1080 and 2560×1080: on the
-desktop sizes the player's and the trip page's edges meet to the pixel and the player has no scroll.
+Checked headless at 390×844, 1280×800, 1600×1000 and 1920×1080, with the video and without, and on
+a trip with none: no sideways scroll, and on the desktop sizes the top fits the window.
 
 ## Shared with the car
 
 The page is built on `tripKit.js`, as the car's screens are: the trip model, KPIs, route bands,
-the chart and its lines, and the player's panel rules. Moved there for this page, and read by the
+the chart and its lines, and the moment's rules (the car's player panel). Moved there for this page, and read by the
 car's player too: `PLAYER_LAMPS` and `PLAYER_ICONS` (the panel's lamp and gauge icons, one SVG
 source), `gearLabel`, `flowLabel`, `lampOn` and `playerKw` (battery kW from the pack's
 current and voltage, with the trip's own kW between clips). `addTlm` and `addTripPoints` are the
@@ -178,4 +192,4 @@ files in the cloud folder, never twice, gone with their video) and
 ## Not yet
 
 - Phones: the hosted page (trips-and-recordings, step 12).
-- Brake and turn marks on the player's chart (`RecordingTelemetry.events` has no web twin yet).
+- Brake and turn marks on the trip's chart (`RecordingTelemetry.events` has no web twin yet).
