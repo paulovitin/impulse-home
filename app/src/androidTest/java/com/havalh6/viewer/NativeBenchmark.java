@@ -108,6 +108,8 @@ public final class NativeBenchmark extends Instrumentation {
                 checkTextureProviders();
             } else if (requested.equals("textures")) {
                 check(home.scene.getRenderedFrameCount() > 0,"Missing textured model");
+            } else if (requested.equals("portref")) {
+                NativeCatalogSnapshots.capture(this, activity, home);
             } else if (requested.equals("transitions")) {
                 checkTransitions();
             } else if (requested.equals("desktopswipe")) {

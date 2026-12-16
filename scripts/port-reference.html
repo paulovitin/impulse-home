@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Port 1.0.3 para 1.0.4: referência visual</title>
+<meta name="claude:search" content="A side-by-side visual reference of a car launcher's widgets and popups: the web version on the left, the native version on the right, grouped by the part of the porting plan that owns each screen. Filter by theme and by what is still missing, and open any pair at full size. Like a visual regression or screenshot comparison report.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0f3,#0e1014);--panel:light-dark(#ffffff,#181b21);--ink:light-dark(#13161b,#eef1f5);--soft:light-dark(#5b636e,#98a1ad);--line:light-dark(#d9dde3,#262a32);--web:#e29208;--nat:#029eb6;--miss:#f52d05}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+.scroll{overflow-x:auto}html{scroll-padding-top:120px}
+header{background:#0b0d11;color:#eef1f5;padding:28px 16px 22px}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,46px);line-height:1.05;margin:0 0 10px;font-weight:700}
+header p{margin:0;max-width:70ch;color:#b7bfca}
+.stats{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:22px}
+.stats b{display:block;font-size:34px;line-height:1}
+.stats span{color:#98a1ad;font-size:14px}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:0;background:var(--panel);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--nat);outline-offset:2px}
+nav{display:flex;gap:6px;white-space:nowrap;flex:1}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+main{padding:8px 16px 60px}
+h2{font-size:24px;margin:34px 0 4px}
+h2 small{color:var(--soft);font-weight:400;font-size:15px;margin-left:8px}
+.note{color:var(--soft);font-size:15px;margin:0 0 4px}
+.legend{display:flex;gap:18px;font-size:14px;color:var(--soft);margin:0 0 6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.row{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.row h3{font-size:15px;font-weight:600;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tag{font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid currentColor}
+.tag.missing{color:var(--miss)}.tag.uncaptured,.tag.native{color:var(--soft)}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.side{border-top:3px solid var(--web);padding-top:8px}.side.b{border-color:var(--nat)}
+.side img{display:block;max-width:100%;height:auto;max-height:var(--h);border-radius:8px;cursor:zoom-in;margin:0 auto}
+.side .none{display:grid;place-items:center;min-height:120px;border:1px dashed var(--line);border-radius:8px;color:var(--soft);font-size:14px;text-align:center;padding:10px}
+.widget{--h:240px}.screen{--h:520px}
+dialog{max-width:min(1500px,96vw);width:100%;border:0;border-radius:14px;padding:16px;background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:#000b}
+dialog img{display:block;width:100%;height:auto;border-radius:8px}
+dialog .pair{gap:16px}
+dialog header{all:unset;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-weight:600}
+dialog button{font:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+footer{color:var(--soft);font-size:14px;max-width:70ch;margin:40px 0 0}
+@media(max-width:700px){.pair{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Port 1.0.3 para 1.0.4: referência visual</h1>
+  <p>Cada widget e popup da 1.0.3 (web) ao lado do mesmo na 1.0.4 (nativo), agrupados pela parte do plano que cuida dele. Use para conferir uma parte antes de marcá-la como feita.</p>
+  <div class="stats" id="stats"></div>
+</div></header>
+<div class="bar"><div class="wrap">
+  <div class="seg" role="group" aria-label="Tema dos widgets">
+    <button id="t-dark" aria-pressed="true">Escuro</button><button id="t-light" aria-pressed="false">Claro</button>
+  </div>
+  <div class="seg" role="group" aria-label="Mostrar">
+    <button id="s-all" aria-pressed="true">Tudo</button><button id="s-both" aria-pressed="false">Nos dois</button><button id="s-gap" aria-pressed="false">Faltando no nativo</button>
+  </div>
+  <nav class="scroll" id="nav" aria-label="Partes do plano"></nav>
+</div></div>
+<main class="wrap">
+  <div class="legend"><span><i style="background:var(--web)"></i>1.0.3 web, à esquerda</span><span><i style="background:var(--nat)"></i>1.0.4 nativo, à direita</span></div>
+  <div id="list"></div>
+  <footer id="foot"></footer>
+</main>
+<dialog id="zoom"><header><span id="z-name"></span><button id="z-close">Fechar</button></header><div class="pair" id="z-pair"></div></dialog>
+<script>
+{
+const D = /*DATA*/null;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const why = {missing: 'Ainda não existe no nativo', uncaptured: 'Ainda não capturado no nativo', native: 'Só no nativo'};
+const view = {theme: 'dark', show: 'all'};
+try { Object.assign(view, JSON.parse(localStorage.getItem('portref-view') || '{}')); } catch (e) {}
+const $ = (id) => document.getElementById(id);
+const anchor = (p) => 'p-' + p.replace(/\W/g, '-');
+const img = (side, r) => (side === 'a' ? r.state !== 'native' : r.state === 'both' || r.state === 'native')
+  ? `<img src="${side}/${esc(r.name)}.png" alt="${side === 'a' ? '1.0.3' : '1.0.4'}: ${esc(r.name)}" loading="lazy">`
+  : `<div class="none">${side === 'a' ? 'Não existe na 1.0.3' : why[r.state]}</div>`;
+const stat = (n, label) => `<div><b>${n}</b><span>${label}</span></div>`;
+
+function draw() {
+  const rows = D.rows.filter((r) => r.theme === view.theme
+    && (view.show === 'all' || (view.show === 'both' ? r.state === 'both' : r.state === 'missing' || r.state === 'uncaptured')));
+  const all = D.rows.filter((r) => r.theme === view.theme);
+  $('stats').innerHTML = stat(all.length, 'superfícies neste tema')
+    + stat(all.filter((r) => r.state === 'both').length, 'nos dois lados')
+    + stat(all.filter((r) => r.state === 'missing').length, 'ainda não existem no nativo')
+    + stat(all.filter((r) => r.state === 'uncaptured').length, 'ainda não capturadas no nativo');
+  const parts = D.parts.filter((p) => rows.some((r) => r.part === p.id));
+  $('nav').innerHTML = parts.map((p) => `<a href="#${anchor(p.id)}">${esc(p.id)} ${esc(p.title)}</a>`).join('');
+  $('list').innerHTML = parts.map((p) => {
+    const mine = rows.filter((r) => r.part === p.id);
+    return `<section id="${anchor(p.id)}"><h2>${esc(p.id)} · ${esc(p.title)}<small>${mine.length}</small></h2>`
+      + (p.note ? `<p class="note">${esc(p.note)}</p>` : '')
+      + mine.map((r) => `<article class="row ${r.kind}" data-name="${esc(r.name)}"><h3>${esc(r.name)}`
+        + (r.state === 'both' ? '' : `<span class="tag ${r.state}">${why[r.state]}</span>`) + `</h3>`
+        + `<div class="pair"><div class="side a">${img('a', r)}</div><div class="side b">${img('b', r)}</div></div></article>`).join('')
+      + `</section>`;
+  }).join('') || '<p>Nada para mostrar com estes filtros.</p>';
+  for (const [id, key, val] of [['t-dark','theme','dark'],['t-light','theme','light'],['s-all','show','all'],['s-both','show','both'],['s-gap','show','gap']])
+    $(id).setAttribute('aria-pressed', String(view[key] === val));
+  try { localStorage.setItem('portref-view', JSON.stringify(view)); } catch (e) {}
+}
+
+for (const [id, key, val] of [['t-dark','theme','dark'],['t-light','theme','light'],['s-all','show','all'],['s-both','show','both'],['s-gap','show','gap']])
+  $(id).addEventListener('click', () => { view[key] = val; draw(); });
+$('list').addEventListener('click', (e) => {
+  const row = e.target.closest('img') && e.target.closest('.row');
+  if (!row) return;
+  const r = D.rows.find((x) => x.name === row.dataset.name);
+  $('z-name').textContent = r.name;
+  $('z-pair').innerHTML = `<div class="side a">${img('a', r)}</div><div class="side b">${img('b', r)}</div>`;
+  $('zoom').showModal();
+});
+$('z-close').addEventListener('click', () => $('zoom').close());
+$('zoom').addEventListener('click', (e) => { if (e.target === $('zoom')) $('zoom').close(); });
+$('foot').textContent = `Capturado em ${D.made}, com sinais DEMO nos dois lados: números e gráficos mudam a cada captura, então compare layout, conteúdo e texto, não pixels. As células do quadro nativo têm outra proporção. Gerado por scripts/port-reference.mjs.`;
+draw();
+}
+</script>
+</body>
+</html>

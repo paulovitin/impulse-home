@@ -8,6 +8,7 @@ const file = '../app/src/androidTest/java/com/havalh6/viewer/NativeBenchmark.jav
 const source = readFileSync(new URL(file, import.meta.url), 'utf8');
 const modes = new Set([...source.matchAll(/requested\.equals\("(\w+)"\)/g)].map(match => match[1]));
 modes.delete('streakperf'); // A paired performance run has separate validation.
+modes.delete('portref'); // Screenshots for port-reference.mjs, not a check.
 const entries = Object.values(checks).flat();
 assert.equal(entries.length, new Set(entries).size);
 assert.deepEqual(new Set(entries), modes);
