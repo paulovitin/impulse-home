@@ -139,6 +139,17 @@ route on screen after 0.2-0.5 s / 0.8-1.6 s, streets after 0.2-0.5 s (tiles alre
 1.6-2.8 s, about 10 MB more page memory, no growth over repeated opens. Not measured: ENERGIA and
 the idle map open together, and the effect on app start-up.
 
+**On the native launcher (1.0.4).** The car's screens read trips through `TripKit.java`, the Java
+twin of the model and the rules in `tripKit.js`: `cost`, `kmPerL`, `kpis`, `model`, `sample`,
+`routeSegments` (and `band`, one point's band), the chart lines with their values, scales,
+odometer and ramp colours, `routeColors`, `consumptionNow`, `rangeKm`, `gearLabel`, `flowLabel`,
+`lampOn`, `clipKw` and `playerKw`. The drawing (`drawChart`, `smoothRuns`, `niceTicks`), the DADOS
+rows (`tripStats`, `citySplit`, `settingRows`, `statGroups`) and `energyChart` stay in the JS until
+a native screen needs them. Both are held to one set of cases: `scripts/trip-kit-vectors.mjs`
+writes `scripts/fixtures/trip-kit-vectors.json` from the JS (run it with `--write` after a
+deliberate change), `test-trip-kit.mjs` checks the file is current, and `TripKitTest` checks the
+Java gives the same and that the route map's bands (`NativeRouteMapData.band`) agree.
+
 ## Screens: car (1920×720)
 
 ### Gravações

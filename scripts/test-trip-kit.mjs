@@ -1,17 +1,17 @@
 /*
  * tripKit.js: the shared trip model, KPIs and route bands (docs/features/trips-and-recordings.md,
- * "Shared pieces"). Runs the file as the car does (a classic script, no transform), holds the
- * route bands to ENERGIA's own _energyRouteSegments until ENERGIA reads them from here, and
- * proves the ENERGIA sums now come from TripKit.
+ * "Shared pieces"). Runs the file as the PC viewer does (a classic script, no transform), and
+ * checks that scripts/fixtures/trip-kit-vectors.json is what it gives today: TripKitTest holds
+ * the car's TripKit.java to the same file.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { build, encode, VECTORS } from './trip-kit-vectors.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const KIT_SRC = readFileSync(resolve(root, 'tripKit.js'), 'utf8');
-const HTML = readFileSync(resolve(root, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 
 // As the page loads it: a classic script that sets window.TripKit (no module object in scope).
 // eslint-disable-next-line no-new-func
@@ -23,20 +23,6 @@ assert.ok(K && typeof K.model === 'function', 'tripKit.js sets window.TripKit');
 for (const [re, what] of [[/\?\./, 'optional chaining'], [/\?\?/, 'nullish coalescing'], [/\bglobalThis\b/, 'globalThis'], [/class\s+\w/, 'classes']]) {
   assert.ok(!re.test(KIT_SRC.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), `tripKit.js must not use ${what}`);
 }
-
-function methodText(html, name) {
-  const start = html.indexOf(`  ${name}(`);
-  if (start < 0) throw new Error(`missing ${name}()`);
-  const brace = html.indexOf('{', start);
-  let depth = 0;
-  for (let i = brace; i < html.length; i++) {
-    if (html[i] === '{') depth++;
-    if (html[i] === '}' && --depth === 0) return html.slice(start, i + 1).trim();
-  }
-  throw new Error(`unterminated ${name}()`);
-}
-// eslint-disable-next-line no-new-func
-const lift = (name) => new Function(`return function ${methodText(HTML, name)}`)();
 
 const H = 3600000;
 const T0 = Date.UTC(2026, 11, 5, 14, 20, 35);
@@ -69,18 +55,12 @@ check('KPIs: no price is no cost; one price missing is NaN for its part, 0 in th
   assert.ok(Number.isNaN(K.kmPerL({ km: 3, fuelL: 0.04 })), 'no km/L under 0.05 L');
 });
 
-check('ENERGIA reads its cost and total km/L from TripKit', () => {
-  globalThis.TripKit = K;
-  try {
-    const self = { _energyPriceAt: (kind) => (kind === 'fuel' ? 6.29 : 0.9), _energyFuelBasis: () => 'total' };
-    const cost = lift('_energyTripCost').call(self, trip);
-    assert.deepEqual(cost, K.cost(trip, 6.29, 0.9));
-    assert.equal(lift('_energyTripKmPerL').call(self, trip), K.kmPerL(trip));
-    assert.ok(/TripKit\.cost\(/.test(methodText(HTML, '_energyTripCost')), 'no second copy of the sum');
-    assert.ok(/<script src="\.\/tripKit\.js"><\/script>/.test(HTML), 'the page loads tripKit.js');
-    assert.ok(HTML.indexOf('tripKit.js') < HTML.indexOf('<script type="text/x-dc"'), 'before the component script');
-  } finally {
-    delete globalThis.TripKit;
+check('the shared cases are what tripKit.js gives (rewrite: node scripts/trip-kit-vectors.mjs --write)', () => {
+  const cases = build(K);
+  assert.equal(readFileSync(VECTORS, 'utf8').replace(/\r\n/g, '\n'), encode(cases));
+  const fns = new Set(cases.map((c) => c.fn));
+  for (const fn of ['cost', 'kmPerL', 'kpis', 'model', 'sample', 'routeSegments', 'chartValue', 'chartSeries', 'chartScale', 'odometer', 'rampColor', 'routeColors', 'consumptionNow', 'rangeKm', 'gearLabel', 'flowLabel', 'lampOn', 'clipKw']) {
+    assert.ok(fns.has(fn), `a case for ${fn}`);
   }
 });
 
@@ -131,23 +111,16 @@ check('model: a clip past the trip ends is clipped to the trip', () => {
   assert.deepEqual(m.video, [[T0, T0 + 30000]]);
 });
 
-check('route bands match ENERGIA\'s _energyRouteSegments for every metric and unit', () => {
-  const old = lift('_energyRouteSegments');
-  const route = [];
-  for (let i = 0; i < 80; i++) {
-    route.push([-22.9 - i * 1e-3, -43.1, (i * 7) % 130, i % 9 === 0 ? -5 : (i % 13 === 0 ? null : (i * 3) % 60), i % 11 === 0 ? 4 : (i % 7 === 0 ? 0 : 1), (i * 1.3) % 15, i % 17 === 0 ? null : 100 + i, T0 + i * 1000, i % 20 < 10 ? 0 : 1]);
-  }
-  route.splice(40, 0, [null, null]);
-  const units = [null, { fuel: 'kml', ev: 'kwh100' }, { fuel: 'l100', ev: 'kmkwh' }];
-  for (const metric of ['speed', 'ev', 'fuel', 'alt', 'road']) {
-    for (const u of units) {
-      assert.deepEqual(K.routeSegments(route, metric, u), old.call({}, route, metric, u), `${metric} ${JSON.stringify(u)}`);
-    }
-    assert.deepEqual(K.routeSegments([], metric, null), old.call({}, [], metric, null), `${metric} empty`);
-  }
-  const flat = route.map((p) => (p[0] == null ? p : p.slice(0, 6).concat([50, p[7], null])));
-  assert.deepEqual(K.routeSegments(flat, 'alt', null), old.call({}, flat, 'alt', null), 'flat altitude');
-  assert.deepEqual(K.routeSegments(flat, 'road', null), old.call({}, flat, 'road', null), 'no road class');
+check('route bands: every metric splits on its thresholds, a hole or a gap ends a run', () => {
+  const r = (kmh, kw, mode, rate, alt, road) => [-22.9, -43.1, kmh, kw, mode, rate, alt, T0, road];
+  const bands = (route, metric, u) => K.routeSegments(route, metric, u).segments.map((sg) => sg.cls);
+  assert.deepEqual(bands([r(10), r(29.9), r(30), r(89), r(110)], 'speed'), ['b0', 'b1', 'b2', 'b4']);
+  assert.deepEqual(bands([r(50, 1), r(50, -1), r(9, 5), r(100, 9.9), r(100, 35)], 'ev'), ['b0', 'none', 'b1', 'b4']);
+  assert.deepEqual(bands([r(50, 0, 1, 4), r(50, 0, 4, null), r(50, 0, 0, 3), r(50, 0, 1, 12)], 'fuel'), ['b3', 'b4'], 'engine off is a gap, idle b3');
+  assert.deepEqual(bands([r(0, 0, 0, 0, 100), r(0, 0, 0, 0, 102), r(0, 0, 0, 0, 101)], 'alt'), ['b2'], 'under 5 m is flat');
+  assert.deepEqual(bands([r(0, 0, 0, 0, 0, 0), r(0, 0, 0, 0, 0, 1), [null, null], r(0, 0, 0, 0, 0, null)], 'road'), ['b3']);
+  assert.equal(K.routeSegments([r(0)], 'road').legend[0].label, 'sem dados de via');
+  assert.equal(K.routeSegments([], 'fuel', { fuel: 'l100' }).legend[3].label, '> 12 L/100');
 });
 
 // Mutants: each must be caught by the checks above.
@@ -176,6 +149,7 @@ check('trip chart: chip values, scales, distance, map colours', () => {
   const sc = { lo: 0, hi: 120 };
   assert.notEqual(K.rampColor(L('spd'), 10, sc), K.rampColor(L('spd'), 110, sc));
   assert.equal(K.rampColor(L('kw'), -5, { lo: -30, hi: 50 }), L('kw').ramp[0]);
+  assert.equal(K.rampColor(L('kw'), null, { lo: -30, hi: 50 }), '', 'no value is not 0');
   assert.notEqual(K.rampColor(L('kw'), 2, { lo: -30, hi: 50 }), L('kw').ramp[0], 'a little draw is not regen');
   const route = [{ t: 0, lon: 1, lat: 1 }, { t: 1000, lon: 2, lat: 1 }, { t: 2000, lon: 3, lat: 1 }, { t: 3000, lon: 4, lat: 1 }];
   const pieces = K.routeColors(route, L('spd'), { t: [0, 2000], v: [10, 110] }, sc);

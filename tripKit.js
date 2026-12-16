@@ -769,7 +769,8 @@
 
   /** The colour for a value on a line's ramp, {@code k} in 0..1 of its scale; '' when unknown. */
   function rampColor(def, v, scale) {
-    if (!isFinite(v)) return '';
+    // null is no value (valueAt of an empty line), not 0.
+    if (v == null || !isFinite(v)) return '';
     var k = (v - scale.lo) / ((scale.hi - scale.lo) || 1);
     if (def.zero && v < 0) return def.ramp[0];
     if (def.zero) k = scale.hi > 0 ? v / scale.hi : 0;

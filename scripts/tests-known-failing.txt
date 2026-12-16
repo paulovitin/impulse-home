@@ -11,6 +11,5 @@ test-range-burn-forecast.mjs
 test-range-burn-series.mjs
 test-tire-pressure-format.mjs
 test-widget-menu.mjs
-# The PC trip viewer's own checks also hold the car's page to the same TripKit.
-test-trip-kit.mjs
+# The PC trip viewer's own checks also read the car's page; they leave with part 1.6.
 test-trip-viewer.mjs
