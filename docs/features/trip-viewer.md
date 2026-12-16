@@ -59,11 +59,20 @@ The same trip from several sources is one trip: the copy with the most samples w
   time moving, fuel with km/L and L/100 km, electric share with kWh and kWh/100 km) from
   `TripKit.kpis`; the route on the map coloured by Velocidade, Elétrico, Combustível or Altitude
   (`TripKit.routeSegments`, ENERGIA's bands); the chart over time (`TripKit.energyChart`, ENERGIA's
-  lines, with Estrada as a shade), whose cursor shows the time and the values there and moves the
-  car on the map; refuels and charges. Below, **Dados da viagem**: the car's VIAGENS → DADOS
-  (VIAGEM, COMBUSTÍVEL, ELÉTRICO, ANDROID AUTO, AJUSTES, CIDADE E ESTRADA), the same rows, groups
-  and icons, with pt-BR decimals. No CUSTO: the export carries no prices. PARADAS needs the
-  export's `stopCount` (below), so a video sent before it shows "—".
+  lines, with Estrada as a shade, the first two lines' scales on the left and right edges in their
+  colours), whose cursor shows the time and the values there and moves the car on the map;
+  refuels and charges as pins on the map. Below, **Dados da viagem**: the car's VIAGENS → DADOS
+  (VIAGEM four and three, COMBUSTÍVEL, ELÉTRICO, CUSTO, ANDROID AUTO), the same rows, groups and
+  icons, with pt-BR decimals; then drawn here from the trip's own figures:
+  - ABASTECIMENTOS E RECARGAS: what went in (L, or % of battery), the levels, and a refuel's cost.
+  - AJUSTES, the full width: the trip's clock as a bar coloured by energy mode (EV, EVP, HEV) with
+    the drive mode on it, then a row per setting with its share of the distance, km, km/L and
+    kWh/100 km. Stretches with the same label are one row (`settingRuns`).
+  - CIDADE E ESTRADA: a column each with distance, electric share, km/L, kWh/100 km and what was
+    used; "poucos dados" once on a side under 2 km (the rates need 2, `TripKit.citySplit`).
+  CUSTO uses prices kept in this browser, typed in the card (R$/L, R$/kWh), until then the car's
+  defaults (`TripKit.DEFAULT_PRICES`): the export carries no prices, since the car keeps its own in
+  the page. PARADAS needs the export's `stopCount` (below), so a video sent before it shows "—".
 - **Histórico**: the car's HISTÓRICO over the trips opened here. 7 dias, 30 dias (a bar a day), 12
   meses, Tudo (a bar a month), each bar electric km over combustion km; the change against the
   period before (distance, km/L, kWh/100 km); then DISTÂNCIA (total, electric with its share,

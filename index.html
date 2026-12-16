@@ -11626,6 +11626,8 @@ const H6_ENERGY_SPECS = {
   phev34: { label: 'H6 PHEV34', batteryKwh: 34, tankL: 55, evRangeKm: 170 },
   gt: { label: 'H6 GT PHEV', batteryKwh: 34, tankL: 55, evRangeKm: 170 },
 };
+// TripKit.DEFAULT_PRICES for the PC trip viewer is the same (test-trip-viewer.mjs keeps them so): the
+// page's own, since its tests run it without tripKit.js.
 const H6_DEFAULT_ENERGY_PRICES = {
   fuel: 6.29,
   kwh: 0.95,

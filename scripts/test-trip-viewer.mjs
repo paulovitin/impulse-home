@@ -151,6 +151,45 @@ assert.ok(PAGE.includes('K.playerKw(d)') && PAGE.includes('K.addTlm(d, c.tlm') &
 ran++;
 console.log('ok - the car player and the viewer share the panel rules');
 
+// The trip page's own figures: the chart's scales, AJUSTES as a timeline, a refuel's facts.
+{
+  const helpers = "const n1 = (v, d = 1) => (isFinite(v) ? Number(v).toFixed(d).replace('.', ',') : '–');\n"
+    + "const n0 = (v) => (isFinite(v) ? Math.round(v).toLocaleString('pt-BR') : '–');\n"
+    + "const money = (v) => (isFinite(v) ? 'R$ ' + n1(v, 2) : '—');\n";
+  const fns = new Function(helpers + [take('function axisTicks'), take('function settingRuns'), take('function settingSpans'), take('function stopFacts')].join('\n')
+    + '\nreturn { axisTicks, settingRuns, settingSpans, stopFacts };')();
+  assert.deepEqual(fns.axisTicks(0, 80), ['80', '60', '40', '20', '0'], 'the grid lines, top first');
+  assert.deepEqual(fns.axisTicks(-60, 60), ['60', '30', '0', '-30', '-60']);
+  assert.deepEqual(fns.axisTicks(0, 4), ['4,0', '3,0', '2,0', '1,0', '0,0'], 'a small range keeps a decimal');
+  const segs = [
+    { t: 0, endT: 600000, label: 'Normal · EVP', powerMode: 1, km: 8, fuelL: 0.4, kwhOut: 1, kwhIn: 0.2, driveMs: 1 },
+    { t: 600000, endT: 700000, label: 'Normal · EVP', powerMode: 1, km: 0, fuelL: 0, kwhOut: 0, kwhIn: 0, driveMs: 1 },
+    { t: 700000, endT: 1000000, label: 'Eco · EV', powerMode: 3, km: 2, fuelL: 0, kwhOut: 0.3, kwhIn: 0.1, driveMs: 1, kmPerL: null, kwhPer100Km: 10 },
+  ];
+  const runs = fns.settingRuns(segs);
+  assert.equal(runs.length, 2, 'one label, one row');
+  assert.equal(runs[0].km, 8);
+  assert.equal(runs[0].endT, 700000, 'the joined stretch ends where its last part did');
+  assert.equal(runs[0].kmPerL, 20);
+  assert.equal(Math.round(runs[0].kwhPer100Km), 10);
+  assert.equal(runs[1].kmPerL, null, 'no fuel, no rate');
+  assert.equal(segs[0].km, 8, 'the trip itself is left as it was');
+  const spans = fns.settingSpans({ startMs: 0, endMs: 1000000, settingSegments: segs });
+  assert.deepEqual(spans.map((x) => [x.drive, x.power, Math.round(x.from), Math.round(x.width)]), [['Normal', 'pw-evp', 0, 70], ['Eco', 'pw-ev', 70, 30]]);
+  assert.deepEqual(fns.stopFacts({ kind: 'refuel', amount: 30, before: 10, after: 90 }, 6), { charge: false, what: '+30,0 L', levels: '10% → 90%', cost: 'R$ 180,00' });
+  assert.deepEqual(fns.stopFacts({ kind: 'charge', amount: 45, before: 20, after: 65 }, 6), { charge: true, what: '+45%', levels: '20% → 65%', cost: '' });
+  assert.equal(fns.stopFacts({ kind: 'refuel' }, 6).what, 'Abastecimento');
+  // Wired: the car's groups without the two drawn here, the price editor in CUSTO, the stops on the map.
+  assert.ok(PAGE.includes('Object.assign({}, STAT_FORMAT, { settings: null, split: null })'), 'AJUSTES and CIDADE E ESTRADA are drawn once');
+  assert.ok(PAGE.includes('[stopsList(t), settingsCard(t), splitCard(t)]') && PAGE.includes('{ cost: priceEditor(paintCards) }'));
+  assert.ok(PAGE.includes('map.setStops(') && PAGE.includes('K.cost(t, p.fuel, p.kwh)'));
+  const carPrices = /const H6_DEFAULT_ENERGY_PRICES = \{\s*fuel: ([\d.]+),\s*kwh: ([\d.]+),\s*\};/.exec(HTML);
+  assert.ok(carPrices, 'the car\'s default prices');
+  assert.deepEqual(K.DEFAULT_PRICES, { fuel: Number(carPrices[1]), kwh: Number(carPrices[2]) }, 'the viewer costs trips at the car\'s default prices');
+  ran++;
+  console.log('ok - the trip page: scales, settings timeline, refuels and cost');
+}
+
 // A sync app's "Impulse Viagens (1).html" reads "viagens (1).js" beside it: the page's own loader, run.
 {
   const m = /<script>\s*(\/\/ A sync app[\s\S]*?)<\/script>/.exec(PAGE);

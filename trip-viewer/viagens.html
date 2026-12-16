@@ -208,6 +208,47 @@
   .stat .row.wide { grid-column: 1 / -1; }
   .stat .bar { height: 6px; border-radius: 3px; margin-bottom: 12px; }
   .stat .insight { margin-top: 12px; color: var(--text-2); font-size: 13px; }
+  /* VIAGEM's seven figures: four, then three. */
+  .stat.g-trip .rows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 700px) { .stat.g-trip .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat .row b .cost { margin-left: 8px; font-weight: 500; color: var(--muted); font-size: 13px; }
+  .stat.g-cost { border-left-color: #c9a227; }
+  .prices { display: flex; flex-wrap: wrap; gap: 8px 14px; color: var(--muted); }
+  .prices .price { display: inline-flex; align-items: center; gap: 6px; }
+  .prices svg { width: 16px; height: 16px; fill: var(--muted); }
+  .prices input { width: 72px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+  /* AJUSTES: the trip's clock as a bar, coloured by energy mode; a row per stretch under it. */
+  .stat.g-settings { grid-column: 1 / -1; border-left-color: #7fb3ff; }
+  .timeline { position: relative; height: 26px; border-radius: 6px; background: rgba(255,255,255,.06); overflow: hidden; margin-bottom: 14px; }
+  .timeline i { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font: 600 12px/1 inherit; font-style: normal; color: #0d1218; white-space: nowrap; overflow: hidden; box-shadow: inset -1px 0 0 rgba(13,18,24,.6); }
+  .pw-ev { background: var(--accent); } .pw-hev { background: #EF9F27; } .pw-evp { background: #7fb3ff; } .pw-none { background: rgba(255,255,255,.25); }
+  .setrows { display: grid; gap: 10px; }
+  .setrow { display: grid; grid-template-columns: 12px minmax(150px, 1.3fr) minmax(80px, 1fr) repeat(3, minmax(110px, auto)); gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+  .setrow .sw { width: 12px; height: 12px; border-radius: 3px; }
+  .setrow .lbl { font-weight: 600; }
+  .setrow .meter { height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .setrow .meter i { display: block; height: 100%; }
+  .setrow .fig { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+  .setrow .fig svg { width: 16px; height: 16px; fill: var(--muted); flex: none; }
+  @media (max-width: 900px) { .setrow { grid-template-columns: 12px 1fr 1fr; } .setrow .fig { grid-column: auto; } }
+  /* CIDADE E ESTRADA: a column each. */
+  .sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+  @media (max-width: 700px) { .sides { grid-template-columns: minmax(0, 1fr); } }
+  .sidehead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+  .sidehead i { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+  .sp-col.city .sidehead i { background: #9ccc3d; } .sp-col.road .sidehead i { background: #f2994a; }
+  .sidehead span { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sidehead .few { margin-left: auto; color: var(--muted); font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
+  .sides .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The map's refuels and charges. */
+  .pin { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 2px solid #0d1218; }
+  .pin.fuel { background: #EF9F27; } .pin.charge { background: var(--accent); }
+  .pin svg { width: 15px; height: 15px; fill: #0d1218; }
+  /* The chart's scales, over its edges. */
+  .chart .ax { position: absolute; top: 0; bottom: 0; pointer-events: none; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .chart .ax.l { left: 4px; } .chart .ax.r { right: 4px; }
+  .chart .ax span { position: absolute; transform: translateY(-50%); white-space: nowrap; text-shadow: 0 0 3px #0d1218, 0 0 3px #0d1218, 0 0 2px #0d1218; }
+  .chart .ax.l span { left: 0; } .chart .ax.r span { right: 0; }
   h2.sect { margin: calc(var(--gap) * 1.5) 0 0; font-size: 14px; font-weight: 600; color: var(--muted); }
   .tabs { display: flex; gap: 6px; margin-bottom: var(--gap); }
   .tabs a { padding: 7px 16px; border-radius: 10px; border: 1px solid var(--line); color: var(--text); text-decoration: none; font-weight: 600; font-size: 14px; letter-spacing: .03em; }
@@ -595,6 +636,16 @@ function routeThumb(t, labelled) {
 const fuelRate = (v) => n1(v) + ' km/L';
 const evRate = (v) => n1(v) + ' kWh/100 km';
 const kmText = (v) => (v != null && isFinite(Number(v)) ? n1(Number(v)) + ' km' : '—');
+/** The prices trips are costed at here: the car's defaults until changed on a trip page (kept in this browser). */
+const PRICES_KEY = 'impulse-viewer-prices';
+function prices() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(PRICES_KEY) || 'null'); } catch (e) { v = null; }
+  const own = (k) => (v && Number(v[k]) > 0 ? Number(v[k]) : K.DEFAULT_PRICES[k]);
+  return { fuel: own('fuel'), kwh: own('kwh') };
+}
+const money = (v) => (isFinite(v) ? 'R$ ' + n1(v, 2) : '—');
+
 const STAT_FORMAT = {
   fixed: (v, d) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }),
   km: kmText,
@@ -604,6 +655,8 @@ const STAT_FORMAT = {
   pct: (v) => (v != null && isFinite(Number(v)) ? Math.round(Number(v) * 100) + '%' : '—'),
   settings: (segments) => K.settingRows(segments, { km: kmText, fuel: fuelRate, ev: evRate }),
   split: (city, road) => K.citySplit(city, road, { kmPerL: K.kmPerL, fuel: fuelRate, ev: evRate }),
+  money,
+  cost: (t) => { const p = prices(); return K.cost(t, p.fuel, p.kwh); },
 };
 
 /** One of the car's stat icons (TripKit.STAT_ICONS: filled 24x24 paths). */
@@ -805,17 +858,24 @@ function tripPage(t) {
   top.append(el('div', { cls: 'grid2' },
     el('div', { cls: 'box' }, el('h2', {}, 'Trajeto'), mChips, mapBox, legend),
     el('div', { cls: 'box' }, el('h2', {}, 'Ao longo da viagem'), cChips, readout, chart.box)));
-  // The car's DADOS (VIAGENS on the car): the same rows, groups and icons, from TripKit.
-  const cards = statCards(K.statGroups(K.tripStats(
-    // An export lists the refuels and charges under 'stops' and keeps the count of halts as stopCount.
-    Object.assign({}, t, { stops: t.stopCount != null ? t.stopCount : null }),
-    { stops: Array.isArray(t.stops) ? t.stops : [], settingSegments: t.settingSegments }, STAT_FORMAT)));
-  const stopsCard = stopsList(t);
-  if (stopsCard) cards.append(stopsCard);
-  view.append(el('h2', { cls: 'sect' }, 'Dados da viagem'), cards);
+  // The car's DADOS (VIAGENS on the car): the same rows, groups and icons, from TripKit. AJUSTES and
+  // CIDADE E ESTRADA are drawn here from the trip's own figures: a timeline, and two columns.
+  const cardsBox = el('div');
+  const paintCards = () => {
+    const cards = statCards(K.statGroups(K.tripStats(
+      // An export lists the refuels and charges under 'stops' and keeps the count of halts as stopCount.
+      Object.assign({}, t, { stops: t.stopCount != null ? t.stopCount : null }),
+      { stops: Array.isArray(t.stops) ? t.stops : [], settingSegments: t.settingSegments },
+      Object.assign({}, STAT_FORMAT, { settings: null, split: null }))), { cost: priceEditor(paintCards) });
+    cards.append(...[stopsList(t), settingsCard(t), splitCard(t)].filter(Boolean));
+    cardsBox.replaceChildren(cards);
+  };
+  paintCards();
+  view.append(el('h2', { cls: 'sect' }, 'Dados da viagem'), cardsBox);
 
   const rows = routeRows(t);
   const map = tripMap(mapBox, rows.map((r) => [Number(r[1]), Number(r[0])]));
+  if (map) map.setStops(Array.isArray(t.stops) ? t.stops : []);
   const paintMap = () => {
     mChips.replaceChildren(...metrics.map(([id, label]) => el('button', { type: 'button', cls: metric === id ? 'on' : '', on: { click: () => { metric = id; paintMap(); } } }, label)));
     const seg = K.routeSegments(rows, metric, UNITS);
@@ -853,24 +913,160 @@ function tripPage(t) {
   return () => { window.removeEventListener('resize', resize); if (map) map.remove(); };
 }
 
-/** The trip's refuels and charges, as one more card beside the car's groups. */
+/** Pure: a refuel or charge as shown: what went in, the level before and after, and, for fuel, what it cost. */
+function stopFacts(s, fuelPrice) {
+  const charge = s.kind === 'charge';
+  const amount = Number(s.amount);
+  const has = isFinite(amount) && amount > 0;
+  return {
+    charge,
+    what: has ? (charge ? '+' + n0(amount) + '%' : '+' + n1(amount, 1) + ' L') : (charge ? 'Recarga' : 'Abastecimento'),
+    levels: isFinite(s.before) && isFinite(s.after) && s.before != null && s.after != null ? n0(s.before) + '% → ' + n0(s.after) + '%' : '',
+    cost: !charge && has && fuelPrice > 0 ? money(amount * fuelPrice) : '',
+  };
+}
+
+/** The trip's refuels and charges, as one more card beside the car's groups (and pins on the map). */
 function stopsList(t) {
   const stops = Array.isArray(t.stops) ? t.stops : [];
   if (!stops.length) return null;
+  const p = prices();
   return el('section', { cls: 'stat g-stops' }, el('h3', {}, 'ABASTECIMENTOS E RECARGAS'),
-    el('div', { cls: 'rows' }, stops.map((s) => el('div', { cls: 'row' },
-      statSvg(s.kind === 'charge' ? K.STAT_ICONS.plug : K.STAT_ICONS.fuel),
-      el('div', {}, el('b', {}, timeOf(s.t)),
-        el('small', {}, (s.kind === 'charge' ? 'Recarga' : s.kind === 'refuel' ? 'Abastecimento' : s.kind) +
-          (isFinite(s.before) && isFinite(s.after) ? ' · ' + n0(s.before) + '% → ' + n0(s.after) + '%' : '')))))));
+    el('div', { cls: 'rows' }, stops.map((s) => {
+      const x = stopFacts(s, p.fuel);
+      return el('div', { cls: 'row stop' },
+        statSvg(x.charge ? K.STAT_ICONS.plug : K.STAT_ICONS.fuel),
+        el('div', {}, el('b', {}, x.what, x.cost ? el('span', { cls: 'cost' }, x.cost) : null),
+          el('small', {}, [timeOf(s.t), x.levels].filter(Boolean).join(' · '))));
+    })));
+}
+
+/** The prices the CUSTO card uses, changed in place (fuel R$/L, energy R$/kWh). */
+function priceEditor(onChange) {
+  const p = prices();
+  const field = (icon, key, unit) => el('label', { cls: 'price', title: unit },
+    statSvg(icon),
+    el('input', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal', value: String(p[key]), 'aria-label': unit, on: { change: (ev) => {
+      let v = null;
+      try { v = JSON.parse(localStorage.getItem(PRICES_KEY) || 'null'); } catch (e) { v = null; }
+      const q = Object.assign({}, v || {}, { [key]: Number(ev.target.value) > 0 ? Number(ev.target.value) : null });
+      try { localStorage.setItem(PRICES_KEY, JSON.stringify(q)); } catch (e) { /* private window: this page only */ }
+      onChange();
+    } } }),
+    el('small', {}, unit));
+  return el('div', { cls: 'prices' }, field(K.STAT_ICONS.fuel, 'fuel', 'R$/L'), field(K.STAT_ICONS.bolt, 'kwh', 'R$/kWh'));
+}
+
+/**
+ * Pure: a trip's stretches joined where the label is the same (a change the label does not show,
+ * the reserve outside HEV say), with their rates again as TripSetting.Segment makes them.
+ */
+function settingRuns(segments) {
+  const out = [];
+  (segments || []).forEach((g) => {
+    const last = out[out.length - 1];
+    if (last && last.label === g.label) {
+      ['km', 'kwhOut', 'kwhIn', 'fuelL', 'evKm', 'driveMs', 'idleMs'].forEach((k) => { last[k] = (Number(last[k]) || 0) + (Number(g[k]) || 0); });
+      last.endT = g.endT;
+      last.kwhPer100Km = last.km >= 0.1 ? (last.kwhOut - last.kwhIn) * 100 / last.km : null;
+      last.kmPerL = last.fuelL >= 0.05 ? last.km / last.fuelL : null;
+    } else {
+      out.push(Object.assign({}, g));
+    }
+  });
+  return out;
+}
+
+/** Pure: a setting's stretches on the trip's clock: [{label, drive, power, from, width}] in % of the trip. */
+function settingSpans(t) {
+  const all = settingRuns(t.settingSegments);
+  const segs = all.filter((g) => Number(g.km) >= 0.05 || Number(g.driveMs) > 0);
+  const start = Number(t.startMs), end = Number(t.endMs);
+  if (!segs.length || !(end > start)) return [];
+  return segs.map((g) => {
+    const i = all.indexOf(g);
+    const from = Math.max(start, Number(g.t) || start);
+    const to = Math.min(end, Number(g.endT) || (all[i + 1] ? Number(all[i + 1].t) : end));
+    const label = String(g.label || '');
+    return {
+      g, label,
+      drive: label.split(' · ')[0] || '—',
+      power: 'pw-' + (g.powerMode === 3 ? 'ev' : g.powerMode === 1 ? 'evp' : g.powerMode === 0 ? 'hev' : 'none'),
+      from: (from - start) * 100 / (end - start),
+      width: Math.max(0, (to - from) * 100 / (end - start)),
+    };
+  }).filter((x) => x.width > 0 || Number(x.g.km) >= 0.05);
+}
+
+/** AJUSTES: the drive and energy modes along the trip, then what each stretch drove and used. */
+function settingsCard(t) {
+  const spans = settingSpans(t);
+  if (!spans.length) return null;
+  const km = (t.settingSegments || []).reduce((a, g) => a + (Number(g.km) || 0), 0);
+  return el('section', { cls: 'stat g-settings' }, el('h3', {}, 'AJUSTES'),
+    el('div', { cls: 'timeline' }, spans.map((x) => el('i', { cls: x.power, title: x.label, style: 'left:' + x.from.toFixed(2) + '%;width:' + x.width.toFixed(2) + '%' },
+      x.width >= 8 ? x.drive : ''))),
+    el('div', { cls: 'setrows' }, spans.map((x) => {
+      const g = x.g;
+      const share = km > 0 ? Number(g.km) / km : 0;
+      return el('div', { cls: 'setrow' },
+        el('span', { cls: 'sw ' + x.power }),
+        el('b', { cls: 'lbl' }, x.label),
+        el('span', { cls: 'meter' }, el('i', { cls: x.power, style: 'width:' + (share * 100).toFixed(1) + '%' })),
+        el('span', { cls: 'fig' }, statSvg(K.STAT_ICONS.dist), kmText(g.km)),
+        el('span', { cls: 'fig' }, statSvg(K.STAT_ICONS.fuel), Number(g.fuelL) >= 0.05 && isFinite(g.kmPerL) && g.kmPerL != null ? fuelRate(g.kmPerL) : '—'),
+        el('span', { cls: 'fig' }, statSvg(K.STAT_ICONS.bolt), g.kwhPer100Km != null && isFinite(g.kwhPer100Km) ? evRate(g.kwhPer100Km) : '—'));
+    })));
+}
+
+/** Pure: one side of CIDADE E ESTRADA as figures, from the recorder's bucket. Rates need 2 km (TripKit.citySplit). */
+function splitSide(b, side) {
+  const km = Number(b.km) || 0;
+  const kwh = (Number(b.kwhOut) || 0) - (Number(b.kwhIn) || 0);
+  const kmPerL = side.enough ? K.kmPerL({ km, evKm: Number(b.evKm) || 0, fuelL: Number(b.fuelL) || 0 }) : NaN;
+  return [
+    [K.STAT_ICONS.dist, kmText(km), 'Distância'],
+    [K.STAT_ICONS.pie, isFinite(side.evPct) ? side.evPct + '%' : '—', 'Elétrico'],
+    [K.STAT_ICONS.fuel, isFinite(kmPerL) ? fuelRate(kmPerL) : '—', 'Combustível'],
+    [K.STAT_ICONS.bolt, side.enough && km > 0 ? evRate(kwh * 100 / km) : '—', 'Energia'],
+    [K.STAT_ICONS.fuel, n1(Number(b.fuelL) || 0, 2) + ' L', 'Usado'],
+    [K.STAT_ICONS.battery, n1(Math.max(0, kwh), 2) + ' kWh', 'Usado'],
+  ];
+}
+
+/** CIDADE E ESTRADA: a column each, the same figures side by side; "poucos dados" once where under 2 km. */
+function splitCard(t) {
+  const sp = t.city && t.road ? K.citySplit(t.city, t.road, { kmPerL: K.kmPerL, fuel: fuelRate, ev: evRate }) : null;
+  if (!sp) return null;
+  const col = (name, cls, b, side) => el('div', { cls: 'sp-col ' + cls },
+    el('div', { cls: 'sidehead' }, el('i'), el('b', {}, name), el('span', {}, isFinite(side.pct) ? side.pct + '%' : ''),
+      side.enough ? null : el('small', { cls: 'few' }, 'poucos dados')),
+    el('div', { cls: 'rows' }, splitSide(b, side).map(([icon, v, cap]) => el('div', { cls: 'row' }, statSvg(icon),
+      el('div', {}, el('b', {}, v), el('small', {}, cap))))));
+  return el('section', { cls: 'stat g-split' }, el('h3', {}, 'CIDADE E ESTRADA'),
+    el('div', { cls: 'bar', style: sp.bar }),
+    el('div', { cls: 'sides' }, col('Cidade', 'city', t.city, sp.city), col('Estrada', 'road', t.road, sp.road)),
+    sp.insight ? el('div', { cls: 'insight' }, sp.insight) : null);
 }
 
 // ── The chart: TripKit.drawChart on a canvas, with a cursor ──────────────────
 
+/** Pure: the values at the chart's five grid lines, top first, as short text. */
+function axisTicks(lo, hi) {
+  const span = Math.abs(hi - lo);
+  const d = span >= 20 ? 0 : span >= 2 ? 1 : 2;
+  return [0, 1, 2, 3, 4].map((g) => {
+    const v = hi - (hi - lo) * g / 4;
+    return n1(Math.abs(v) < 1e-9 ? 0 : v, d);
+  });
+}
+
 function chartBox() {
   const canvas = el('canvas');
   const cursor = el('div', { cls: 'cursor', style: 'display:none' });
-  const box = el('div', { cls: 'chart' }, canvas, cursor);
+  // The first two lines' scales, each in its colour: the left edge and the right.
+  const axes = [el('div', { cls: 'ax l' }), el('div', { cls: 'ax r' })];
+  const box = el('div', { cls: 'chart' }, canvas, ...axes, cursor);
   let last = null;
   let pointFn = null;
   const draw = (o) => {
@@ -881,6 +1077,13 @@ function chartBox() {
     if (canvas.width !== W) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;
     K.drawChart(canvas.getContext('2d'), Object.assign({ W, H, dpr: d }, o));
+    // drawChart's plot: 8 px from the top, 10 from the bottom, the grid at its quarters.
+    const top = 8, bot = box.clientHeight - 10;
+    axes.forEach((ax, n) => {
+      const L = (o.lines || [])[n];
+      ax.replaceChildren(...(L && L.scale ? axisTicks(L.scale.lo, L.scale.hi).map((v, g) =>
+        el('span', { style: 'top:' + (top + (bot - top) * g / 4).toFixed(1) + 'px;color:' + L.def.color }, v)) : []));
+    });
   };
   const xOf = (ev) => Math.max(0, Math.min(1, (ev.clientX - box.getBoundingClientRect().left) / Math.max(1, box.clientWidth)));
   box.addEventListener('pointermove', (ev) => { if (pointFn) pointFn(xOf(ev), ev.buttons === 1); });
@@ -950,6 +1153,14 @@ function tripMap(box, coords) {
       if (heading != null && isFinite(heading)) car.setRotation(heading);
     },
     follow(lonLat) { if (lonLat) map.easeTo({ center: lonLat, duration: 400 }); },
+    /** The refuels and charges where they happened. */
+    setStops(stops) {
+      stops.filter((s) => isFinite(Number(s.lat)) && isFinite(Number(s.lon)) && (Number(s.lat) || Number(s.lon))).forEach((s) => {
+        const pin = el('div', { cls: 'pin ' + (s.kind === 'charge' ? 'charge' : 'fuel'), title: (s.kind === 'charge' ? 'Recarga' : 'Abastecimento') + ' ' + timeOf(s.t) });
+        pin.append(statSvg(s.kind === 'charge' ? K.STAT_ICONS.plug : K.STAT_ICONS.fuel));
+        new maplibregl.Marker({ element: pin }).setLngLat([Number(s.lon), Number(s.lat)]).addTo(map);
+      });
+    },
     remove() { map.remove(); },
   };
 }

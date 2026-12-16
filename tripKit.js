@@ -20,6 +20,9 @@
 
   // ── KPIs ─────────────────────────────────────────────────────────────────
 
+  /** The prices a trip is costed at until the driver sets their own (R$/L, R$/kWh): the car's H6_DEFAULT_ENERGY_PRICES, for the PC viewer. */
+  var DEFAULT_PRICES = { fuel: 6.29, kwh: 0.95 };
+
   /**
    * What the trip cost at the prices then: {fuel, ev, total, perKm}, or null with no price at all.
    * A missing price reads as NaN for its part and 0 in the total, as ENERGIA always showed it.
@@ -967,6 +970,7 @@
     drawChart: drawChart,
     CHANNELS: CHANNELS,
     cost: cost,
+    DEFAULT_PRICES: DEFAULT_PRICES,
     kmPerL: kmPerL,
     kpis: kpis,
     model: model,
