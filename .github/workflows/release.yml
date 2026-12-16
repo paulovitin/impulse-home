@@ -14,6 +14,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # The signing key and the cloud keys live in this environment, which accepts v* tags only;
+    # only admins may create those tags (RELEASING.md, step 3).
+    environment: release
     steps:
       - uses: actions/checkout@v4
         with:
