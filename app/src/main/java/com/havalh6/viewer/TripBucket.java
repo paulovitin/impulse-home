@@ -42,6 +42,11 @@ final class TripBucket {
         return out;
     }
 
+    /** Nothing driven in it yet: the checkpoint leaves it out, and a missing one reads back empty. */
+    boolean isEmpty() {
+        return km == 0 && ms == 0 && fuelL == 0 && kwhOut == 0 && kwhIn == 0 && evKm == 0 && iceKm == 0;
+    }
+
     String encode() {
         return km + "," + ms + "," + fuelL + "," + kwhOut + "," + kwhIn + "," + evKm + "," + iceKm;
     }

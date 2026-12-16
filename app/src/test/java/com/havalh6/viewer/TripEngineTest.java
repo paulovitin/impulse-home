@@ -127,6 +127,24 @@ public class TripEngineTest {
         assertEquals(s.city.encode(), saved.city.encode());
         assertEquals(s.speedBins[5].encode(), saved.speedBins[5].encode());
         assertTrue(saved.road.km > 0);
+        // Every bin comes back the same, the ones left out of the text included.
+        for (int i = 0; i < TripBucket.BINS; i++) {
+            assertEquals("bin" + i, s.speedBins[i].encode(), saved.speedBins[i].encode());
+        }
+    }
+
+    @Test
+    public void emptyGroupsStayOutOfTheCheckpoint() {
+        signal(TripEngine.KEY_READY, "1", T0);
+        signal(TripEngine.KEY_SPEED, "60", T0);
+        cruise(60, T0, 120_000, 0);
+        String saved = engine.checkpoint();
+        // 60 km/h fills bin 3 only.
+        assertTrue(saved.contains("\nbin3="));
+        for (int i = 0; i < TripBucket.BINS; i++) {
+            if (i != 3) assertFalse("bin" + i, saved.contains("\nbin" + i + "="));
+        }
+        assertTrue(TripState.decode(saved).speedBins[0].isEmpty());
     }
 
     @Test

@@ -117,9 +117,10 @@ final class TripState {
         put(b, "kwhIn", kwhIn);
         put(b, "fuelL", fuelL);
         put(b, "maxKmh", maxKmh);
-        put(b, "city", city.encode());
-        put(b, "road", road.encode());
-        for (int i = 0; i < speedBins.length; i++) put(b, "bin" + i, speedBins[i].encode());
+        // Most speed bins stay empty in a trip; writing them every 15 s doubled the checkpoint.
+        putBucket(b, "city", city);
+        putBucket(b, "road", road);
+        for (int i = 0; i < speedBins.length; i++) putBucket(b, "bin" + i, speedBins[i]);
         put(b, "stops", stops);
         put(b, "wasMoving", wasMoving ? 1 : 0);
         put(b, "harshAccel", harshAccel);
@@ -227,5 +228,9 @@ final class TripState {
 
     private static void put(StringBuilder b, String key, Object value) {
         b.append(key).append('=').append(String.valueOf(value).replace('\n', ' ')).append('\n');
+    }
+
+    private static void putBucket(StringBuilder b, String key, TripBucket bucket) {
+        if (!bucket.isEmpty()) put(b, key, bucket.encode());
     }
 }
