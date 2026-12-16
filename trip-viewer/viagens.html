@@ -39,7 +39,6 @@
   header .status { color: var(--muted); font-size: 13px; }
   main { padding: var(--top) var(--pad) 40px; max-width: 2400px; margin: 0 auto; }
   main.page-list { max-width: 1800px; }
-  main.page-player { padding-bottom: var(--top); }
   .muted { color: var(--muted); }
   .note { padding: 18px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); }
   .note b { color: var(--text); }
@@ -64,7 +63,7 @@
   .tile small { display: block; color: var(--muted); font-size: 12px; line-height: 1.3; }
   .tile b { font-size: 22px; line-height: 1.2; font-weight: 600; }
   .tile .sub { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
-  .tile b, .trip .num, .trip .when, .panel .speed, .gauge b, .readout, .legend, .day .sum { font-variant-numeric: tabular-nums; }
+  .tile b, .trip .num, .trip .when, .gauge b, .legend, .day .sum { font-variant-numeric: tabular-nums; }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--gap); }
   .day { display: flex; justify-content: space-between; margin: 18px 0 6px; color: var(--muted); font-size: 13px; }
   .trip { display: grid; grid-template-columns: 88px 64px minmax(0, 1fr) repeat(4, 88px) 72px; gap: 14px; align-items: center; margin: 0 0 6px; padding: 8px 12px;
@@ -83,19 +82,90 @@
   .thumbs .city { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 6px 3px; border-radius: 0 0 8px 8px; font-size: 10.5px; line-height: 1.1; color: var(--text-2);
     background: linear-gradient(transparent, rgba(13,18,24,.92) 55%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
   .cam { justify-self: end; color: var(--video); background: var(--video-bg); border-radius: 999px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
-  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); }
   .box { background: var(--card); border-radius: 14px; padding: 14px 16px; min-width: 0; }
-  /* A trip: title, figures, then map and chart filling the rest of the first screen, side by side
-     and the same height; the cards follow below. */
+  /* A trip: title and figures; the video with its moment under it and the map with its colours
+     under it, side by side (either alone when the other is hidden, or there is no video); the chart
+     across; the cards below. Below 1100 px one column. On a desktop the top fits the window: with
+     the video, its shape sets the row and the chart takes the rest; with the map alone, the map
+     takes the room and the chart stays short. */
   .tp-top { display: flex; flex-direction: column; gap: var(--gap); }
   .tp-top > .head, .tp-top > .kpis { margin: 0; }
-  .tp-top .grid2 { flex: 1; min-height: 0; }
-  .grid2 .box { display: flex; flex-direction: column; min-height: 0; }
-  .grid2 .box .map { flex: 1; height: auto; min-height: 260px; }
-  .grid2 .box .chart { flex: 1; min-height: 220px; }
-  @media (min-width: 1200px) {
-    .tp-top { height: var(--fill); min-height: 600px; }
+  .media { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); grid-template-areas: "screen" "strip" "map" "foot"; }
+  .media > .screen { grid-area: screen; } .media > .strip { grid-area: strip; } .media > .map { grid-area: map; height: clamp(300px, 55vh, 480px); } .media > .mapfoot { grid-area: foot; }
+  .media.novideo > .screen, .media.nomap > .map, .media.nomap > .mapfoot { display: none; }
+  .media.novideo { grid-template-areas: "map" "foot" "strip"; }
+  .media.nomap { grid-template-areas: "screen" "strip"; }
+  .media.novideo.nomap { grid-template-areas: "strip"; }
+  .mapfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 16px; }
+  .mapfoot .chips, .mapfoot .legend { margin: 0; }
+  .mapfoot .legend { justify-content: flex-end; }
+  .chartbox { display: flex; flex-direction: column; min-height: 0; }
+  .chartbox .chart { height: clamp(200px, 30vh, 300px); }
+  .toggles { display: flex; gap: 6px; }
+  .toggles .tog { display: inline-flex; align-items: center; gap: 6px; }
+  .toggles .tog svg { width: 18px; height: 18px; fill: currentColor; }
+  @media (min-width: 1100px) {
+    .media { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: "screen map" "strip foot"; }
+    .media.novideo, .media.nomap { grid-template-columns: minmax(0, 1fr); }
+    .media:not(.novideo):not(.nomap) > .map { height: auto; min-height: 220px; }
   }
+  @media (min-width: 1100px) and (min-height: 760px) {
+    .tp-top { height: var(--fill); min-height: 640px; }
+    .tp-top .media { flex: none; }
+    /* What the title, figures, the moment and a 200 px chart leave; the picture keeps its shape inside. */
+    .tp-top .media > .screen { max-height: max(240px, calc(var(--fill) - 620px)); }
+    .tp-top .chartbox { flex: 1; }
+    .tp-top .chartbox .chart { flex: 1; height: auto; min-height: 140px; }
+    .tp-top.novideo:not(.nomap) .media { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr) auto auto; }
+    .tp-top.novideo:not(.nomap) .media > .map { height: auto; min-height: 200px; }
+    .tp-top.novideo:not(.nomap) .chartbox { flex: none; }
+    .tp-top.novideo:not(.nomap) .chartbox .chart { flex: none; height: clamp(180px, 22vh, 260px); }
+  }
+  /* The moment: playback's, or the chart's under the pointer. Only what the trip has is shown. */
+  .strip { padding: 10px 16px; font-variant-numeric: tabular-nums; container-type: inline-size; }
+  .strip .s-in { display: grid; gap: 10px; }
+  .strip .s-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; }
+  /* Wide enough: one line, speed, energy, lamps, cabin. */
+  @container (min-width: 1300px) {
+    .strip .s-in { display: flex; align-items: center; gap: 10px 28px; }
+    .strip .s-row { display: contents; }
+    .strip .clk { order: 0; } .strip .s-speed { order: 1; } .strip .s-fig { order: 2; } .strip .s-gauges { order: 3; flex: 0 1 420px; }
+    .strip .lamps { order: 4; } .strip .s-env { order: 5; }
+  }
+  /* The clock is on the picture while the video shows. */
+  .media:not(.novideo) .strip .clk { display: none; }
+  .screen .vclk { position: absolute; top: 10px; left: 12px; z-index: 1; padding: 3px 8px; border-radius: 6px; background: rgba(13,18,24,.62); color: #fff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .strip .s-env { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+  /* The 12 V battery: its voltage inside a battery's outline. */
+  .v12 { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 58px; height: 22px; padding: 0 6px; margin-right: 4px; border: 1.5px solid var(--text-2); border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .v12::after { content: ''; position: absolute; right: -5px; top: 6px; width: 3px; height: 7px; border-radius: 0 2px 2px 0; background: var(--text-2); }
+  .v12.low { border-color: #E24B4A; color: #E24B4A; } .v12.low::after { background: #E24B4A; }
+  .strip [hidden] { display: none !important; }
+  .strip .clk { color: var(--muted); font-size: 13px; font-weight: 600; min-width: 44px; }
+  .strip .s-speed { display: flex; align-items: baseline; gap: 6px; }
+  .strip .s-speed .v { font-size: 34px; font-weight: 300; line-height: 1; min-width: 2.2ch; text-align: right; }
+  .strip .s-speed small { color: var(--muted); }
+  .strip .gear { font-size: 22px; font-weight: 600; color: var(--accent); margin-left: 8px; }
+  .strip .s-fig { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+  .car { cursor: grab; } .car:active { cursor: grabbing; }
+  .strip .s-fig .ic svg { width: 20px; height: 20px; fill: var(--text-2); display: block; }
+  .strip .s-fig .val { display: block; font-weight: 600; font-size: 15px; }
+  .strip .s-fig .cap { display: block; color: var(--muted); font-size: 12px; }
+  .strip .s-gauges { flex: 1; display: flex; justify-content: flex-end; gap: 24px; min-width: 260px; }
+  .strip .gauge { flex: 1; max-width: 260px; margin: 0; }
+  .strip .lamps { margin: 0; flex-wrap: wrap; }
+  .strip .lamps span { flex: none; width: 36px; height: 30px; }
+  /* Narrow (under the video on a small desktop): the first row still on one line. */
+  @container (max-width: 760px) {
+    .strip .s-row { gap: 10px 16px; }
+    .strip .lamps { gap: 3px; } .strip .lamps span { width: 28px; height: 28px; }
+    .strip .s-env { gap: 10px; }
+  }
+  @media (max-width: 600px) { .strip .s-row { gap: 10px 18px; } .strip .lamps span { width: 30px; height: 28px; } .strip .s-fig { min-width: 0; } }
+  .strip .s-temp { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; }
+  .strip .s-temp svg { width: 20px; height: 20px; margin-right: -4px; }
+  .strip .s-temp small { color: var(--muted); font-size: 11px; margin-right: 4px; }
+  .strip .s-temp b { font-weight: 600; }
   .box h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); }
   .head { display: flex; align-items: center; gap: 12px; margin-bottom: var(--gap); }
   .head h2 { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 600; }
@@ -120,33 +190,19 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .chips button { padding: 4px 10px; font-size: 13px; }
   .chips button i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
-  .readout { font-size: 13px; color: var(--muted); min-height: 18px; margin-bottom: 4px; }
   .hint { font-size: 12px; color: var(--faint); margin-top: 6px; }
   .chart { position: relative; height: 200px; cursor: crosshair; border-radius: 6px; }
   .chart canvas { width: 100%; height: 100%; display: block; }
-  .cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; }
+  .cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.75); pointer-events: none; }
+  .chart .dots i { position: absolute; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px #0d1218; pointer-events: none; }
+  .chart .tip { position: absolute; top: 6px; z-index: 2; pointer-events: none; min-width: 150px; padding: 8px 10px; border-radius: 8px;
+    background: rgba(13,18,24,.94); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.45); font-size: 12px; display: grid; gap: 4px; }
+  .chart .tip[hidden] { display: none; }
+  .chart .tip .when { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .chart .tip div { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+  .chart .tip div i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .chart .tip div b { margin-left: auto; padding-left: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
   .stops div { padding: 6px 0; border-bottom: 1px solid var(--line); }
-  /* The player: video and panel on top, chart and map below, their edges lined up; on a desktop the
-     whole of it fits the window. Below 1100 px it is one column. */
-  .player { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "screen" "panel" "chartbox" "map"; }
-  .player > .screen { grid-area: screen; } .player > .panel { grid-area: panel; }
-  .player > .chartbox { grid-area: chartbox; display: flex; flex-direction: column; min-height: 0; }
-  .player > .chartbox .chart { flex: 1; min-height: 200px; }
-  .player > .map { grid-area: map; height: 320px; }
-  @media (min-width: 1100px) {
-    .player { height: var(--fill); min-height: 560px; grid-template-columns: minmax(0, 1fr) clamp(320px, 25vw, 500px);
-      grid-template-rows: auto minmax(240px, 1fr); grid-template-areas: "screen panel" "chartbox map"; }
-    /* The panel takes the video's height, never sets it: its content scrolls inside if need be. */
-    .player > .panel { position: relative; padding: 0; }
-    .player > .panel > .in { position: absolute; inset: 0; padding: 14px 16px; overflow: auto; display: flex; flex-direction: column; }
-    .player > .panel .trip-sum { display: grid; }
-    .player > .map { height: auto; }
-    .player > .chartbox .chart { min-height: 120px; }
-    /* A very wide window would make the video taller than the window: it stops at a height that
-       leaves the chart its room, and the picture keeps its shape inside. */
-    .player > .screen { max-height: calc(var(--fill) - 240px - var(--gap)); }
-  }
   .screen { position: relative; background: #000; border-radius: 14px; overflow: hidden; aspect-ratio: 2.44; width: 100%; }
   .screen video { width: 100%; height: 100%; display: block; object-fit: contain; }
   .screen .gap { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--muted); padding: 20px; }
@@ -169,14 +225,6 @@
   .ov .bar svg { width: 22px; height: 22px; fill: #fff; display: block; }
   .ov .bar .time { margin-left: 6px; font-size: 13px; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.85); }
   .ov .bar .grow { flex: 1; }
-  /* The trip's totals at the foot of the panel, where the panel is as tall as the video. */
-  .player .trip-sum { display: none; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
-  .trip-sum small { display: block; color: var(--muted); font-size: 12px; }
-  .trip-sum b { font-weight: 600; font-variant-numeric: tabular-nums; }
-  .panel .speed { font-size: clamp(44px, 4.2vw, 64px); font-weight: 300; line-height: 1; }
-  .panel .speed small { font-size: 18px; color: var(--muted); margin-left: 6px; }
-  .panel .gear { float: right; font-size: 36px; font-weight: 600; color: var(--accent); }
-  .panel .mode { color: var(--muted); margin: 6px 0 12px; }
   .gauge { display: grid; grid-template-columns: 20px 1fr 48px; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; }
   .gauge span { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
   .gauge span i { display: block; height: 100%; width: 0; }
@@ -186,7 +234,9 @@
   .lamps span.on { opacity: 1; }
   .lamps svg { width: 22px; height: 22px; }
   .gauge svg { width: 20px; height: 20px; }
-  .follow { position: absolute; top: 8px; right: 8px; z-index: 2; padding: 4px 10px; font-size: 13px; }
+  .maptool { display: grid !important; place-items: center; }
+  .maptool svg { width: 16px; height: 16px; fill: none; stroke: #c9d1d9; stroke-width: 2; stroke-linecap: round; }
+  .maptool.on { background: #1D9E75 !important; } .maptool.on svg { stroke: #fff; }
   .car { width: 22px; height: 22px; }
   /* The car's DADOS and HISTÓRICO cards: a group per card, each figure with its icon and caption. */
   /* Four columns on a desktop, two below 1400 px, one on a phone; the groups with many figures span
@@ -210,6 +260,7 @@
   .stat .insight { margin-top: 12px; color: var(--text-2); font-size: 13px; }
   /* VIAGEM's seven figures: four, then three. */
   .stat.g-trip .rows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stat.g-trip .row { justify-content: center; }
   @media (max-width: 700px) { .stat.g-trip .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .stat .row b .cost { margin-left: 8px; font-weight: 500; color: var(--muted); font-size: 13px; }
   .stat.g-cost { border-left-color: #c9a227; }
@@ -218,12 +269,14 @@
   .prices svg { width: 16px; height: 16px; fill: var(--muted); }
   .prices input { width: 72px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
   /* AJUSTES: the trip's clock as a bar, coloured by energy mode; a row per stretch under it. */
-  .stat.g-settings { grid-column: 1 / -1; border-left-color: #7fb3ff; }
+  /* CUSTO and AJUSTES side by side, half each. */
+  .stat.g-settings, .stat.g-cost { grid-column: span 2; }
+  .stat.g-settings { border-left-color: #7fb3ff; }
   .timeline { position: relative; height: 26px; border-radius: 6px; background: rgba(255,255,255,.06); overflow: hidden; margin-bottom: 14px; }
   .timeline i { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font: 600 12px/1 inherit; font-style: normal; color: #0d1218; white-space: nowrap; overflow: hidden; box-shadow: inset -1px 0 0 rgba(13,18,24,.6); }
   .pw-ev { background: var(--accent); } .pw-hev { background: #EF9F27; } .pw-evp { background: #7fb3ff; } .pw-none { background: rgba(255,255,255,.25); }
   .setrows { display: grid; gap: 10px; }
-  .setrow { display: grid; grid-template-columns: 12px minmax(150px, 1.3fr) minmax(80px, 1fr) repeat(3, minmax(110px, auto)); gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+  .setrow { display: grid; grid-template-columns: 12px minmax(110px, 1.2fr) minmax(50px, 1fr) repeat(3, auto); gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
   .setrow .sw { width: 12px; height: 12px; border-radius: 3px; }
   .setrow .lbl { font-weight: 600; }
   .setrow .meter { height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
@@ -240,6 +293,9 @@
   .sidehead span { color: var(--muted); font-variant-numeric: tabular-nums; }
   .sidehead .few { margin-left: auto; color: var(--muted); font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
   .sides .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Across the page: three figures a row on each side. */
+  .stat.g-split { container-type: inline-size; }
+  @container (min-width: 1100px) { .sides .rows { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   /* The map's refuels and charges. */
   .pin { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 2px solid #0d1218; }
   .pin.fuel { background: #EF9F27; } .pin.charge { background: var(--accent); }
@@ -262,10 +318,16 @@
   .hbars .lab { height: 18px; margin-top: 6px; font-size: 11px; color: var(--muted); }
   .compare { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; color: var(--text-2); font-size: 13px; }
   .compare b { font-weight: 600; } .compare .up { color: var(--danger-text); } .compare .down { color: var(--accent); }
-  @media (max-width: 1199px) {
-    .grid2 { grid-template-columns: minmax(0, 1fr); }
-    .grid2 .box .map { min-height: 0; height: clamp(300px, 55vh, 480px); flex: none; }
-    .grid2 .box .chart { min-height: 0; height: clamp(220px, 40vh, 340px); flex: none; }
+  /* A big screen: the cards in full rows of twelfths: VIAGEM across, then fuel, electric and cost
+     by thirds, then halves. */
+  @media (min-width: 1400px) {
+    .stats:not(.auto) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    .stats:not(.auto) > .stat { grid-column: span 6; }
+    .stats:not(.auto) > .stat.g-trip { grid-column: 1 / -1; }
+    .stat.g-trip .rows { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .stats:not(.auto) > .stat.g-fuel, .stats:not(.auto) > .stat.g-ev, .stats:not(.auto) > .stat.g-cost { grid-column: span 4; }
+    /* With one of ANDROID AUTO and the refuels, CIDADE E ESTRADA takes the last row alone. */
+    .stats:has(> .g-guide):not(:has(> .g-stops)) > .g-split, .stats:has(> .g-stops):not(:has(> .g-guide)) > .g-split { grid-column: 1 / -1; }
   }
   @media (max-width: 900px) {
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -517,8 +579,7 @@ function route(notes) {
   view.replaceChildren();
   view.className = '';
   if (notes && notes.length) view.append(el('p', { cls: 'note' }, notes.join(' · ')));
-  if (trip && m[1] === 'video' && store.videos.has(trip.startMs)) leave = playerPage(trip);
-  else if (trip) leave = tripPage(trip);
+  if (trip) leave = tripPage(trip, m[1] === 'video');
   else if (hist) historyPage(hist[1] || histRange);
   else listPage();
   window.scrollTo(0, 0);
@@ -824,18 +885,77 @@ function routeRows(t) {
   return (t.points || []).map((p) => [p[1], p[2], p[4], p[5], p[6], p[7], p[3], p[0], null]);
 }
 
-function tripPage(t) {
+/** Pure: the chart's clock (from its first sample) and the trip's (from its start), both ways; null for a chart drawn by sample. */
+function chartClock(lines, start) {
+  if (!lines.timed) return null;
+  const off = Number(lines.start) - Number(start);
+  return { toTrip: (rel) => rel + off, toChart: (T) => T - off };
+}
+
+/** Pure: a series on the trip's clock, on the chart's. */
+const onChartClock = (s, clk) => ({ t: s.t.map((x) => clk.toChart(x)), v: s.v });
+
+/** Whether the trip page shows its video and its map: the last choice, shown at first. */
+/** [lon, lat] on the route at trip time T, between its two fixes; null off the route. */
+function routeAt(route, T) {
+  if (!route || !route.length || T < route[0].t || T > route[route.length - 1].t) return null;
+  let lo = 0, hi = route.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (route[m].t <= T) lo = m; else hi = m; }
+  const a = route[lo], b = route[hi];
+  const f = b.t > a.t ? (T - a.t) / (b.t - a.t) : 0;
+  return [a.lon + (b.lon - a.lon) * f, a.lat + (b.lat - a.lat) * f];
+}
+/** The moment on the route nearest a point: along each stretch, not only at its fixes. Given near
+ *  (a drag), of the stretches about as close (within 1.5 times, or some 25 m) the one nearest that moment wins,
+ *  so a road driven twice does not jump to the other pass. */
+function routeNearest(route, lon, lat, near) {
+  if (!route || !route.length) return null;
+  const k = Math.cos(lat * Math.PI / 180);
+  let best = { t: route[0].t }, bd = Infinity;
+  const hits = [];
+  for (let i = 0; i < route.length; i++) {
+    const a = route[i], b = route[i + 1] || a;
+    const ax = (b.lon - a.lon) * k, ay = b.lat - a.lat, len = ax * ax + ay * ay;
+    const px = (lon - a.lon) * k, py = lat - a.lat;
+    const f = len ? Math.max(0, Math.min(1, (px * ax + py * ay) / len)) : 0;
+    const dd = (px - ax * f) ** 2 + (py - ay * f) ** 2;
+    const t = a.t + (b.t - a.t) * f;
+    if (near != null) hits.push([dd, t]);
+    if (dd < bd) { bd = dd; best = { t }; }
+  }
+  if (near == null) return best;
+  const tol = Math.max(bd * 2.25, bd + 5e-8);
+  hits.forEach(([dd, t]) => { if (dd <= tol && Math.abs(t - near) < Math.abs(best.t - near)) best = { t }; });
+  return best;
+}
+const VIDEO_KEY = 'impulse-viewer-video';
+const MAP_KEY = 'impulse-viewer-map';
+
+/**
+ * A trip: its video and the map in a row (the map alone when the video is hidden or there is
+ * none), the moment under them (playback's, or the chart's under the pointer), the chart across,
+ * then the car's DADOS. The clips play on one timeline, the trip's own data where there is no video.
+ */
+function tripPage(t, wantVideo) {
   setTitle(shortDay(t.startMs) + ' ' + timeOf(t.startMs));
   const k = K.kpis(t);
-  const v = store.videos.has(t.startMs);
+  const start = Number(t.startMs);
+  const total = Math.max(1, Number(t.endMs) - start);
+  const hasVideo = store.videos.has(t.startMs);
+  let videoOn = hasVideo && (wantVideo || localStorage.getItem(VIDEO_KEY) !== '0');
+  let mapOn = localStorage.getItem(MAP_KEY) !== '0';
   const odo = isFinite(Number(t.odoEnd)) ? n0(t.odoEnd) + ' km no hodômetro' : '';
   const top = el('div', { cls: 'tp-top' });
   view.append(top);
+  const svgIcon = (d) => { const x = el('span'); x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; return x.firstChild; };
+  const toggle = (path, label, title) => el('button', { type: 'button', cls: 'tog', title, 'aria-pressed': 'false' }, svgIcon(path), label);
+  const videoBtn = hasVideo ? toggle('M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z', 'Vídeo', 'Mostrar ou esconder o vídeo (V)') : null;
+  const mapBtn = toggle('M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5a.5.5 0 0 0 .5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5a.5.5 0 0 0-.5-.5zM15 19l-6-2.11V5l6 2.11z', 'Mapa', 'Mostrar ou esconder o mapa (M)');
   top.append(el('div', { cls: 'head' },
     el('div', { cls: 'grow' },
       el('h2', {}, placesOf(t) || dayOf(t.startMs)),
       el('div', { cls: 'meta' }, [cityOf(t), dayOf(t.startMs), timeOf(t.startMs) + (t.endMs ? '–' + timeOf(t.endMs) : ''), odo].filter(Boolean).join(' · '))),
-    v ? el('button', { type: 'button', cls: 'on', on: { click: () => { location.hash = '#/video/' + t.startMs; } } }, '▶ Vídeo da viagem') : null));
+    el('div', { cls: 'toggles' }, videoBtn, mapBtn)));
   const sub = (label, value, extra) => el('div', { cls: 'tile' }, el('small', {}, label), el('b', {}, value), extra ? el('span', { cls: 'sub' }, extra) : null);
   const kwh = Number(k.kwhOut) - Number(k.kwhIn);
   top.append(el('div', { cls: 'kpis' },
@@ -845,19 +965,68 @@ function tripPage(t) {
     sub('Elétrico', isFinite(k.evShare) ? n0(k.evShare * 100) + '% · ' + n1(k.evKm) + ' km' : '–',
       [isFinite(kwh) ? n1(kwh, 2) + ' kWh' : '', isFinite(k.kwhPer100) ? n1(k.kwhPer100) + ' kWh/100 km' : ''].filter(Boolean).join(' · '))));
 
+  // The video, with its controls on the picture.
+  const video = el('video', { playsinline: true, preload: 'auto' });
+  video.muted = true;
+  const gapNote = el('div', { cls: 'gap' }, 'Carregando…');
+  const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z';
+  const playBtn = el('button', { type: 'button', title: 'Reproduzir (espaço)', 'aria-label': 'Reproduzir' }, svgIcon(PLAY));
+  const bigBtn = el('button', { type: 'button', cls: 'big', 'aria-label': 'Reproduzir' }, svgIcon(PLAY));
+  const time = el('span', { cls: 'time' }, '0:00 / ' + clock(total));
+  const rateBtn = el('button', { type: 'button', title: 'Velocidade de reprodução' }, '1×');
+  const scrubFill = el('u'), scrubKnob = el('s');
+  const scrub = el('div', { cls: 'scrub', title: 'Ir para', role: 'slider', 'aria-label': 'Posição na viagem' }, el('i'));
+  const fsBtn = el('button', { type: 'button', title: 'Tela cheia (F)', 'aria-label': 'Tela cheia' }, svgIcon('M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z'));
+  const overlay = el('div', { cls: 'ov' }, bigBtn, scrub,
+    el('div', { cls: 'bar' },
+      el('button', { type: 'button', title: 'Voltar 10 s (←)', 'aria-label': 'Voltar 10 segundos', on: { click: () => seek(P.t - 10000) } }, '−10'),
+      playBtn,
+      el('button', { type: 'button', title: 'Avançar 10 s (→)', 'aria-label': 'Avançar 10 segundos', on: { click: () => seek(P.t + 10000) } }, '+10'),
+      time, el('span', { cls: 'grow' }), rateBtn, fsBtn));
+  // The moment played, on the picture's corner.
+  const vclk = el('span', { cls: 'vclk' }, timeOf(start));
+  const screen = el('div', { cls: 'screen ingap' }, video, vclk, gapNote, overlay);
+
   const mapBox = el('div', { cls: 'map' });
   const legend = el('div', { cls: 'legend' });
   let metric = 'speed';
   const metrics = [['speed', 'Velocidade'], ['ev', 'Elétrico'], ['fuel', 'Combustível'], ['alt', 'Altitude']];
   const mChips = el('div', { cls: 'chips' });
+
+  // The moment: speed, gear, mode, consumption, battery and tank, the lamps and the temperatures.
+  const r = {};
+  const mk = (id, cls, text) => (r[id] = el('span', { cls }, text));
+  /** One of the car's icons (TripKit), as an SVG element: the markup is the kit's own, never trip data. */
+  const icon = (path, color) => { const d = el('span'); d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>'; return d.firstChild; };
+  const gauge = (id, label) => (r[id + 'Box'] = el('div', { cls: 'gauge', title: label, 'aria-label': label }, icon(K.PLAYER_ICONS[id], '#b8c2cc'), el('span', {}, r[id + 'Bar'] = el('i')), r[id] = el('b', {}, '–')));
+  // Two rows, the driving and the cabin, then the energy; one line where the strip is wide enough.
+  const strip = el('div', { cls: 'box strip', 'aria-label': 'O momento' }, el('div', { cls: 's-in' },
+    el('div', { cls: 's-row' },
+      mk('clk', 'clk', timeOf(start)),
+      el('div', { cls: 's-speed' }, mk('spd', 'v', '–'), el('small', {}, 'km/h'), mk('gear', 'gear', '')),
+      r.lamps = el('div', { cls: 'lamps' }, K.PLAYER_LAMPS.map((l) => (r[l.id] = el('span', { title: l.label, 'aria-label': l.label }, icon(l.path, l.color))))),
+      el('div', { cls: 's-env' },
+        r.temps = el('span', { cls: 's-temp', hidden: true }, icon('<path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>', '#b8c2cc'),
+          r.tOutBox = el('span', { title: 'Temperatura externa' }, el('small', {}, 'Ext'), r.tOut = el('b')),
+          r.tInBox = el('span', { title: 'Temperatura interna' }, el('small', {}, 'Int'), r.tIn = el('b'))),
+        r.v12 = el('span', { cls: 'v12', title: 'Bateria 12 V', hidden: true }))),
+    el('div', { cls: 's-row' },
+      // Power with its mode (the icon follows it), consumption now, then the gauges to the right.
+      el('div', { cls: 's-fig', title: 'Potência' }, r.modeIcon = el('span', { cls: 'ic' }), el('div', {}, mk('kw', 'val', '–'), mk('mode', 'cap', ''))),
+      el('div', { cls: 's-fig', title: 'Consumo instantâneo' }, el('span', { cls: 'ic' }, statSvg(K.STAT_ICONS.bars)), el('div', {}, mk('now', 'val', '–'), el('small', { cls: 'cap' }, 'Instantâneo'))),
+      el('div', { cls: 's-gauges' }, gauge('soc', 'Bateria'), gauge('fuel', 'Tanque')))));
+  // Under the video its moment, under the map its colours: side by side on a desktop, the video's
+  // row as tall as the map's.
+  const media = el('div', { cls: 'media' }, hasVideo ? screen : null, strip, mapBox, el('div', { cls: 'box mapfoot' }, mChips, legend));
+
   const chart = chartBox();
   const lines = K.energyChart(energyRows(t), t.route || [], UNITS);
+  const clk = chartClock(lines, start);
   const shown = { speed: true, ev: true, fuel: false, alt: false, road: false };
   const cChips = el('div', { cls: 'chips' });
-  const readout = el('div', { cls: 'readout' });
-  top.append(el('div', { cls: 'grid2' },
-    el('div', { cls: 'box' }, el('h2', {}, 'Trajeto'), mChips, mapBox, legend),
-    el('div', { cls: 'box' }, el('h2', {}, 'Ao longo da viagem'), cChips, readout, chart.box)));
+  const hint = hasVideo ? el('div', { cls: 'hint' }, 'Clique ou arraste no gráfico ou clique no mapa para ir ao momento · espaço reproduz, ← → pulam 10 s, F tela cheia, V e M mostram ou escondem o vídeo e o mapa') : null;
+  top.append(media, el('div', { cls: 'box chartbox' }, el('h2', {}, 'Ao longo da viagem'), cChips, chart.box, hint));
+
   // The car's DADOS (VIAGENS on the car): the same rows, groups and icons, from TripKit. AJUSTES and
   // CIDADE E ESTRADA are drawn here from the trip's own figures: a timeline, and two columns.
   const cardsBox = el('div');
@@ -867,14 +1036,18 @@ function tripPage(t) {
       Object.assign({}, t, { stops: t.stopCount != null ? t.stopCount : null }),
       { stops: Array.isArray(t.stops) ? t.stops : [], settingSegments: t.settingSegments },
       Object.assign({}, STAT_FORMAT, { settings: null, split: null }))), { cost: priceEditor(paintCards) });
-    cards.append(...[stopsList(t), settingsCard(t), splitCard(t)].filter(Boolean));
+    // AJUSTES beside CUSTO, then the rest.
+    const cost = cards.querySelector('.g-cost');
+    const settings = settingsCard(t);
+    if (settings && cost) cost.after(settings);
+    cards.append(...[stopsList(t), settings && !cost ? settings : null, splitCard(t)].filter(Boolean));
     cardsBox.replaceChildren(cards);
   };
   paintCards();
   view.append(el('h2', { cls: 'sect' }, 'Dados da viagem'), cardsBox);
 
   const rows = routeRows(t);
-  const map = tripMap(mapBox, rows.map((r) => [Number(r[1]), Number(r[0])]));
+  const map = tripMap(mapBox, rows.map((q) => [Number(q[1]), Number(q[0])]));
   if (map) map.setStops(Array.isArray(t.stops) ? t.stops : []);
   const paintMap = () => {
     mChips.replaceChildren(...metrics.map(([id, label]) => el('button', { type: 'button', cls: metric === id ? 'on' : '', on: { click: () => { metric = id; paintMap(); } } }, label)));
@@ -884,6 +1057,9 @@ function tripPage(t) {
   };
   paintMap();
 
+  // P.t: the moment played, from the trip's start; P.hover: the chart's under the pointer.
+  const P = { t: 0, hover: null, moved: false, playing: false, scrubbing: false, rate: 1, seg: -1, segs: [], d: {}, last: 0, alive: true, pending: null, route: [], following: false, dragging: false, paintedAt: 0 };
+
   const paintChart = () => {
     cChips.replaceChildren(...Object.keys(lines.lines).filter((id) => lines.lines[id]).map((id) => {
       const L = lines.lines[id];
@@ -891,26 +1067,307 @@ function tripPage(t) {
         el('i', { style: 'background:' + L.def.color }), L.def.label + (L.def.unit ? ' · ' + L.def.unit : ''));
     }));
     const pick = Object.keys(lines.lines).filter((id) => shown[id] && lines.lines[id] && lines.lines[id].s);
-    chart.draw({ total: lines.total, lines: pick.map((id) => lines.lines[id]), shade: shown.road && lines.lines.road ? lines.lines.road.bands : null });
+    chart.draw({ total: lines.total, lines: pick.map((id) => lines.lines[id]), shade: shown.road && lines.lines.road ? lines.lines.road.bands : null,
+      clock: lines.timed ? (rel) => timeOf(lines.start + rel) : null,
+      video: clk ? P.segs.map((s) => [clk.toChart(s.from), clk.toChart(s.to)]) : null });
   };
   paintChart();
-  // Hovering the chart: the cursor, the values at that moment, and the place on the map.
-  chart.onPoint((x) => {
-    chart.cursorAt(x);
-    const rel = x * lines.total;
-    const vals = Object.keys(lines.lines).filter((id) => shown[id] && lines.lines[id] && lines.lines[id].s).map((id) => {
-      const L = lines.lines[id];
-      const val = Number(K.valueAt(L.s, rel));
-      return isFinite(val) ? n1(val, Math.abs(val) < 10 ? 1 : 0) + (L.def.unit ? ' ' + L.def.unit : '') : '';
-    }).filter(Boolean);
-    readout.textContent = [lines.timed ? timeOf(lines.start + rel) : ''].concat(vals).filter(Boolean).join(' · ');
-    if (!map || !lines.timed) return;
-    const place = K.routePlace(rows, lines.start + rel);
-    if (place) map.setCar([Number(place[1]), Number(place[0])], null);
+
+  const segAt = (ms) => P.segs.findIndex((s) => ms >= s.from && ms < s.to);
+  const at = (id, T) => K.valueAt(P.d[id], T);
+  const num = (id, T) => { const v = at(id, T); return v == null || v === '' ? NaN : Number(v); };
+  const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
+  function showGap(text) {
+    screen.className = 'screen ingap' + (P.playing ? ' playing' : '');
+    gapNote.textContent = text;
+  }
+
+  function seek(ms) {
+    P.t = Math.max(0, Math.min(total, ms));
+    P.moved = true;
+    if (hasVideo) {
+      P.seg = segAt(P.t);
+      const s = P.segs[P.seg];
+      if (s && s.url) {
+        screen.className = 'screen nogap' + (P.playing ? ' playing' : '');
+        const want = (s.off + P.t - s.from) / 1000;
+        if (video.dataset.src !== s.url) {
+          video.dataset.src = s.url;
+          video.src = s.url;
+          P.pending = want;
+        } else if (video.readyState >= 1) {
+          video.currentTime = want;
+        } else {
+          P.pending = want;
+        }
+        video.playbackRate = P.rate;
+        if (P.playing) video.play().catch(() => {});
+      } else {
+        video.pause();
+        showGap(s ? 'Vídeo fora deste computador' : 'Sem vídeo neste trecho · só os dados da viagem');
+      }
+    }
+    paint(true);
+  }
+
+  video.addEventListener('loadedmetadata', () => {
+    if (P.pending != null) { video.currentTime = P.pending; P.pending = null; }
+    if (P.playing) video.play().catch(() => {});
   });
-  const resize = () => paintChart();
-  window.addEventListener('resize', resize);
-  return () => { window.removeEventListener('resize', resize); if (map) map.remove(); };
+  video.addEventListener('error', () => {
+    const s = P.segs[P.seg];
+    if (s) s.url = null;
+    showGap('O navegador não abriu este vídeo. Os vídeos do carro costumam ser HEVC (H.265): use Chrome ou Edge com aceleração de hardware.');
+  });
+
+  function setPlaying(on) {
+    P.playing = on;
+    playBtn.replaceChildren(svgIcon(on ? PAUSE : PLAY));
+    playBtn.title = on ? 'Pausar (espaço)' : 'Reproduzir (espaço)';
+    playBtn.setAttribute('aria-label', on ? 'Pausar' : 'Reproduzir');
+    screen.classList.toggle('playing', on);
+    wake();
+    if (on && P.t >= total) seek(0);
+    if (on && P.seg >= 0 && P.segs[P.seg].url) video.play().catch(() => {});
+    else video.pause();
+    if (on) requestAnimationFrame(tick);
+  }
+  playBtn.addEventListener('click', () => setPlaying(!P.playing));
+  rateBtn.addEventListener('click', () => {
+    P.rate = { 1: 2, 2: 4, 4: 8, 8: 1 }[P.rate];
+    rateBtn.textContent = P.rate + '×';
+    video.playbackRate = P.rate;
+  });
+  // A click on the picture plays or pauses; the bar's own buttons and the scrubber do not.
+  screen.addEventListener('click', (ev) => { if (!ev.target.closest('.bar, .scrub')) setPlaying(!P.playing); });
+  const toggleFs = () => (document.fullscreenElement ? document.exitFullscreen() : screen.requestFullscreen());
+  fsBtn.addEventListener('click', toggleFs);
+  screen.addEventListener('dblclick', (ev) => { if (!ev.target.closest('.bar, .scrub')) toggleFs(); });
+  // The controls hide after a moment of playing, and come back with the pointer.
+  let idleTimer = 0;
+  function wake() {
+    screen.classList.remove('idle');
+    clearTimeout(idleTimer);
+    if (P.playing) idleTimer = setTimeout(() => { if (P.playing && !P.scrubbing) screen.classList.add('idle'); }, 2500);
+  }
+  screen.addEventListener('pointermove', wake);
+  screen.addEventListener('pointerleave', () => { if (P.playing) screen.classList.add('idle'); });
+  const scrubAt = (ev) => Math.max(0, Math.min(1, (ev.clientX - scrub.getBoundingClientRect().left) / Math.max(1, scrub.clientWidth)));
+  scrub.addEventListener('pointerdown', (ev) => { scrub.setPointerCapture(ev.pointerId); P.scrubbing = true; seek(scrubAt(ev) * total); });
+  scrub.addEventListener('pointermove', (ev) => { if (P.scrubbing) seek(scrubAt(ev) * total); });
+  scrub.addEventListener('pointerup', () => { P.scrubbing = false; wake(); });
+  // The map's two buttons under the zoom: keep the car in the middle, or the whole route.
+  if (map) map.onFollow((on) => { P.following = on; if (on) placeCar(P.hover != null ? P.hover : P.t, true); });
+
+  // The frame loop runs only while playing.
+  function tick(now) {
+    if (!P.alive || !P.playing) { P.last = 0; return; }
+    const dt = P.last ? now - P.last : 0;
+    P.last = now;
+    const s = P.segs[P.seg];
+    if (s && s.url) {
+      if (video.readyState >= 2 && !video.seeking && P.pending == null) {
+        P.t = s.from + video.currentTime * 1000 - s.off;
+        if (P.t >= s.to - 20 || video.ended) {
+          const n = P.segs[P.seg + 1];
+          // The next clip of the same file follows on: keep playing, no seek.
+          if (n && n.url === s.url && Math.abs(n.off - (s.off + s.to - s.from)) < 1500 && n.from - s.to < 1500) P.seg++;
+          else seek(s.to);
+        }
+      }
+    } else {
+      P.t += dt * P.rate;
+      if (P.t >= total) { P.t = total; setPlaying(false); }
+      const j = segAt(P.t);
+      if (j >= 0 && j !== P.seg) seek(P.t);
+    }
+    paint(false);
+    requestAnimationFrame(tick);
+  }
+
+  /** The car on the map at a moment: the clips' GPS and heading, else the route's place then. */
+  const placeCar = (T, follows) => {
+    if (!map) return;
+    // Between two fixes far apart the car moves along the line joining them, as the video plays.
+    const at = routeAt(P.route, T);
+    const lon = at ? at[0] : num('lon', T);
+    const lat = at ? at[1] : num('lat', T);
+    if (isFinite(lon) && isFinite(lat) && (lon || lat)) {
+      map.setCar([lon, lat], num('hdg', T));
+      if (follows) map.follow([lon, lat], P.playing);
+      return;
+    }
+    const place = clk ? K.routePlace(rows, start + T) : null;
+    if (place) map.setCar([Number(place[1]), Number(place[0])], null);
+  };
+
+  function paintStrip(T) {
+    set(r.clk, timeOf(start + T));
+    const spd = num('spd', T);
+    set(r.spd, isFinite(spd) ? String(Math.round(spd)) : '–');
+    set(r.gear, K.gearLabel(at('gear', T)));
+    const kw = num('kw', T);
+    const rpm = num('rpm', T);
+    const mode = K.flowLabel(at('flow', T));
+    set(r.kw, isFinite(kw) ? (kw < 0 ? '−' : '') + n1(Math.abs(kw), Math.abs(kw) < 10 ? 1 : 0) + ' kW' : '–');
+    set(r.mode, mode + (rpm > 0 ? ' · ' + n0(rpm) + ' rpm' : ''));
+    const ic = kw < 0 ? 'regen' : mode === 'Motor' ? 'fuel' : 'bolt';
+    if (r.modeIcon.dataset.ic !== ic) { r.modeIcon.dataset.ic = ic; r.modeIcon.replaceChildren(statSvg(K.STAT_ICONS[ic])); }
+    const c = K.consumptionNow(P.d, T);
+    set(r.now, !c ? '–' : c.kind === 'fuel' ? n1(100 / c.value) + ' km/L' : c.kind === 'idle' ? n1(c.value) + ' L/h parado' : n1(c.value) + ' kWh/100 km');
+    [['soc', '#5DCAA5'], ['fuel', '#EF9F27']].forEach(([id, color]) => {
+      const v = num(id, T);
+      set(r[id], isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) + '%' : '–');
+      r[id + 'Bar'].style.width = isFinite(v) ? Math.max(0, Math.min(100, v)) + '%' : '0';
+      r[id + 'Bar'].style.background = isFinite(v) && v < 15 ? '#E24B4A' : color;
+    });
+    ['turnL', 'turnR', 'lowB', 'highB', 'hazard'].forEach((id) => r[id].classList.toggle('on', K.lampOn(at(id, T))));
+    r.fog.classList.toggle('on', K.lampOn(at('fogF', T)) || K.lampOn(at('fogR', T)));
+    r.doors.classList.toggle('on', /[1-9]/.test(String(at('doors', T) || '')));
+    r.bsdL.classList.toggle('on', /[1-9]/.test(String(at('bsdL', T) || '')));
+    r.bsdR.classList.toggle('on', /[1-9]/.test(String(at('bsdR', T) || '')));
+    const out = num('tOut', T);
+    const inside = num('tIn', T);
+    r.tOutBox.hidden = !isFinite(out);
+    r.tInBox.hidden = !isFinite(inside);
+    r.temps.hidden = !isFinite(out) && !isFinite(inside);
+    set(r.tOut, isFinite(out) ? Math.round(out) + '°' : '');
+    set(r.tIn, isFinite(inside) ? Math.round(inside) + '°' : '');
+    const v12 = num('v12', T);
+    r.v12.hidden = !isFinite(v12);
+    set(r.v12, isFinite(v12) ? n1(v12) + ' V' : '');
+    r.v12.classList.toggle('low', v12 < 12);
+  }
+
+  /** The moment played: the video's clock, the chart's cursor, the strip and the car. */
+  function paint(force) {
+    const clockNow = performance.now();
+    if (!force && clockNow - P.paintedAt < 100) return;
+    P.paintedAt = clockNow;
+    set(time, clock(P.t) + ' / ' + clock(total) + '  ·  ' + timeOf(start + P.t));
+    set(vclk, timeOf(start + P.t));
+    const pct = (100 * P.t / total).toFixed(2) + '%';
+    if (scrubFill.style.width !== pct) { scrubFill.style.width = pct; scrubKnob.style.left = pct; }
+    if (P.hover != null) return;
+    if (clk && (videoOn || P.moved)) chart.cursorAt(clk.toChart(P.t) / Math.max(1, lines.total));
+    paintStrip(P.t);
+    placeCar(P.t, P.following && !P.dragging);
+  }
+
+  // The chart: hovering shows that moment; a click or a drag goes there.
+  chart.onPoint((x, down) => {
+    const T = clk ? clk.toTrip(x * lines.total) : null;
+    if (down && T != null) { P.hover = null; seek(T); return; }
+    chart.cursorAt(x);
+    if (T == null) return;
+    P.hover = T;
+    paintStrip(T);
+    placeCar(T, P.following);
+  });
+  chart.onLeave(() => { P.hover = null; paint(true); });
+
+  const applyShown = () => {
+    [media, top].forEach((x) => { x.classList.toggle('novideo', !videoOn); x.classList.toggle('nomap', !mapOn); });
+    [[videoBtn, videoOn], [mapBtn, mapOn]].forEach(([b, on]) => { if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } });
+    if (hint) hint.hidden = !videoOn;
+    if (!videoOn && P.playing) setPlaying(false);
+    requestAnimationFrame(() => chart.redraw());
+  };
+  if (videoBtn) videoBtn.addEventListener('click', () => {
+    videoOn = !videoOn;
+    localStorage.setItem(VIDEO_KEY, videoOn ? '1' : '0');
+    applyShown();
+  });
+  mapBtn.addEventListener('click', () => {
+    mapOn = !mapOn;
+    localStorage.setItem(MAP_KEY, mapOn ? '1' : '0');
+    applyShown();
+  });
+  applyShown();
+
+  (async () => {
+    let clips = [];
+    if (hasVideo) {
+      const vv = store.videos.get(start);
+      try {
+        clips = vv.kind === 'usb' ? await usbClips(vv) : vv.parts.flatMap((p) => p.clips);
+      } catch (e) {
+        showGap('Os dados do vídeo não abriram: ' + e.message);
+      }
+      if (!P.alive) return;
+    }
+    P.segs = clips.map((c) => ({ from: Number(c.start) - start, to: Number(c.start) - start + Number(c.ms), url: c.url, off: c.off || 0 }))
+      .filter((s) => s.to > 0 && s.from < total).sort((a, b) => a.from - b.from);
+    const d = {};
+    clips.forEach((c) => K.addTlm(d, c.tlm, Number(c.start) - start, Number(c.start), Number(c.ms)));
+    K.addTripPoints(d, t.points || [], start, total, P.segs.map((s) => [s.from, s.to]));
+    const kwS = K.playerKw(d);
+    if (kwS) d.kw = kwS;
+    P.d = d;
+    // The map's places by time, for a click on it: GPS from the clips and the samples.
+    if (d.lat && d.lon) {
+      d.lat.t.forEach((ms, i) => {
+        const lo = Number(K.valueAt(d.lon, ms));
+        const la = Number(d.lat.v[i]);
+        if (isFinite(la) && isFinite(lo) && (la || lo)) P.route.push({ t: ms, lat: la, lon: lo });
+      });
+    }
+    if (map && P.route.length) {
+      const nearest = (ll, near) => routeNearest(P.route, ll.lng, ll.lat, near);
+      map.map.on('click', (ev) => { const q = nearest(ev.lngLat); if (q) seek(q.t); });
+      // Dragging the car scrubs: the video, the strip and the chart follow, once a frame, and the
+      // car stays on the route.
+      let want = null;
+      map.onCarDrag((ll, end) => {
+        P.dragging = !end;
+        if (want == null) requestAnimationFrame(() => { const q = nearest(want, P.t); want = null; if (q) seek(q.t); });
+        want = ll;
+      });
+    }
+    // The clips' own lines join the chart's: RPM, tank and battery.
+    if (clk) [['rpm', 'rpm'], ['tank', 'fuel'], ['soc', 'soc']].forEach(([key, id]) => {
+      const def = K.chartLine(id);
+      const s = def && K.chartSeries(def, d[def.key]);
+      if (s && !lines.lines[key]) lines.lines[key] = { def, s: onChartClock(s, clk), scale: K.chartScale(def, s) };
+    });
+    paintChart();
+    // The strip shows only what the trip has.
+    const has = (ids) => ids.some((id) => d[id] && d[id].t && d[id].t.length);
+    r.socBox.hidden = !has(['soc']);
+    r.fuelBox.hidden = !has(['fuel']);
+    r.lamps.hidden = !has(['turnL', 'turnR', 'lowB', 'highB', 'hazard', 'fogF', 'fogR', 'doors', 'bsdL', 'bsdR']);
+    if (hasVideo) {
+      // The scrubber shows where there is video, as the chart's purple band does.
+      scrub.append(...P.segs.map((g) => el('b', { style: 'left:' + (100 * Math.max(0, g.from) / total).toFixed(2) + '%;width:' + (100 * (Math.min(total, g.to) - Math.max(0, g.from)) / total).toFixed(2) + '%' })), scrubFill, scrubKnob);
+      seek(P.segs.length ? Math.max(0, P.segs[0].from) : 0);
+    } else {
+      paint(true);
+    }
+  })();
+
+  const keys = (ev) => {
+    const on = (sel) => ev.target.closest && ev.target.closest(sel);
+    if (on('input, select, textarea')) return;
+    if (ev.key === 'm' || ev.key === 'M') { mapBtn.click(); return; }
+    if (!hasVideo) return;
+    if (ev.key === 'v' || ev.key === 'V') { videoBtn.click(); return; }
+    if (!videoOn) return;
+    // A focused button or link takes Space itself: handled here too, it would toggle twice.
+    if (ev.key === ' ') { if (on('button, a')) return; ev.preventDefault(); setPlaying(!P.playing); }
+    else if (ev.key === 'ArrowLeft') seek(P.t - 10000);
+    else if (ev.key === 'ArrowRight') seek(P.t + 10000);
+    else if (ev.key === 'f' || ev.key === 'F') toggleFs();
+    wake();
+  };
+  window.addEventListener('keydown', keys);
+  return () => {
+    P.alive = false;
+    video.pause();
+    video.removeAttribute('src');
+    window.removeEventListener('keydown', keys);
+    if (map) map.remove();
+  };
 }
 
 /** Pure: a refuel or charge as shown: what went in, the level before and after, and, for fuel, what it cost. */
@@ -1051,24 +1508,32 @@ function splitCard(t) {
 
 // ── The chart: TripKit.drawChart on a canvas, with a cursor ──────────────────
 
-/** Pure: the values at the chart's five grid lines, top first, as short text. */
+/** Pure: a scale's round values (TripKit.niceTicks) as [value, text], the text with the decimals the step needs. */
 function axisTicks(lo, hi) {
-  const span = Math.abs(hi - lo);
-  const d = span >= 20 ? 0 : span >= 2 ? 1 : 2;
-  return [0, 1, 2, 3, 4].map((g) => {
-    const v = hi - (hi - lo) * g / 4;
-    return n1(Math.abs(v) < 1e-9 ? 0 : v, d);
-  });
+  const ticks = K.niceTicks(lo, hi, 4);
+  const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
+  const d = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+  return ticks.map((v) => [v, n1(v, d)]);
 }
+
+/** A chart value as the tip shows it: a decimal under 10. */
+const tipValue = (v) => n1(v, Math.abs(v) < 10 ? 1 : 0);
 
 function chartBox() {
   const canvas = el('canvas');
   const cursor = el('div', { cls: 'cursor', style: 'display:none' });
   // The first two lines' scales, each in its colour: the left edge and the right.
   const axes = [el('div', { cls: 'ax l' }), el('div', { cls: 'ax r' })];
-  const box = el('div', { cls: 'chart' }, canvas, ...axes, cursor);
+  // Hovering: a dot on each line and a tip with the values there.
+  const dots = el('div', { cls: 'dots' });
+  const tip = el('div', { cls: 'tip', hidden: true });
+  const box = el('div', { cls: 'chart' }, canvas, ...axes, cursor, dots, tip);
+  // drawChart's plot: 8 px from the top, 10 from the bottom.
+  const plot = () => ({ top: 8, bot: box.clientHeight - 10 });
+  const yOf = (sc, v) => { const p = plot(); return p.top + (sc.hi - v) / ((sc.hi - sc.lo) || 1) * (p.bot - p.top); };
   let last = null;
   let pointFn = null;
+  let leaveFn = null;
   const draw = (o) => {
     last = o;
     const d = window.devicePixelRatio || 1;
@@ -1076,17 +1541,37 @@ function chartBox() {
     const H = Math.max(1, Math.round(box.clientHeight * d));
     if (canvas.width !== W) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;
-    K.drawChart(canvas.getContext('2d'), Object.assign({ W, H, dpr: d }, o));
-    // drawChart's plot: 8 px from the top, 10 from the bottom, the grid at its quarters.
-    const top = 8, bot = box.clientHeight - 10;
+    // The grid at the first line's round values; its scale on the left, the second's on the right.
+    const first = (o.lines || [])[0];
+    const p = plot();
+    const grid = first && first.scale ? axisTicks(first.scale.lo, first.scale.hi).map(([v]) => (yOf(first.scale, v) - p.top) / ((p.bot - p.top) || 1)) : null;
+    K.drawChart(canvas.getContext('2d'), Object.assign({ W, H, dpr: d, smooth: true, grid }, o));
     axes.forEach((ax, n) => {
       const L = (o.lines || [])[n];
-      ax.replaceChildren(...(L && L.scale ? axisTicks(L.scale.lo, L.scale.hi).map((v, g) =>
-        el('span', { style: 'top:' + (top + (bot - top) * g / 4).toFixed(1) + 'px;color:' + L.def.color }, v)) : []));
+      ax.replaceChildren(...(L && L.scale ? axisTicks(L.scale.lo, L.scale.hi).map(([v, text]) =>
+        el('span', { style: 'top:' + yOf(L.scale, v).toFixed(1) + 'px;color:' + L.def.color }, text)) : []));
     });
   };
+  const hideTip = () => { tip.hidden = true; dots.replaceChildren(); };
+  const showTip = (k) => {
+    if (!last || !(last.lines || []).length) return hideTip();
+    const w = box.clientWidth;
+    const rel = k * Math.max(1, last.total);
+    const at = last.lines.map((L) => ({ L, v: Number(K.valueAt(L.s, rel)) })).filter((x) => isFinite(x.v));
+    if (!at.length) return hideTip();
+    dots.replaceChildren(...at.map((x) => el('i', { style: 'left:' + (k * w).toFixed(1) + 'px;top:' + yOf(x.L.scale, x.v).toFixed(1) + 'px;background:' + x.L.def.color })));
+    tip.replaceChildren(
+      last.clock ? el('b', { cls: 'when' }, last.clock(rel)) : null,
+      ...at.map((x) => el('div', {}, el('i', { style: 'background:' + x.L.def.color }), el('span', {}, x.L.def.label),
+        el('b', {}, tipValue(x.v) + (x.L.def.unit ? ' ' + x.L.def.unit : '')))));
+    tip.hidden = false;
+    // Beside the pointer, on the side with room.
+    const left = k * w + 14 + tip.offsetWidth > w ? k * w - 14 - tip.offsetWidth : k * w + 14;
+    tip.style.left = Math.max(0, left).toFixed(1) + 'px';
+  };
   const xOf = (ev) => Math.max(0, Math.min(1, (ev.clientX - box.getBoundingClientRect().left) / Math.max(1, box.clientWidth)));
-  box.addEventListener('pointermove', (ev) => { if (pointFn) pointFn(xOf(ev), ev.buttons === 1); });
+  box.addEventListener('pointermove', (ev) => { showTip(xOf(ev)); if (pointFn) pointFn(xOf(ev), ev.buttons === 1); });
+  box.addEventListener('pointerleave', () => { hideTip(); if (leaveFn) leaveFn(); });
   box.addEventListener('pointerdown', (ev) => { box.setPointerCapture(ev.pointerId); if (pointFn) pointFn(xOf(ev), true); });
   // The grid sizes the chart: redraw when its box changes, which a window resize alone does not cover.
   if (window.ResizeObserver) new ResizeObserver(() => { if (last && box.isConnected) draw(last); }).observe(box);
@@ -1095,6 +1580,7 @@ function chartBox() {
     draw,
     redraw: () => { if (last) draw(last); },
     onPoint: (fn) => { pointFn = fn; },
+    onLeave: (fn) => { leaveFn = fn; },
     cursorAt: (k) => { cursor.style.display = 'block'; cursor.style.left = (k * 100).toFixed(3) + '%'; },
   };
 }
@@ -1115,16 +1601,36 @@ function tripMap(box, coords) {
   map.addControl(new maplibregl.AttributionControl({ compact: true }));
   map.on('styledata', () => { const a = box.querySelector('.maplibregl-ctrl-attrib'); if (a) a.classList.remove('maplibregl-compact-show'); });
   map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-left');
+  // Under the zoom: follow the car (a toggle), and the whole route (ends following).
+  let followFn = null, following = false;
+  const tool = (title, shapes) => { const b = el('button', { type: 'button', cls: 'maptool', title, 'aria-label': title, 'aria-pressed': 'false' }); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + shapes + '</svg>'; return b; };
+  const followBtn = tool('Centralizar no carro', '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="7"/>');
+  const extentBtn = tool('Ver a rota inteira', '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>');
+  const setFollow = (on) => { following = on; followBtn.classList.toggle('on', on); followBtn.setAttribute('aria-pressed', String(on)); if (followFn) followFn(on); };
+  followBtn.addEventListener('click', () => setFollow(!following));
+  extentBtn.addEventListener('click', () => { setFollow(false); moved = false; fit(); });
+  map.addControl({ onAdd: () => el('div', { cls: 'maplibregl-ctrl maplibregl-ctrl-group' }, followBtn, extentBtn), onRemove: () => {} }, 'top-left');
   const none = { type: 'FeatureCollection', features: [] };
   let route = none;
   let car = null;
+  let dragFn = null;
   const layers = () => {
     if (!map.getSource('trip-route')) {
       map.addSource('trip-route', { type: 'geojson', data: route });
       map.addLayer({ id: 'trip-route', type: 'line', source: 'trip-route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 5 } });
     }
   };
+  // The route in view: the box may change size after the map starts (the video shown or hidden).
+  // Until the driver moves the map, it keeps the whole route in view.
+  let moved = false;
+  map.on('movestart', (ev) => { if (ev.originalEvent && ev.originalEvent.type !== 'wheel') { moved = true; if (following) setFollow(false); } else if (ev.originalEvent) moved = true; });
+  const fit = () => { map.resize(); if (!moved) map.fitBounds([[w, s], [e, n]], { padding: 30, maxZoom: 16, duration: 0 }); };
+  // Once it has started (loaded() stays false while the streets load, and the box settles then).
+  let ready = false;
+  if (window.ResizeObserver) new ResizeObserver(() => { if (ready && box.clientWidth && box.clientHeight) fit(); }).observe(box);
   map.on('load', () => {
+    ready = true;
+    fit();
     layers();
     // The streets, when the internet is there; offline the plain map stays.
     fetch('https://tiles.openfreemap.org/styles/fiord').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((style) => {
@@ -1147,12 +1653,18 @@ function tripMap(box, coords) {
       if (!car) {
         const icon = el('div', { cls: 'car' });
         icon.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2 20 21 12 17 4 21z" fill="#fff" stroke="#0d1218" stroke-width="1.5"/></svg>';
-        car = new maplibregl.Marker({ element: icon, rotationAlignment: 'map' }).setLngLat(lonLat).addTo(map);
+        car = new maplibregl.Marker({ element: icon, rotationAlignment: 'map', draggable: !!dragFn }).setLngLat(lonLat).addTo(map);
+        car.on('drag', () => { if (dragFn) dragFn(car.getLngLat()); });
+        car.on('dragend', () => { if (dragFn) dragFn(car.getLngLat(), true); });
       }
       car.setLngLat(lonLat);
       if (heading != null && isFinite(heading)) car.setRotation(heading);
     },
-    follow(lonLat) { if (lonLat) map.easeTo({ center: lonLat, duration: 400 }); },
+    /** The car can be dragged along the route; fn gets where it is. */
+    onCarDrag(fn) { dragFn = fn; if (car) car.setDraggable(true); },
+    /** Centre the car: at once while it plays (every frame), gently for a jump. */
+    follow(lonLat, now) { if (lonLat) { if (now) map.jumpTo({ center: lonLat }); else map.easeTo({ center: lonLat, duration: 300 }); } },
+    onFollow(fn) { followFn = fn; },
     /** The refuels and charges where they happened. */
     setStops(stops) {
       stops.filter((s) => isFinite(Number(s.lat)) && isFinite(Number(s.lon)) && (Number(s.lat) || Number(s.lon))).forEach((s) => {
@@ -1162,309 +1674,6 @@ function tripMap(box, coords) {
       });
     },
     remove() { map.remove(); },
-  };
-}
-
-// ── The player: the trip's clips on one timeline, telemetry where there is no video ──
-
-function playerPage(t) {
-  setTitle(shortDay(t.startMs) + ' ' + timeOf(t.startMs), 'Vídeo');
-  const start = Number(t.startMs);
-  const total = Math.max(1, Number(t.endMs) - start);
-  const video = el('video', { playsinline: true, preload: 'auto' });
-  video.muted = true;
-  const gapNote = el('div', { cls: 'gap' }, 'Carregando…');
-  const svgIcon = (d) => { const x = el('span'); x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; return x.firstChild; };
-  const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z';
-  const playBtn = el('button', { type: 'button', title: 'Reproduzir (espaço)', 'aria-label': 'Reproduzir' }, svgIcon(PLAY));
-  const bigBtn = el('button', { type: 'button', cls: 'big', 'aria-label': 'Reproduzir' }, svgIcon(PLAY));
-  const time = el('span', { cls: 'time' }, '0:00 / ' + clock(total));
-  const rateBtn = el('button', { type: 'button', title: 'Velocidade de reprodução' }, '1×');
-  const scrubFill = el('u'), scrubKnob = el('s');
-  const scrub = el('div', { cls: 'scrub', title: 'Ir para', role: 'slider', 'aria-label': 'Posição na viagem' }, el('i'));
-  const fsBtn = el('button', { type: 'button', title: 'Tela cheia (F)', 'aria-label': 'Tela cheia' }, svgIcon('M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z'));
-  const overlay = el('div', { cls: 'ov' }, bigBtn, scrub,
-    el('div', { cls: 'bar' },
-      el('button', { type: 'button', title: 'Voltar 10 s (←)', 'aria-label': 'Voltar 10 segundos', on: { click: () => seek(P.t - 10000) } }, '−10'),
-      playBtn,
-      el('button', { type: 'button', title: 'Avançar 10 s (→)', 'aria-label': 'Avançar 10 segundos', on: { click: () => seek(P.t + 10000) } }, '+10'),
-      time, el('span', { cls: 'grow' }), rateBtn, fsBtn));
-  const screen = el('div', { cls: 'screen ingap' }, video, gapNote, overlay);
-  const chart = chartBox();
-  const chips = el('div', { cls: 'chips' });
-  const r = {};
-  const mk = (id, cls, text) => (r[id] = el('span', { cls }, text));
-  /** One of the car's icons (TripKit), as an SVG element: the markup is the kit's own, never trip data. */
-  const icon = (path, color) => { const d = el('span'); d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>'; return d.firstChild; };
-  const gauge = (id, label) => el('div', { cls: 'gauge', title: label, 'aria-label': label }, icon(K.PLAYER_ICONS[id], '#b8c2cc'), el('span', {}, r[id + 'Bar'] = el('i')), r[id] = el('b', {}, '–'));
-  const k = K.kpis(t);
-  const sumItem = (label, value) => el('div', {}, el('small', {}, label), el('b', {}, value));
-  const tripSum = el('div', { cls: 'trip-sum', 'aria-label': 'A viagem inteira' },
-    sumItem('Distância', n1(k.km) + ' km'),
-    sumItem('Tempo', hm(k.durationMs)),
-    sumItem('Combustível', isFinite(k.kmPerL) ? n1(k.kmPerL) + ' km/L' : n1(k.fuelL, 2) + ' L'),
-    sumItem('Elétrico', isFinite(k.evShare) ? n0(k.evShare * 100) + '% · ' + n1(k.evKm) + ' km' : '–'));
-  const panel = el('div', { cls: 'box panel' }, el('div', { cls: 'in' }, el('div', {},
-    mk('gear', 'gear', ''), el('div', { cls: 'speed' }, mk('spd', '', '–'), el('small', {}, 'km/h')),
-    mk('mode', 'mode', ''), el('div', { cls: 'mode' }, 'Consumo agora: ', mk('now', '', '–')),
-    gauge('soc', 'Bateria'), gauge('fuel', 'Tanque'),
-    el('div', { cls: 'lamps' }, K.PLAYER_LAMPS.map((l) => (r[l.id] = el('span', { title: l.label, 'aria-label': l.label }, icon(l.path, l.color))))),
-    el('div', { cls: 'mode' }, mk('temp', '', ''))), tripSum));
-  const mapBox = el('div', { cls: 'map' });
-  const follow = el('button', { type: 'button', cls: 'follow on' }, 'Seguir');
-  mapBox.append(follow);
-  view.className = 'page-player';
-  view.append(el('div', { cls: 'player' }, screen, panel,
-    el('div', { cls: 'box chartbox' }, chips, chart.box, el('div', { cls: 'hint' }, 'Clique ou arraste no gráfico para ir ao momento · espaço reproduz, ← → pulam 10 s, F tela cheia')),
-    mapBox));
-
-  const P = { scrubbing: false, t: 0, playing: false, rate: 1, seg: -1, segs: [], d: {}, last: 0, alive: true, pending: null, lines: ['spd', 'kw'], route: [], following: true, paintedAt: 0 };
-  let map = null;
-
-  const segAt = (ms) => P.segs.findIndex((s) => ms >= s.from && ms < s.to);
-  const at = (id) => K.valueAt(P.d[id], P.t);
-  const num = (id) => { const v = at(id); return v == null || v === '' ? NaN : Number(v); };
-  const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
-
-  function showGap(text) {
-    screen.className = 'screen ingap';
-    gapNote.textContent = text;
-  }
-
-  function seek(ms) {
-    P.t = Math.max(0, Math.min(total, ms));
-    P.seg = segAt(P.t);
-    const s = P.segs[P.seg];
-    if (s && s.url) {
-      screen.className = 'screen nogap';
-      const want = (s.off + P.t - s.from) / 1000;
-      if (video.dataset.src !== s.url) {
-        video.dataset.src = s.url;
-        video.src = s.url;
-        P.pending = want;
-      } else if (video.readyState >= 1) {
-        video.currentTime = want;
-      } else {
-        P.pending = want;
-      }
-      video.playbackRate = P.rate;
-      if (P.playing) video.play().catch(() => {});
-    } else {
-      video.pause();
-      showGap(s ? 'Vídeo fora deste computador' : 'Sem vídeo neste trecho · só os dados da viagem');
-    }
-    paint(true);
-  }
-
-  video.addEventListener('loadedmetadata', () => {
-    if (P.pending != null) { video.currentTime = P.pending; P.pending = null; }
-    if (P.playing) video.play().catch(() => {});
-  });
-  video.addEventListener('error', () => {
-    const s = P.segs[P.seg];
-    if (s) s.url = null;
-    showGap('O navegador não abriu este vídeo. Os vídeos do carro costumam ser HEVC (H.265): use Chrome ou Edge com aceleração de hardware.');
-  });
-
-  function setPlaying(on) {
-    P.playing = on;
-    playBtn.replaceChildren(svgIcon(on ? PAUSE : PLAY));
-    playBtn.title = on ? 'Pausar (espaço)' : 'Reproduzir (espaço)';
-    playBtn.setAttribute('aria-label', on ? 'Pausar' : 'Reproduzir');
-    screen.classList.toggle('playing', on);
-    wake();
-    if (on && P.t >= total) seek(0);
-    if (on && P.seg >= 0 && P.segs[P.seg].url) video.play().catch(() => {});
-    else video.pause();
-  }
-  playBtn.addEventListener('click', () => setPlaying(!P.playing));
-  rateBtn.addEventListener('click', () => {
-    P.rate = { 1: 2, 2: 4, 4: 8, 8: 1 }[P.rate];
-    rateBtn.textContent = P.rate + '×';
-    video.playbackRate = P.rate;
-  });
-  // A click on the picture plays or pauses; the bar's own buttons and the scrubber do not.
-  screen.addEventListener('click', (ev) => { if (!ev.target.closest('.bar, .scrub')) setPlaying(!P.playing); });
-  const toggleFs = () => (document.fullscreenElement ? document.exitFullscreen() : screen.requestFullscreen());
-  fsBtn.addEventListener('click', toggleFs);
-  screen.addEventListener('dblclick', (ev) => { if (!ev.target.closest('.bar, .scrub')) toggleFs(); });
-  // The controls hide after a moment of playing, and come back with the pointer.
-  let idleTimer = 0;
-  function wake() {
-    screen.classList.remove('idle');
-    clearTimeout(idleTimer);
-    if (P.playing) idleTimer = setTimeout(() => { if (P.playing && !P.scrubbing) screen.classList.add('idle'); }, 2500);
-  }
-  screen.addEventListener('pointermove', wake);
-  screen.addEventListener('pointerleave', () => { if (P.playing) screen.classList.add('idle'); });
-  const scrubAt = (ev) => Math.max(0, Math.min(1, (ev.clientX - scrub.getBoundingClientRect().left) / Math.max(1, scrub.clientWidth)));
-  scrub.addEventListener('pointerdown', (ev) => { scrub.setPointerCapture(ev.pointerId); P.scrubbing = true; seek(scrubAt(ev) * total); });
-  scrub.addEventListener('pointermove', (ev) => { if (P.scrubbing) seek(scrubAt(ev) * total); });
-  scrub.addEventListener('pointerup', () => { P.scrubbing = false; wake(); });
-  follow.addEventListener('click', () => { P.following = !P.following; follow.classList.toggle('on', P.following); });
-
-  function tick(now) {
-    if (!P.alive) return;
-    const dt = P.last ? now - P.last : 0;
-    P.last = now;
-    if (P.playing) {
-      const s = P.segs[P.seg];
-      if (s && s.url) {
-        if (video.readyState >= 2 && !video.seeking && P.pending == null) {
-          P.t = s.from + video.currentTime * 1000 - s.off;
-          if (P.t >= s.to - 20 || video.ended) {
-            const n = P.segs[P.seg + 1];
-            // The next clip of the same file follows on: keep playing, no seek.
-            if (n && n.url === s.url && Math.abs(n.off - (s.off + s.to - s.from)) < 1500 && n.from - s.to < 1500) P.seg++;
-            else seek(s.to);
-          }
-        }
-      } else {
-        P.t += dt * P.rate;
-        if (P.t >= total) { P.t = total; setPlaying(false); }
-        const k = segAt(P.t);
-        if (k >= 0 && k !== P.seg) seek(P.t);
-      }
-    }
-    paint(false);
-    requestAnimationFrame(tick);
-  }
-
-  function paint(now) {
-    const clockNow = performance.now();
-    if (!now && clockNow - P.paintedAt < 100) return;
-    P.paintedAt = clockNow;
-    set(time, clock(P.t) + ' / ' + clock(total) + '  ·  ' + timeOf(start + P.t));
-    chart.cursorAt(P.t / total);
-    const pct = (100 * P.t / total).toFixed(2) + '%';
-    if (scrubFill.style.width !== pct) { scrubFill.style.width = pct; scrubKnob.style.left = pct; }
-    const spd = num('spd');
-    set(r.spd, isFinite(spd) ? String(Math.round(spd)) : '–');
-    set(r.gear, K.gearLabel(at('gear')));
-    const kw = num('kw');
-    const rpm = num('rpm');
-    let mode = K.flowLabel(at('flow'));
-    if (isFinite(kw)) mode += ' · ' + (kw < 0 ? '−' : '') + n1(Math.abs(kw), Math.abs(kw) < 10 ? 1 : 0) + ' kW';
-    if (rpm > 0) mode += ' · ' + n0(rpm) + ' rpm';
-    set(r.mode, mode);
-    const c = K.consumptionNow(P.d, P.t);
-    set(r.now, !c ? '–' : c.kind === 'fuel' ? n1(100 / c.value) + ' km/L' : c.kind === 'idle' ? n1(c.value) + ' L/h parado' : n1(c.value) + ' kWh/100 km');
-    [['soc', '#5DCAA5'], ['fuel', '#EF9F27']].forEach(([id, color]) => {
-      const v = num(id);
-      set(r[id], isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) + '%' : '–');
-      r[id + 'Bar'].style.width = isFinite(v) ? Math.max(0, Math.min(100, v)) + '%' : '0';
-      r[id + 'Bar'].style.background = isFinite(v) && v < 15 ? '#E24B4A' : color;
-    });
-    ['turnL', 'turnR', 'lowB', 'highB', 'hazard'].forEach((id) => r[id].classList.toggle('on', K.lampOn(at(id))));
-    r.fog.classList.toggle('on', K.lampOn(at('fogF')) || K.lampOn(at('fogR')));
-    r.doors.classList.toggle('on', /[1-9]/.test(String(at('doors') || '')));
-    r.bsdL.classList.toggle('on', /[1-9]/.test(String(at('bsdL') || '')));
-    r.bsdR.classList.toggle('on', /[1-9]/.test(String(at('bsdR') || '')));
-    const out = num('tOut');
-    const inside = num('tIn');
-    set(r.temp, [isFinite(out) ? Math.round(out) + '° fora' : '', isFinite(inside) ? Math.round(inside) + '° dentro' : '', isFinite(num('v12')) ? 'bateria 12 V: ' + n1(num('v12')) + ' V' : ''].filter(Boolean).join(' · '));
-    if (map) {
-      const lon = num('lon');
-      const lat = num('lat');
-      if (isFinite(lon) && isFinite(lat) && (lon || lat)) {
-        map.setCar([lon, lat], num('hdg'));
-        if (P.following && P.playing) map.follow([lon, lat]);
-      }
-    }
-  }
-
-  function paintChart() {
-    chips.replaceChildren(...K.CHART_LINES.filter((def) => K.chartSeries(def, P.d[def.key])).map((def) => {
-      const on = P.lines.indexOf(def.id) >= 0;
-      return el('button', { type: 'button', cls: on ? 'on' : '', on: { click: () => {
-        P.lines = on ? P.lines.filter((x) => x !== def.id) : P.lines.concat(def.id).slice(-K.MAX_CHART_LINES);
-        paintChart();
-        paintRoute();
-      } } }, el('i', { style: 'background:' + def.color }), def.label);
-    }));
-    const lines = P.lines.map((id) => {
-      const def = K.chartLine(id);
-      const s = def && K.chartSeries(def, P.d[def.key]);
-      return s ? { def, s, scale: K.chartScale(def, s) } : null;
-    }).filter(Boolean);
-    chart.draw({ total, lines, video: P.segs.map((s) => [s.from, s.to]) });
-    return lines;
-  }
-
-  /** The route coloured by the first line chosen, as on the car. */
-  function paintRoute() {
-    if (!map) return;
-    const def = K.chartLine(P.lines[0]);
-    const s = def && K.chartSeries(def, P.d[def.key]);
-    if (!s) { map.setRoute([{ color: '#8b97a3', coords: P.route.map((q) => [q.lon, q.lat]) }]); return; }
-    map.setRoute(K.routeColors(P.route, def, s, K.chartScale(def, s)));
-  }
-
-  chart.onPoint((x, down) => { if (down) seek(x * total); });
-
-  (async () => {
-    const v = store.videos.get(start);
-    let clips = [];
-    try {
-      clips = v.kind === 'usb' ? await usbClips(v) : v.parts.flatMap((p) => p.clips);
-    } catch (e) {
-      showGap('Os dados do vídeo não abriram: ' + e.message);
-    }
-    if (!P.alive) return;
-    P.segs = clips.map((c) => ({ from: Number(c.start) - start, to: Number(c.start) - start + Number(c.ms), url: c.url, off: c.off || 0 }))
-      .filter((s) => s.to > 0 && s.from < total).sort((a, b) => a.from - b.from);
-    const d = {};
-    clips.forEach((c) => K.addTlm(d, c.tlm, Number(c.start) - start, Number(c.start), Number(c.ms)));
-    K.addTripPoints(d, t.points || [], start, total, P.segs.map((s) => [s.from, s.to]));
-    const kwS = K.playerKw(d);
-    if (kwS) d.kw = kwS;
-    P.d = d;
-    // The map's route: GPS from the clips and the samples, on the timeline.
-    const lat = d.lat, lon = d.lon;
-    if (lat && lon) {
-      lat.t.forEach((ms, i) => {
-        const lo = Number(K.valueAt(lon, ms));
-        const la = Number(lat.v[i]);
-        if (isFinite(la) && isFinite(lo) && (la || lo)) P.route.push({ t: ms, lat: la, lon: lo });
-      });
-    }
-    map = tripMap(mapBox, P.route.map((q) => [q.lon, q.lat]));
-    if (map) {
-      map.map.on('load', paintRoute);
-      // A tap on the map goes to the nearest moment of the route.
-      map.map.on('click', (ev) => {
-        let best = null, bd = Infinity;
-        P.route.forEach((q) => { const dd = (q.lon - ev.lngLat.lng) ** 2 + (q.lat - ev.lngLat.lat) ** 2; if (dd < bd) { bd = dd; best = q; } });
-        if (best) seek(best.t);
-      });
-    }
-    paintChart();
-    // The scrubber shows where there is video, as the chart's purple band does.
-    scrub.append(...P.segs.map((g) => el('b', { style: 'left:' + (100 * Math.max(0, g.from) / total).toFixed(2) + '%;width:' + (100 * (Math.min(total, g.to) - Math.max(0, g.from)) / total).toFixed(2) + '%' })), scrubFill, scrubKnob);
-    seek(P.segs.length ? Math.max(0, P.segs[0].from) : 0);
-    requestAnimationFrame(tick);
-  })();
-
-  const resize = () => chart.redraw();
-  const keys = (ev) => {
-    const on = (sel) => ev.target.closest && ev.target.closest(sel);
-    if (on('input, select, textarea')) return;
-    // A focused button or link takes Space itself: handled here too, it would toggle twice.
-    if (ev.key === ' ') { if (on('button, a')) return; ev.preventDefault(); setPlaying(!P.playing); }
-    else if (ev.key === 'ArrowLeft') seek(P.t - 10000);
-    else if (ev.key === 'ArrowRight') seek(P.t + 10000);
-    else if (ev.key === 'f' || ev.key === 'F') toggleFs();
-    wake();
-  };
-  window.addEventListener('resize', resize);
-  window.addEventListener('keydown', keys);
-  return () => {
-    P.alive = false;
-    video.pause();
-    video.removeAttribute('src');
-    window.removeEventListener('resize', resize);
-    window.removeEventListener('keydown', keys);
-    if (map) map.remove();
   };
 }
 

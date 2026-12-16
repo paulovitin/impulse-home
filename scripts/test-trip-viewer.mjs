@@ -156,11 +156,54 @@ console.log('ok - the car player and the viewer share the panel rules');
   const helpers = "const n1 = (v, d = 1) => (isFinite(v) ? Number(v).toFixed(d).replace('.', ',') : '–');\n"
     + "const n0 = (v) => (isFinite(v) ? Math.round(v).toLocaleString('pt-BR') : '–');\n"
     + "const money = (v) => (isFinite(v) ? 'R$ ' + n1(v, 2) : '—');\n";
-  const fns = new Function(helpers + [take('function axisTicks'), take('function settingRuns'), take('function settingSpans'), take('function stopFacts')].join('\n')
-    + '\nreturn { axisTicks, settingRuns, settingSpans, stopFacts };')();
-  assert.deepEqual(fns.axisTicks(0, 80), ['80', '60', '40', '20', '0'], 'the grid lines, top first');
-  assert.deepEqual(fns.axisTicks(-60, 60), ['60', '30', '0', '-30', '-60']);
-  assert.deepEqual(fns.axisTicks(0, 4), ['4,0', '3,0', '2,0', '1,0', '0,0'], 'a small range keeps a decimal');
+  const fns = new Function('K', helpers + [take('function axisTicks'), take('function settingRuns'), take('function settingSpans'), take('function stopFacts')].join('\n')
+    + '\nreturn { axisTicks, settingRuns, settingSpans, stopFacts };')(K);
+  // Round values on the scales and the grid: -30..40 kW reads -20, 0, 20, 40, not quarters of 17.5.
+  assert.deepEqual(K.niceTicks(-30, 40, 4), [-20, 0, 20, 40]);
+  assert.deepEqual(K.niceTicks(0, 80, 4), [0, 20, 40, 60, 80]);
+  assert.deepEqual(K.niceTicks(93, 97, 4), [93, 94, 95, 96, 97]);
+  assert.deepEqual(fns.axisTicks(-30, 40).map((x) => x[1]), ['-20', '0', '20', '40']);
+  assert.deepEqual(fns.axisTicks(0, 0.4).map((x) => x[1]), ['0,0', '0,1', '0,2', '0,3', '0,4'], 'a small step keeps a decimal');
+  // The smooth line: one point per few pixels, the mean of its samples; a gap splits it.
+  const runs0 = K.smoothRuns({ t: [0, 1, 2, 3, 10, 13, 14], v: [0, 2, NaN, 5, 6, 8, 10] }, (t) => t * 10, (v) => v, 25);
+  assert.deepEqual(runs0, [[[5, 1]], [[30, 5], [75, 5], [100, 6], [135, 9]]], 'a gap splits; a long wait holds its value; 130 and 140 px share a bucket');
+  const carCharts = HTML.split('TripKit.drawChart(').slice(1).map((x) => x.slice(0, 300));
+  assert.ok(carCharts.length >= 2 && carCharts.every((x) => !/smooth/.test(x)) && PAGE.includes('smooth: true, grid'), 'the smooth look is the viewer\'s; the car keeps its steps');
+  assert.ok(PAGE.includes("box.addEventListener('pointerleave', () => { hideTip(); if (leaveFn) leaveFn(); });") && PAGE.includes('showTip(xOf(ev))'), 'a tip follows the pointer');
+  // One trip page with its video: the chart's clock (from its first sample) and the trip's (from
+  // its start) map both ways, so playing moves the cursor and a click on the chart seeks the video.
+  const clock2 = new Function(take('function chartClock') + '\n' + PAGE.split('\n').find((l) => l.startsWith('const onChartClock')) + '\nreturn { chartClock, onChartClock };')();
+  const clk = clock2.chartClock({ timed: true, start: 1000060000 }, 1000000000);
+  assert.equal(clk.toTrip(0), 60000, 'the chart starts a minute into the trip');
+  assert.equal(clk.toChart(clk.toTrip(12345)), 12345);
+  assert.equal(clock2.chartClock({ timed: false, start: 5 }, 0), null, 'a chart drawn by sample has no clock');
+  assert.deepEqual(clock2.onChartClock({ t: [60000, 90000], v: [1, 2] }, clk), { t: [0, 30000], v: [1, 2] }, 'the clips\' lines on the chart\'s clock');
+  assert.ok(PAGE.includes("if (trip) leave = tripPage(trip, m[1] === 'video');") && !PAGE.includes('function playerPage'), 'the video link opens the trip page, video shown');
+  assert.ok(PAGE.includes("x.classList.toggle('novideo', !videoOn); x.classList.toggle('nomap', !mapOn);") && PAGE.includes('localStorage.setItem(VIDEO_KEY') && PAGE.includes('localStorage.setItem(MAP_KEY'),
+    'the video and the map hide, the other takes the row; the choices are kept');
+  assert.ok(PAGE.includes('const media = el(\'div\', { cls: \'media\' }, hasVideo ? screen : null, strip, mapBox, el(\'div\', { cls: \'box mapfoot\' }, mChips, legend));')
+    && PAGE.includes('grid-template-areas: "screen map" "strip foot"'), 'the moment under the video, the map\'s colours under the map');
+  assert.ok(PAGE.includes('@container (min-width: 1300px)') && PAGE.includes('.strip .s-row { display: contents; }'), 'the moment on one line where it is wide');
+  assert.ok(PAGE.includes('set(vclk, timeOf(start + P.t));') && PAGE.includes('.media:not(.novideo) .strip .clk { display: none; }'), 'the clock on the picture');
+  assert.ok(PAGE.includes("r.v12.classList.toggle('low', v12 < 12);") && !PAGE.includes("'bateria 12 V: '"), 'the 12 V battery as a battery');
+  assert.ok(PAGE.includes("el('small', {}, 'Ext'), r.tOut = el('b')") && PAGE.includes('r.temps.hidden = !isFinite(out) && !isFinite(inside);') && !PAGE.includes("'° fora'"), 'the temperatures: a thermometer, Ext and Int');
+  assert.ok(PAGE.includes("const ic = kw < 0 ? 'regen' : mode === 'Motor' ? 'fuel' : 'bolt';") && PAGE.includes("el('small', { cls: 'cap' }, 'Instantâneo')") && PAGE.includes("el('div', { cls: 's-gauges' }, gauge('soc', 'Bateria'), gauge('fuel', 'Tanque'))"), 'power and consumption as figures with icons, the gauges to the right');
+  assert.ok(PAGE.includes("draggable: !!dragFn") && PAGE.includes("car.on('drag', () => { if (dragFn) dragFn(car.getLngLat()); });") && PAGE.includes('map.onCarDrag((ll, end) => {'), 'dragging the car scrubs');
+  {
+    const src = PAGE.slice(PAGE.indexOf('function routeAt('), PAGE.indexOf("const VIDEO_KEY"));
+    const fns = new Function(src + 'return { routeAt, routeNearest };')();
+    const R = [{ t: 0, lon: 0, lat: 0 }, { t: 100, lon: 1, lat: 0 }];
+    assert.deepEqual(fns.routeAt(R, 25), [0.25, 0], 'the car between two fixes far apart');
+    assert.equal(fns.routeAt(R, 200), null);
+    assert.equal(Math.round(fns.routeNearest(R, 0.6, 0.1).t), 60, 'a point beside a long stretch goes to its middle, not to a fix');
+    const twice = [{ t: 0, lon: 0, lat: 0 }, { t: 100, lon: 1, lat: 0 }, { t: 200, lon: 0, lat: 0 }];
+    assert.equal(Math.round(fns.routeNearest(twice, 0.5, 0, 140).t), 150, 'a drag stays on the pass it is on');
+  }
+  {
+    assert.ok(PAGE.includes('placeCar(P.t, P.following && !P.dragging);') && PAGE.includes('placeCar(T, P.following);') && !PAGE.includes("'Seguir'"), 'centring the car is not only while it plays');
+    assert.ok(PAGE.includes("extentBtn.addEventListener('click', () => { setFollow(false); moved = false; fit(); });"), 'the whole route again');
+  }
+  assert.ok(PAGE.includes('if (P.hover != null) return;') && PAGE.includes('chart.onLeave(() => { P.hover = null; paint(true); });'), 'the strip follows the pointer, then playback again');
   const segs = [
     { t: 0, endT: 600000, label: 'Normal · EVP', powerMode: 1, km: 8, fuelL: 0.4, kwhOut: 1, kwhIn: 0.2, driveMs: 1 },
     { t: 600000, endT: 700000, label: 'Normal · EVP', powerMode: 1, km: 0, fuelL: 0, kwhOut: 0, kwhIn: 0, driveMs: 1 },
@@ -181,7 +224,8 @@ console.log('ok - the car player and the viewer share the panel rules');
   assert.equal(fns.stopFacts({ kind: 'refuel' }, 6).what, 'Abastecimento');
   // Wired: the car's groups without the two drawn here, the price editor in CUSTO, the stops on the map.
   assert.ok(PAGE.includes('Object.assign({}, STAT_FORMAT, { settings: null, split: null })'), 'AJUSTES and CIDADE E ESTRADA are drawn once');
-  assert.ok(PAGE.includes('[stopsList(t), settingsCard(t), splitCard(t)]') && PAGE.includes('{ cost: priceEditor(paintCards) }'));
+  assert.ok(PAGE.includes('if (settings && cost) cost.after(settings);') && PAGE.includes('[stopsList(t), settings && !cost ? settings : null, splitCard(t)]')
+    && PAGE.includes('{ cost: priceEditor(paintCards) }'), 'AJUSTES beside CUSTO, then the refuels and CIDADE E ESTRADA');
   assert.ok(PAGE.includes('map.setStops(') && PAGE.includes('K.cost(t, p.fuel, p.kwh)'));
   const carPrices = /const H6_DEFAULT_ENERGY_PRICES = \{\s*fuel: ([\d.]+),\s*kwh: ([\d.]+),\s*\};/.exec(HTML);
   assert.ok(carPrices, 'the car\'s default prices');

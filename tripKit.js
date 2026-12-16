@@ -822,12 +822,16 @@
       c.fillStyle = 'rgba(242,153,74,.22)';
       o.shade.forEach(function (v) { c.fillRect(x(v[0]), top, Math.max(d, x(v[1]) - x(v[0])), bot - top); });
     }
-    // Faint grid: quarters of the height.
+    // Faint grid: quarters of the height, or where the caller puts it (o.grid: 0 top to 1 bottom).
     c.fillStyle = 'rgba(255,255,255,.06)';
-    for (var g = 0; g <= 4; g++) c.fillRect(0, Math.round(top + (bot - top) * g / 4), W, d);
+    (o.grid || [0, 0.25, 0.5, 0.75, 1]).forEach(function (f) { c.fillRect(0, Math.round(top + (bot - top) * f), W, d); });
     (o.lines || []).forEach(function (L, n) {
       var s = L.s, sc = L.scale;
       var y = function (v) { return bot - (v - sc.lo) / ((sc.hi - sc.lo) || 1) * (bot - top); };
+      if (o.smooth) {
+        smoothLine(c, L, n, x, y, top, bot, d);
+        return;
+      }
       c.beginPath();
       var pen = false;
       var lastX = -1, lastY = 0;
@@ -869,6 +873,101 @@
         c.fillRect(ex - d, 0, 2 * d, 8 * d);
       }
     });
+  }
+
+  /** "#rgb" or "#rrggbb" at an alpha; anything else as it is. */
+  function withAlpha(color, a) {
+    var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(color));
+    if (!m) return color;
+    var h = m[1].length === 3 ? m[1].split('').map(function (ch) { return ch + ch; }).join('') : m[1];
+    return 'rgba(' + parseInt(h.slice(0, 2), 16) + ',' + parseInt(h.slice(2, 4), 16) + ',' + parseInt(h.slice(4, 6), 16) + ',' + a + ')';
+  }
+
+  /**
+   * Pure: a line's samples as smoothed runs of [x, y] in pixels, one point per {@code px} of width
+   * (the mean of the samples there); a gap where a value is missing starts a new run. A value is
+   * kept until the next sample, so a long wait for one stays flat instead of a slope across it.
+   */
+  function smoothRuns(s, x, y, px) {
+    var runs = [], run = null, at = -1, sx = 0, sv = 0, k = 0;
+    var flush = function () {
+      if (!k) return;
+      var px0 = sx / k, last = run[run.length - 1];
+      if (last && px0 - last[0] > 2 * px) run.push([px0 - px, last[1]]);
+      run.push([px0, y(sv / k)]);
+      sx = 0; sv = 0; k = 0;
+    };
+    for (var i = 0; i < s.t.length; i++) {
+      var v = s.v[i];
+      if (!isFinite(v)) {
+        if (run) { flush(); if (run.length) runs.push(run); }
+        run = null; at = -1;
+        continue;
+      }
+      var pxAt = x(s.t[i]);
+      var b = Math.floor(pxAt / px);
+      if (!run) run = [];
+      if (b !== at && k) flush();
+      at = b;
+      sx += pxAt; sv += v; k++;
+    }
+    if (run) { flush(); if (run.length) runs.push(run); }
+    return runs;
+  }
+
+  /** The PC viewer's look (o.smooth): thin curves through the samples, the first two over a fading fill. */
+  function smoothLine(c, L, n, x, y, top, bot, d) {
+    var trace = function (pts) {
+      c.moveTo(pts[0][0], pts[0][1]);
+      for (var i = 1; i < pts.length - 1; i++) {
+        c.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+      }
+      if (pts.length > 1) c.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    };
+    var runs = smoothRuns(L.s, x, y, 3 * d);
+    var sc = L.scale;
+    // Power fills to its zero (out above, regen below); the rest to the bottom.
+    var base = L.def.zero && sc.lo < 0 && sc.hi > 0 ? y(0) : bot;
+    if (n < 2) {
+      var g = c.createLinearGradient(0, top, 0, bot);
+      g.addColorStop(0, withAlpha(L.def.color, n === 0 ? 0.26 : 0.2));
+      g.addColorStop(1, withAlpha(L.def.color, 0));
+      c.fillStyle = g;
+      runs.forEach(function (pts) {
+        if (pts.length < 2) return;
+        c.beginPath();
+        trace(pts);
+        c.lineTo(pts[pts.length - 1][0], base);
+        c.lineTo(pts[0][0], base);
+        c.closePath();
+        c.fill();
+      });
+    }
+    c.beginPath();
+    runs.forEach(function (pts) { trace(pts); });
+    c.strokeStyle = L.def.color;
+    c.lineWidth = (n === 0 ? 1.8 : 1.5) * d;
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    c.globalAlpha = n === 0 ? 1 : 0.9;
+    c.stroke();
+    c.globalAlpha = 1;
+    if (L.def.zero && sc.lo < 0) {
+      c.fillStyle = 'rgba(255,255,255,.18)';
+      c.fillRect(0, Math.round(y(0)), c.canvas.width, d);
+    }
+  }
+
+  /** Pure: round values for an axis from lo to hi, about {@code count} steps of 1, 2, 2.5 or 5 x 10^n. */
+  function niceTicks(lo, hi, count) {
+    var span = hi - lo;
+    if (!(span > 0)) return [lo];
+    var raw = span / (count || 4);
+    var p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    var step = [1, 2, 2.5, 5, 10].map(function (m) { return m * p; }).filter(function (v) { return v >= raw; })[0];
+    var out = [];
+    for (var v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : Number(v.toPrecision(12)));
+    return out;
   }
 
   // ── ENERGIA's trip graph: the same chart, from what is kept of any trip ─────────────────────
@@ -971,6 +1070,8 @@
     CHANNELS: CHANNELS,
     cost: cost,
     DEFAULT_PRICES: DEFAULT_PRICES,
+    niceTicks: niceTicks,
+    smoothRuns: smoothRuns,
     kmPerL: kmPerL,
     kpis: kpis,
     model: model,
