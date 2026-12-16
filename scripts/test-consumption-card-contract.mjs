@@ -13,7 +13,7 @@ const SOURCE = {
   files: read('app/src/main/java/com/havalh6/viewer/TripExport.java'),
   provider: read('app/src/main/java/com/havalh6/viewer/TripExportProvider.java'),
   manifest: read('app/src/main/AndroidManifest.xml'),
-  gwm: read('app/src/main/java/com/havalh6/viewer/GwmRebootService.java'),
+  hub: read('app/src/main/java/com/havalh6/viewer/ImpulseHubClient.java'),
   link: read('app/src/main/java/com/havalh6/viewer/TripExportLink.java'),
 };
 
@@ -77,22 +77,27 @@ const CHECKS = {
   // Daily and all-time totals cover every trip: a selection carrying them would misstate it.
   'a selection never carries the all-time totals': ({ store }) =>
     /\(only == null \? ",\\"totals\\":" \+ totalsJson\(\)/.test(javaMethod(store, 'ExportCount exportTrips(') || ''),
-  // The MMI ships the Bluetooth share unexported, so it is started through
-  // Shizuku, as root there: no shell, a share activity and an export zip only.
-  'Shizuku share runs no shell and checks its arguments': ({ gwm }) => {
-    const body = javaMethod(gwm, 'public int shareFile(') || '';
-    return body.includes('!COMPONENT.matcher(component).matches()') && body.includes('!EXPORT_DIR.matcher(parent).matches()')
-      && body.includes('!TripExport.isZipName(zip.getName())') && body.includes('exec(new String[] {')
-      && !/"(sh|\/system\/bin\/sh)"|"-c"/.test(body);
+  // The MMI ships the Bluetooth share unexported, so it is started as root - by Impulse's hub
+  // (ImpulseHubService.shareFile: no shell, content:// + grant, a share activity and an export
+  // zip only, authority taken from the verified caller). This app holds no Shizuku: the share
+  // must go to the hub with our caller token, and no shell may come back here.
+  'unexported share goes through Impulse, never a shell here': ({ hub, java }) => {
+    const call = javaMethod(hub, 'void shareFile(') || '';
+    const share = javaMethod(java, 'private void shareViaImpulse(') || '';
+    return call.includes('h.shareFile(caller.get(), component, path)')
+      && share.includes('hub.shareFile(component, path,')
+      && !/Runtime\.getRuntime\(\)\.exec\(/.test(java)
+      && !/rikka\.shizuku/.test(java);
   },
-  // QR CODE: the server answers only on the unit's Wi-Fi, never the car's internal networks.
-  'export link answers only on Wi-Fi': ({ link }) =>
-    (javaMethod(link, 'private static void serve(') || '').includes('if (!onWifi(conn.getLocalAddress())) continue;')
+  // QR CODE: the server listens only on the car's own hotspot, never a network it joined or its internal ones.
+  'export link answers only on the car’s hotspot': ({ link }) =>
+    link.includes('s.bind(new InetSocketAddress(hotspot, 0));')
+    && (javaMethod(link, 'private static InetAddress hotspotAddress(') || '').includes('ipv4(a) != joined')
     && (javaMethod(link, 'private static List<InetAddress> wifiAddresses(') || '').includes('TripExport.isWifiInterface(ni.getName())'),
   // Driving settings (TripSetting): the recorder listens for them and every export carries them,
   // so a result can be put down to the mode it was driven in.
   'settings reach the recorder and the export': ({ recorder, store }) =>
-    /TripSetting\.KEY_DRIVE_MODE, TripSetting\.KEY_POWER_MODE, TripSetting\.KEY_RESERVE, TripSetting\.KEY_SOC_TARGET\)\);/.test(recorder)
+    /TripSetting\.KEY_DRIVE_MODE, TripSetting\.KEY_POWER_MODE, TripSetting\.KEY_RESERVE, TripSetting\.KEY_SOC_TARGET\b/.test((/ KEYS = new HashSet<>\(Arrays\.asList\(([^;]*)\)\);/.exec(recorder) || [])[1] || '')
     && (javaMethod(store, 'ExportCount exportTrips(') || '').includes('putSettings(trip);')
     && (javaMethod(store, 'String tripJson(') || '').includes('putSettings(trip);'),
 };
@@ -121,10 +126,10 @@ const MUTANTS = {
     'if (only == null || only.contains(c.getLong(0))) starts.add(c.getLong(0));', 'starts.add(c.getLong(0));') }),
   'a selection never carries the all-time totals': (s) => ({ ...s, store: s.store.replace(
     '(only == null ? ",\\"totals\\":" + totalsJson()', '("" == null ? "" : ",\\"totals\\":" + totalsJson()') }),
-  'Shizuku share runs no shell and checks its arguments': (s) => ({ ...s, gwm: s.gwm.replace(
-    '                || !TripExport.isZipName(zip.getName()) || !zip.isFile()) return -1;', '                || !zip.isFile()) return -1;') }),
-  'export link answers only on Wi-Fi': (s) => ({ ...s, link: s.link.replace(
-    '                    if (!onWifi(conn.getLocalAddress())) continue;\n', '') }),
+  'unexported share goes through Impulse, never a shell here': (s) => ({ ...s, hub: s.hub.replace(
+    'h.shareFile(caller.get(), component, path)', 'h.shareFile(null, component, path)') }),
+  'export link answers only on the car’s hotspot': (s) => ({ ...s, link: s.link.replace(
+    'new InetSocketAddress(hotspot, 0)', 'new InetSocketAddress(0)') }),
   'settings reach the recorder and the export': (s) => ({ ...s, store: s.store.replace(
     '                if (trip == null) continue;\n                putSettings(trip);\n', '                if (trip == null) continue;\n') }),
 };

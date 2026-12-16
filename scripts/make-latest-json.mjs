@@ -38,7 +38,7 @@ const manifest = {
   bytes: statSync(apk).size,
   channel: opt('channel', 'stable'),
   // Version of the Impulse <-> Impulse Launcher contract (<meta-data impulse.api>).
-  impulseApi: 2,
+  impulseApi: 3,
   notes: opt('notes-file') ? readFileSync(opt('notes-file'), 'utf8').trim() : '',
   publishedAt: new Date().toISOString(),
 };

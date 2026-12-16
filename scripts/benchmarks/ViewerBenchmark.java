@@ -27,8 +27,8 @@ public final class ViewerBenchmark {
         String[] layouts = layouts();
         measure("desktop", 500, 400, 230 * 1024, 2776L * 500, desktop(layouts, false));
         measure("saved", 180, 950, 430 * 1024, (8351L + 10459 + 12577) * 60, desktop(layouts, true));
-        measure("trip", 500, 60, 16 * 1024, 1204L * 500, trip(false));
-        measure("traffic", 250, 180, 16 * 1024, 1197L * 250, trip(true));
+        measure("trip", 500, 60, 16 * 1024, 1540L * 500, trip(false));
+        measure("traffic", 250, 180, 16 * 1024, 1795L * 250, trip(true));
         measure("frames", 2000, 45, 128, 228960L * 2000, frames(false));
         measure("late", 2000, 55, 128, 214058L * 2000, frames(true));
         byte[] bytes = new byte[1024 * 1024 + 1];

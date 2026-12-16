@@ -31,17 +31,15 @@ for (const asset of ['base.png', 'door-fl-cavity-v1.png', 'door-fr-cavity-v1.png
 all(native, [
   '"openVehicleStatus"', 'case "status": drawVehicleStatus',
   'drawVehicleStatus(', 'sanitizeOpeningStates(', 'descriptor.openingStates',
-  'Vehicle status. ', 'getAssets().open("www/assets/ui/tires-top-view-v1.png")',
+  'Status do veículo. ', 'getAssets().open("www/assets/ui/tires-top-view-v1.png")',
   'getStatusVehicleBitmap("base.png")', '"door-rl-open-v3.png"',
   '"door-rr-open-v3.png"', '"tailgate-open-v2.png"', '"door-fl-closed-v4.png"',
   'vividRed.setSaturation(1.55f)',
-  'demoBadge.setTag("frostAccent")', 'demoBadge.setText("DEMO")',
-  'demoBadge.setTextSize(8f)', 'demoBadge.setLetterSpacing(0.10f)',
-  'demoBadgeLp.rightMargin = Math.round(7 * density)',
-], 'native renderer, accessibility, and shared demo badge');
-assert.match(native, /demoBadge\.setVisibility\(card\.demo \? View\.VISIBLE : View\.GONE\)/,
-  'native DEMO badge must be controlled solely by descriptor.demo');
-assert.match(native, /String\[\] labels = \{"driver door", "front passenger door", "rear left door",\s*"rear right door", "tailgate"\}/,
+], 'native renderer and accessibility');
+// Owner, 2026-11-11 (1.0.3): rail cards carry no title strip and no DEMO badge.
+assert.ok(!/demoBadge|quickCardDemoBadges/.test(native), 'rail cards must not bring back the DEMO badge');
+assert.ok(!/heading\.setText\(descriptor\.title\)/.test(native), 'rail cards must not bring back the title strip');
+assert.match(native, /String\[\] labels = \{"porta do motorista", "porta do passageiro", "porta traseira esquerda",\s*"porta traseira direita", "porta-malas"\}/,
   'native accessibility must name every physical opening');
 
 const nativeStatus = block(native, '        private void drawVehicleStatus(');

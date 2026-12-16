@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Shizuku 13 declares minSdk 24. This app stays at 23; the hub only calls
-         it on the Android 9 head unit, which is well above that. -->
-    <uses-sdk tools:overrideLibrary="rikka.shizuku.api" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <!-- Used to find/resize the freeform popup task so it stays in a fixed left slot. -->
     <uses-permission android:name="android.permission.GET_TASKS" />
@@ -13,6 +10,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- QR CODE (TripExportLink): tells the network the unit joined from its own hotspot. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Drive copy (CloudCopy): finds the joined Wi-Fi, so nothing goes over the car's mobile data. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Idle navigation glance: last-known city/street when AA is not guiding.
          No runtime prompt; if the grant is missing the card stays silent. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -25,8 +24,6 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- GWM hub Reboot. Shizuku shows its own grant dialog the first time. -->
-    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
     <application
         android:allowBackup="false"
@@ -47,19 +44,7 @@
              Raise this in the same commit that adds the feature Impulse gates on it. -->
         <meta-data
             android:name="impulse.api"
-            android:value="2" />
-        <!-- Receives Shizuku's binder. multiprocess must stay false and exported true. -->
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:enabled="true"
-            android:exported="true"
-            android:multiprocess="false"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL">
-            <meta-data
-                android:name="moe.shizuku.client.V3_SUPPORT"
-                android:value="true" />
-        </provider>
+            android:value="3" />
         <!-- ENVIAR POR BLUETOOTH: serves trip-export zips, read-only, only to the
              Bluetooth share it is granted to (TripExportProvider). -->
         <provider

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trip player draft</title>
+<meta name="claude:search" content="A visual design draft for a car head-unit app and its phone companion that bring camera recordings and trip energy consumption together around each trip. It shows a metro-style map of how the screens connect, annotated mockups of each new or changed screen at the car's wide 1920 by 720 shape and at phone size, the shared map, KPIs and chart every screen reuses, and the build order. Also called a screen flow, wireframe review or UX spec.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design review for one owner, dense and ordered
+   IDEA a metro diagram: every screen is a station, the trip player is the interchange
+   PICTURE the line map of car and phone screens, then each station drawn as a real screen
+   COLOUR white ground, black ink; red = car line, blue = phone line, amber marks what's new
+   TYPE Figtree 800 display + Figtree
+   LAYOUT title and map across the top; then one band per station, screen left, notes right; stacks under 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#e9edf1);--mut:light-dark(#5b636d,#9aa3ad);--rule:light-dark(#e3e6ea,#232830);--panel:light-dark(#f4f6f8,#151a21);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,30px);line-height:1.1;letter-spacing:-.01em;margin:0 0 6px}
+h3{font-size:17px;margin:18px 0 6px}
+p{margin:0 0 10px;max-width:68ch}
+.lede{font-size:18px;color:var(--mut);max-width:62ch}
+.scroll{overflow-x:auto}
+.nav{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--rule);position:sticky;top:0;background:var(--bg);z-index:5}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-weight:500;padding:6px 12px;border-radius:20px;border:1px solid var(--rule);font-size:14px}
+.nav a:hover,.nav a:focus-visible{border-color:var(--ink);outline:none}
+.map svg{display:block;width:100%;min-width:760px;height:auto}
+.map text{font-family:Figtree,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.map .sub{fill:var(--mut);font-size:13px}
+.st{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:32px;align-items:start;border-top:1px solid var(--rule)}
+.tag{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin-bottom:8px}
+.tag i{width:14px;height:14px;border-radius:50%;border:4px solid var(--red);background:var(--bg)}
+.tag.ph i{border-color:var(--blue)}
+.notes ol{margin:8px 0 0;padding:0;list-style:none;counter-reset:n}
+.notes li{counter-increment:n;position:relative;padding:0 0 10px 34px}
+.notes li::before{content:counter(n);position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:50%;background:var(--amber);color:#1b1300;font-weight:800;font-size:13px;display:grid;place-items:center}
+.notes .keep{color:var(--mut);font-size:15px}
+/* car frames */
+.cframe{overflow-x:auto;padding-bottom:4px}
+.car{min-width:640px;aspect-ratio:1920/720;background:#000;border-radius:10px;border:6px solid #1d2329;color:#e8edf2;font-size:11px;line-height:1.3;overflow:hidden;display:flex;position:relative}
+.car .c{background:#0f141a;padding:6px 8px;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.m{color:#8b97a3}.ev{color:#5DCAA5}.fu{color:#EF9F27}
+.pin{position:absolute;width:20px;height:20px;border-radius:50%;background:var(--amber);color:#1b1300;font-weight:800;font-size:12px;display:grid;place-items:center;box-shadow:0 0 0 2px #000;z-index:3}
+.ov{position:absolute;background:rgba(15,20,26,.85);border-radius:5px;padding:3px 7px;white-space:nowrap}
+.cir{position:absolute;border-radius:50%;background:rgba(15,20,26,.8);display:grid;place-items:center}
+.chips{display:flex;gap:4px;flex-wrap:wrap}.chips span{border:1px solid #3A3F47;border-radius:9px;padding:0 6px;color:#8b97a3}
+.th{display:flex;justify-content:space-between;gap:6px;background:#26303A;border-radius:4px;padding:3px 6px}
+.rr{display:flex;gap:10px;padding:1px 6px 1px 14px;color:#c9cdd3}
+.chip{border:1px solid #5DCAA5;color:#5DCAA5;border-radius:10px;padding:0 6px;white-space:nowrap}
+.gg{display:flex;align-items:center;gap:4px}.gg b{flex:1;height:6px;border-radius:3px;background:#1e262e;position:relative}.gg b i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+/* phones */
+.phones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.ph{background:var(--panel);border:1px solid var(--rule);border-radius:22px;padding:14px 11px 10px;font-size:13px;line-height:1.4;display:flex;flex-direction:column;gap:7px;min-height:560px;position:relative}
+.ph .hd{font-weight:800;font-size:17px}
+.m2{color:var(--mut)}
+.seg{display:flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}.seg span{flex:1;text-align:center;padding:3px 0}.seg .a{background:var(--ink);color:var(--bg)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.t{background:var(--bg);border-radius:8px;padding:5px 6px;font-size:12px;color:var(--mut)}.t b{display:block;font-size:15px;color:var(--ink)}
+.bars{display:flex;align-items:flex-end;gap:4px;height:60px;border-bottom:1px solid var(--rule)}.bars i{flex:1;border-radius:3px 3px 0 0;background:var(--green)}.bars i.f{background:var(--amber)}
+.row{border-top:1px solid var(--rule);padding-top:6px;display:flex;justify-content:space-between;gap:6px}
+.pchip{font-size:12px;border:1px solid var(--rule);border-radius:12px;padding:1px 8px;white-space:nowrap}
+.tabs{margin-top:auto;display:flex;justify-content:space-around;border-top:1px solid var(--rule);padding-top:7px;color:var(--mut);font-size:12px}.tabs .a{color:var(--ink);font-weight:700}
+.blk{border-radius:8px;display:grid;place-items:center;color:var(--mut);background:var(--bg);text-align:center;font-size:12px}
+.vid{background:#0b0b0b;color:#9aa1ab}
+.plan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--rule)}
+.steps li b{width:28px;height:28px;border-radius:50%;border:4px solid var(--red);display:grid;place-items:center;font-size:12px}
+.steps.ph2 li b{border-color:var(--blue)}
+.q li{margin-bottom:6px}
+@media(max-width:900px){.st,.plan{grid-template-columns:minmax(0,1fr)}.phones{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.phones{grid-template-columns:minmax(0,1fr)}.ph{min-height:0}}
+</style>
+</head>
+<body>
+<nav class="nav scroll" aria-label="Sections">
+<a href="#flow">Flow</a><a href="#gravacoes">Gravações</a><a href="#energia">ENERGIA</a><a href="#player">Trip player</a><a href="#fullscreen">Fullscreen</a><a href="#novideo">No video</a><a href="#phone">Phone</a><a href="#shared">Shared pieces</a><a href="#build">Build order</a>
+</nav>
+
+<header class="band" id="flow"><div class="wrap">
+<h1>Every recording belongs to a trip, and every trip opens in one player</h1>
+<p class="lede">Gravações and ENERGIA stay where they are. Each gets a shortcut into the trip player, which grows out of today's recording player. The phone app uses the same model, with its trip list as the home screen.</p>
+<div class="map scroll" role="img" aria-label="Line map. Car line: Gravações and ENERGIA Viagens both lead to the trip player, which leads to fullscreen and the Viagens drawer. Phone line: Carro downloads trips; Viagens, Gravações and Ciclos all lead to trip detail.">
+<svg viewBox="0 0 1000 330">
+<text x="0" y="22" font-weight="800" font-size="16">Car</text>
+<path d="M60 90 H300 L340 130 H640 L680 90 H940" fill="none" stroke="var(--red)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M60 170 H300 L340 130" fill="none" stroke="var(--red)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M640 130 L680 170 H940" fill="none" stroke="var(--red)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="var(--bg)" stroke="var(--ink)" stroke-width="4">
+<circle cx="80" cy="90" r="10"/><circle cx="80" cy="170" r="10"/><circle cx="920" cy="90" r="10"/><circle cx="920" cy="170" r="10"/>
+</g>
+<rect x="420" y="112" width="140" height="36" rx="18" fill="var(--bg)" stroke="var(--ink)" stroke-width="4"/>
+<text x="490" y="135" text-anchor="middle" font-weight="800" font-size="15">Trip player</text>
+<text x="100" y="70" font-weight="700" font-size="15">Gravações</text><text x="100" y="118" class="sub">grouped by trip · VIAGEM ›</text>
+<text x="100" y="198" font-weight="700" font-size="15">ENERGIA · Viagens</text><text x="100" y="216" class="sub">unchanged · ABRIR ›</text>
+<text x="900" y="70" text-anchor="end" font-weight="700" font-size="15">Fullscreen</text><text x="900" y="118" text-anchor="end" class="sub">video only, floating controls</text>
+<text x="900" y="198" text-anchor="end" font-weight="700" font-size="15">Viagens drawer</text><text x="900" y="216" text-anchor="end" class="sub">week · month filter</text>
+<text x="0" y="262" font-weight="800" font-size="16">Phone</text>
+<path d="M60 300 H940" fill="none" stroke="var(--blue)" stroke-width="10" stroke-linecap="round"/>
+<g fill="var(--bg)" stroke="var(--ink)" stroke-width="4"><circle cx="80" cy="300" r="10"/><circle cx="300" cy="300" r="10"/><circle cx="700" cy="300" r="10"/><circle cx="920" cy="300" r="10"/></g>
+<rect x="430" y="282" width="120" height="36" rx="18" fill="var(--bg)" stroke="var(--ink)" stroke-width="4"/>
+<text x="490" y="305" text-anchor="middle" font-weight="800" font-size="15">Trip detail</text>
+<text x="80" y="276" text-anchor="middle" font-weight="700" font-size="14">Carro</text>
+<text x="300" y="276" text-anchor="middle" font-weight="700" font-size="14">Viagens (home)</text>
+<text x="700" y="276" text-anchor="middle" font-weight="700" font-size="14">Gravações</text>
+<text x="920" y="276" text-anchor="end" font-weight="700" font-size="14">Ciclos</text>
+<path d="M490 152 V278" fill="none" stroke="var(--mut)" stroke-width="2" stroke-dasharray="5 5"/>
+<text x="500" y="222" class="sub">Wi‑Fi + QR · one MP4 per trip</text>
+</svg></div>
+</div></header>
+
+<section class="band" id="gravacoes"><div class="wrap st">
+<div><div class="tag"><i></i>Car · changed screen</div><h2>Gravações, grouped by trip</h2>
+<div class="cframe"><div class="car">
+<span class="pin" style="left:32%;top:24%">1</span><span class="pin" style="right:2%;top:24%">2</span><span class="pin" style="left:62%;top:58%">3</span><span class="pin" style="left:32%;top:78%">4</span>
+<div class="c" style="flex:0 0 26%;border-right:1px solid #1d2329"><span class="m">GRAVAÇÃO</span><span>Sempre · 7 dias · 2 GB</span><span class="m">Usando 1,3 GB · 41 GB livres</span><span class="m">Qualidade normal · HEVC</span></div>
+<div class="c" style="flex:1"><span class="m">GRAVAÇÕES POR VIAGEM</span>
+<div class="th"><span>Sáb 05/12 · 16:34 · Bairro B → Bairro C · 7 km · <span class="ev">23% EV</span> · <span class="fu">11,3 L/100</span></span><span class="chip">VIAGEM ›</span></div>
+<div class="rr"><span>▶ 16:34 – 16:55</span><span class="m">21 min · 280 MB</span><span>★ ✕</span></div>
+<div class="rr"><span>▶ 16:57 – 16:58</span><span class="m">1 min · 13 MB</span><span>★ ✕</span></div>
+<div class="th"><span>Sáb 05/12 · 11:20 · Bairro A → Bairro C · 142 km · <span class="ev">88% EV</span> · 27 kWh/100</span><span class="chip">VIAGEM ›</span></div>
+<div class="rr"><span>▶ 13:18 – 13:45</span><span class="m">27 min · 365 MB</span><span class="m">▣ 27/146 min</span><span>★ ✕</span></div>
+<div class="th" style="background:#1b2027"><span class="m">Fora de viagem</span></div>
+<div class="rr"><span>▶ Dom 06/12 11:56 – 11:57</span><span class="m">1 min · parado</span><span>★ ✕</span></div>
+</div></div></div></div>
+<div class="notes"><h3>What changes</h3><ol>
+<li>Trip header over its recordings: date, route, km, EV share and consumption.</li>
+<li>VIAGEM › opens the trip player on that trip.</li>
+<li>When video covers only part of a trip, the row says how much.</li>
+<li>Clips outside any trip go in Fora de viagem.</li></ol>
+<p class="keep">Kept: play, star and delete per row; recorder settings in the left column.</p></div>
+</div></section>
+
+<section class="band" id="energia"><div class="wrap st">
+<div><div class="tag"><i></i>Car · small change</div><h2>ENERGIA › Viagens stays light</h2>
+<div class="cframe"><div class="car">
+<span class="pin" style="left:22%;top:12%">1</span><span class="pin" style="right:2%;top:12%">2</span>
+<div class="c" style="flex:0 0 24%;border-right:1px solid #1d2329">
+<div style="background:#26303A;border-radius:4px;padding:3px 6px">Bairro A → Bairro C ▣<br><span class="m">05/12 11:20 · 142 km</span></div>
+<div style="padding:3px 6px">Bairro C → Bairro B ▣<br><span class="m">05/12 13:57 · 7 km</span></div>
+<div style="padding:3px 6px">Centro → Bairro C<br><span class="m">05/12 22:11 · 3 km</span></div></div>
+<div class="c" style="flex:0 0 34%;background:#132024;justify-content:center;align-items:center"><span class="m">mapa · rota <span class="ev">EV</span> / <span class="fu">comb.</span></span></div>
+<div class="c" style="flex:1"><div style="display:flex;justify-content:space-between"><span>142 km · 2h26 · R$ 48,60</span><span class="chip">ABRIR ›</span></div>
+<span><span class="ev">124 km EV</span> · <span class="fu">1,9 L</span> · 38,9 kWh</span>
+<div style="flex:1;background:#141b23;border-radius:4px;display:grid;place-items:center" class="m">velocidade / potência × distância (as today)</div>
+<span class="m">insights · exportar · QR (as today)</span></div>
+</div></div></div>
+<div class="notes"><h3>What changes</h3><ol>
+<li>A camera icon on rows whose trip has video.</li>
+<li>ABRIR › opens the trip player. No timeline or video inside the popup.</li></ol>
+<p class="keep">Everything else in Agora, Viagens and Histórico is unchanged.</p></div>
+</div></section>
+
+<section class="band" id="player"><div class="wrap st">
+<div><div class="tag"><i></i>Car · the interchange</div><h2>Trip player, compact</h2>
+<div class="cframe"><div class="car" style="flex-direction:column">
+<div style="flex:1;display:flex;min-height:0">
+<div style="flex:0 0 58%;background:#0b0b0b;position:relative;color:#8b97a3">
+<span class="ov" style="left:6px;top:6px">✕ Fechar</span><span class="ov" style="left:72px;top:6px">☰ Viagens</span><span class="ov" style="right:6px;top:6px">Dados</span>
+<span class="cir" style="left:calc(50% - 64px);top:calc(50% - 16px);width:32px;height:32px">−10</span>
+<span class="cir" style="left:calc(50% - 20px);top:calc(50% - 20px);width:40px;height:40px;font-size:16px">❚❚</span>
+<span class="cir" style="left:calc(50% + 32px);top:calc(50% - 16px);width:32px;height:32px">+10</span>
+<div style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);padding:5px 6px;display:flex;gap:6px;align-items:center;color:#e8edf2"><span class="ov" style="position:static">1×</span><span style="flex:1">05/12 · Bairro B → Bairro C · 7 km · 23% EV · R$ 6,10</span><span class="ov" style="position:static">⛶</span></div>
+<span class="pin" style="left:46%;top:8%">1</span><span class="pin" style="right:2%;bottom:30%">2</span></div>
+<div class="c" style="flex:1;flex-direction:row;gap:6px">
+<div style="flex:0 0 40%;display:flex;flex-direction:column;gap:3px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:22px;font-weight:700">47<span class="m" style="font-size:11px;font-weight:400"> km/h</span></span><span style="background:#e8edf2;color:#000;border-radius:4px;width:20px;height:20px;display:grid;place-items:center;font-weight:700">D</span></div>
+<div style="flex:1;background:#141b23;border-radius:4px;padding:1px 4px" class="m">Velocidade</div>
+<div style="flex:1;background:#141b23;border-radius:4px;padding:1px 4px" class="m">Elétrico · 18 kW</div>
+<span style="outline:1.5px dashed var(--amber);border-radius:3px;padding:0 3px">Consumo agora 13,8 km/L</span>
+<div class="gg"><span>▭</span><b><i style="width:21%;background:#5DCAA5"></i></b><span>21% <u style="text-decoration:none;outline:1.5px dashed var(--amber)">14 km</u></span></div>
+<div class="gg"><span>⛽</span><b><i style="width:56%;background:#EF9F27"></i></b><span>56% <u style="text-decoration:none;outline:1.5px dashed var(--amber)">310 km</u></span></div>
+<span class="m">← ☀ ⚠ ▢ → · 19 °C</span></div>
+<div style="flex:1;background:#132024;border-radius:5px;display:grid;place-items:center;text-align:center;position:relative" class="m">mapa · + − ◎<br>rota inteira</div>
+<span class="pin" style="left:61%;top:44%">3</span></div>
+</div>
+<div style="flex:0 0 32%;background:#10161D;padding:4px 8px;display:flex;flex-direction:column;gap:3px;position:relative">
+<span class="pin" style="left:46%;top:-10px">4</span>
+<div style="display:flex;gap:6px;align-items:center"><div class="chips"><span style="border-color:#e8edf2;color:#e8edf2">Velocidade</span><span style="border-color:#5DCAA5;color:#5DCAA5">Potência</span><span>RPM</span><span>Consumo</span><span>Tanque</span><span>Bateria</span></div><span style="margin-left:auto">16:41:12 · 3,2 de 7 km</span></div>
+<svg viewBox="0 0 400 40" preserveAspectRatio="none" style="flex:1;width:100%">
+<rect y="36" width="336" height="4" fill="#534AB7"/><rect x="360" y="36" width="16" height="4" fill="#534AB7"/>
+<polyline fill="none" stroke="#e8edf2" stroke-width="1.4" vector-effect="non-scaling-stroke" points="0,34 30,24 60,14 90,17 112,12 140,32 170,22 200,8 240,12 280,28 320,18 360,34 400,32"/>
+<polyline fill="none" stroke="#5DCAA5" stroke-width="1.4" vector-effect="non-scaling-stroke" points="0,26 30,10 60,15 90,20 112,12 140,34 170,13 200,6 240,22 280,33 320,15 360,30 400,26"/>
+<line x1="112" y1="0" x2="112" y2="40" stroke="#fff" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>
+<div class="m" style="display:flex;justify-content:space-between"><span>16:34</span><span>▮ vídeo · ▼ freada · ↶ curva · | parada</span><span>16:59</span></div>
+</div></div></div></div>
+<div class="notes"><h3>What changes from today's player</h3><ol>
+<li>Controls float on the video and fade after 3 s: Fechar, Viagens, Dados, −10 / play / +10, speed.</li>
+<li>Fullscreen icon at the video's bottom right, beside the trip summary.</li>
+<li>Panel adds instant consumption and range left beside the bars; the map shows the whole trip.</li>
+<li>The scrubber grows into a full-width chart. Chips toggle up to 3 lines, each on its own scale, with a cursor shared with the video. Purple bands show where video exists; playback runs on from one recording to the next.</li></ol>
+<p class="keep">Kept: video at 58%, double-tap ±10 s, 1×/2×/4×, big speed and gear, rolling charts, lamps, map controls.</p></div>
+</div></section>
+
+<section class="band" id="fullscreen"><div class="wrap st">
+<div><div class="tag"><i></i>Car · new view</div><h2>Fullscreen video</h2>
+<div class="cframe"><div class="car" style="background:#0b0b0b">
+<span class="ov" style="left:8px;top:8px">← 05/12 16:34 · Bairro B → Bairro C</span>
+<span class="ov" style="right:8px;top:8px">47 km/h · D · 18 kW</span>
+<span class="cir" style="left:calc(50% - 84px);top:calc(50% - 20px);width:40px;height:40px">−10</span>
+<span class="cir" style="left:calc(50% - 26px);top:calc(50% - 26px);width:52px;height:52px;font-size:20px">❚❚</span>
+<span class="cir" style="left:calc(50% + 44px);top:calc(50% - 20px);width:40px;height:40px">+10</span>
+<span class="pin" style="left:36%;top:6%">1</span><span class="pin" style="right:24%;top:6%">2</span><span class="pin" style="left:50%;bottom:22%">3</span>
+<div style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);padding:10px 12px 8px">
+<svg viewBox="0 0 400 10" preserveAspectRatio="none" style="width:100%;height:10px;display:block"><rect y="4" width="400" height="2" fill="#3A3F47"/><rect y="4" width="336" height="2" fill="#534AB7"/><rect x="360" y="4" width="16" height="2" fill="#534AB7"/><rect y="4" width="112" height="2" fill="#e8edf2"/><circle cx="112" cy="5" r="4" fill="#e8edf2"/></svg>
+<div style="display:flex;align-items:center;gap:8px;margin-top:4px"><span class="ov" style="position:static">❚❚</span><span>16:41:12 / 16:59 · 3,2 de 7 km</span><span class="ov" style="position:static;margin-left:auto">1×</span><span class="ov" style="position:static">⤡</span></div></div>
+</div></div></div>
+<div class="notes"><h3>How it works</h3><ol>
+<li>"←" with the trip title exits, as does the icon at the bottom right.</li>
+<li>A small speed, gear and kW readout stays on by default and can be turned off.</li>
+<li>Thin scrubber with video bands and brake marks; controls fade after 3 s, a tap brings them back.</li></ol>
+<p class="keep">Fullscreen hides the panel and the chart strip, the way Dados hides the panel today.</p></div>
+</div></section>
+
+<section class="band" id="novideo"><div class="wrap st">
+<div><div class="tag"><i></i>Car · state</div><h2>A trip with no video uses the same screen</h2>
+<div class="cframe"><div class="car" style="aspect-ratio:1920/520;flex-direction:column">
+<div style="flex:1;display:flex;min-height:0">
+<div style="flex:0 0 58%;background:#0b0b0b;display:grid;place-items:center;text-align:center" class="m"><span style="font-size:26px">⊘</span><br>expirado</div>
+<div class="c" style="flex:1;justify-content:center;align-items:center"><span class="m">panel and map, as with video</span></div></div>
+<div style="flex:0 0 34%;background:#10161D;padding:5px 8px;display:flex;flex-direction:column;gap:3px"><div class="chips"><span style="border-color:#e8edf2;color:#e8edf2">Velocidade</span><span>Potência</span><span style="border-style:dashed;color:#5F646C">RPM</span><span>Consumo</span><span>Tanque</span><span>Bateria</span></div><div style="flex:1;background:#181B20;border-radius:4px"></div></div>
+</div></div></div>
+<div class="notes"><h3>Where the data comes from</h3>
+<p>With video, the clip telemetry gives every line several times a second. Without it, the last 30 trips have speed, power and fuel rate about once a second; older trips have a coarser route. RPM exists only with video, so its chip is dashed. Tanque has only start and end % without video.</p>
+<p>trips.db remembers when video existed, so a pruned trip shows ⊘ expirado instead of nothing. Labels stay compact: an icon and one word.</p></div>
+</div></section>
+
+<section class="band" id="phone" style="background:var(--panel)"><div class="wrap">
+<div class="tag ph"><i></i>Phone · web app</div><h2>The trip list is the phone's home</h2>
+<p>Bottom tabs: Viagens, Gravações, Ciclos, Carro. Trip detail works like the car's trip player.</p>
+<div class="phones" style="margin-top:16px">
+<div class="ph" style="background:var(--bg)"><span class="hd">Viagens</span>
+<div class="seg"><span>Semana</span><span class="a">Mês</span><span>Ano</span></div><span class="m2" style="text-align:center">‹ Dezembro 2026 ›</span>
+<div class="tiles"><div class="t" style="background:var(--panel)">km<b>412</b></div><div class="t" style="background:var(--panel)">EV<b>84%</b></div><div class="t" style="background:var(--panel)">Custo<b>R$ 142</b></div><div class="t" style="background:var(--panel)">L/100<b>1,8</b></div><div class="t" style="background:var(--panel)">kWh/100<b>24,6</b></div><div class="t" style="background:var(--panel)">Gravado<b>1h31</b></div></div>
+<span class="m2">Consumo por viagem</span>
+<div class="bars"><i style="height:60%"></i><i style="height:45%"></i><i class="f" style="height:80%"></i><i style="height:70%"></i><i style="height:35%"></i><i class="f" style="height:55%"></i><i style="height:90%"></i><i style="height:50%"></i></div>
+<div style="display:flex;gap:4px;flex-wrap:wrap"><span class="pchip">Todas</span><span class="pchip">Com vídeo</span><span class="pchip">Só EV</span></div>
+<div class="row"><span>Sáb 05/12 11:20<br><span class="m2">Bairro A → Bairro C</span></span><span style="text-align:right">142 km ▣<br><span class="m2">88% EV</span></span></div>
+<div class="row"><span>Sáb 05/12 16:34<br><span class="m2">Bairro B → Bairro C</span></span><span style="text-align:right">7 km ▣<br><span class="m2">23% EV</span></span></div>
+<div class="row"><span>Sáb 05/12 22:11<br><span class="m2">Centro → Bairro C</span></span><span style="text-align:right">3 km<br><span class="m2">90% EV</span></span></div>
+<div class="tabs"><span class="a">Viagens</span><span>Gravações</span><span>Ciclos</span><span>Carro</span></div></div>
+<div class="ph" style="background:var(--bg)"><span class="hd">‹ Bairro A → Bairro C</span><span class="m2">Sáb 05/12 · 11:20 – 13:46</span>
+<div class="blk vid" style="height:100px">▶ 13:18 · 1× · ⛶</div>
+<div style="display:flex;gap:4px;flex-wrap:wrap"><span class="pchip" style="border-color:var(--ink)">Velocidade</span><span class="pchip" style="border-color:var(--green)">Potência</span><span class="pchip">Bateria</span></div>
+<div class="blk" style="height:70px">chart · cursor follows the video</div>
+<div class="blk" style="height:90px">mapa · rota EV / combustível</div>
+<div class="tiles"><div class="t">km<b>142</b></div><div class="t">EV<b>124 km</b></div><div class="t">Custo<b>R$ 48,60</b></div><div class="t">Comb.<b>1,9 L</b></div><div class="t">Bateria<b>38,9 kWh</b></div><div class="t">Máx<b>118</b></div></div>
+<span class="m2">Ciclo de carga 05/12 11:20 → 22:11 ›</span>
+<div class="tabs"><span class="a">Viagens</span><span>Gravações</span><span>Ciclos</span><span>Carro</span></div></div>
+<div class="ph" style="background:var(--bg)"><span class="hd">Gravações</span><span class="m2">No celular: 3 viagens · 1,1 GB</span>
+<div style="background:var(--panel);border-radius:8px;padding:5px 7px">Sáb 05/12 16:34 · 7 km<br><span class="m2">consumo e viagem ›</span></div>
+<div style="display:flex;gap:7px"><div class="blk vid" style="width:60px;height:36px"></div><span>16:34 – 16:55<br><span class="m2">21 min</span></span></div>
+<div style="display:flex;gap:7px"><div class="blk vid" style="width:60px;height:36px"></div><span>16:57 – 16:58<br><span class="m2">1 min</span></span></div>
+<div style="background:var(--panel);border-radius:8px;padding:5px 7px">Sáb 05/12 11:20 · 142 km<br><span class="m2">consumo e viagem ›</span></div>
+<div style="display:flex;gap:7px"><div class="blk vid" style="width:60px;height:36px"></div><span>13:18 – 13:45<br><span class="m2">27 min</span></span></div>
+<div style="border:1px dashed var(--rule);border-radius:8px;padding:7px" class="m2">No carro, ainda não baixadas: 2 viagens · Baixar do carro ›</div>
+<div class="tabs"><span>Viagens</span><span class="a">Gravações</span><span>Ciclos</span><span>Carro</span></div></div>
+<div class="ph" style="background:var(--bg)"><span class="hd">Ciclos</span><span class="m2">De carga a carga</span>
+<div style="background:var(--panel);border-radius:8px;padding:6px 8px">05/12 11:20 → 22:11<br><span class="m2">162 km · 153 km EV · 3 viagens</span></div>
+<div class="blk" style="height:90px">burndown · SOC × km EV, forecast dashed</div>
+<div class="row"><span>Bairro A → Bairro C</span><span>142 km</span></div>
+<div class="row"><span>Bairro C → Bairro B</span><span>7 km</span></div>
+<div class="row"><span>Centro → Bairro C</span><span>3 km</span></div>
+<div style="background:var(--panel);border-radius:8px;padding:6px 8px;margin-top:6px">01/12 19:07 → 05/12 11:20<br><span class="m2">75 km · 75 km EV</span></div>
+<div class="tabs"><span>Viagens</span><span>Gravações</span><span class="a">Ciclos</span><span>Carro</span></div></div>
+</div>
+<p class="m2" style="margin-top:12px;color:var(--mut)">Trips, places and figures come from the car's own data on 05/12; costs use sample prices.</p>
+</div></section>
+
+<section class="band" id="shared"><div class="wrap">
+<h2>One map, one set of KPIs, one chart, used everywhere</h2>
+<p>Today ENERGIA and the player each have their own map, and KPIs and charts are worked out in more than one place. One trip model now feeds three shared views, and every screen uses them with its own options.</p>
+<div class="scroll" style="margin-top:14px"><table style="width:100%;min-width:640px;border-collapse:collapse;font-size:15px">
+<thead><tr style="text-align:left;border-bottom:2px solid var(--ink)"><th style="padding:8px 10px 8px 0">Piece</th><th style="padding:8px 10px">Today</th><th style="padding:8px 10px">Shared version</th><th style="padding:8px 0 8px 10px">Used by</th></tr></thead>
+<tbody>
+<tr style="border-bottom:1px solid var(--rule)"><td style="padding:10px 10px 10px 0;font-weight:700">Trip model</td><td style="padding:10px" class="m2">each screen reads its own source</td><td style="padding:10px">best source per moment: clip telemetry, then trip points, then the stored route</td><td style="padding:10px 0 10px 10px">all below</td></tr>
+<tr style="border-bottom:1px solid var(--rule)"><td style="padding:10px 10px 10px 0;font-weight:700">Trip map</td><td style="padding:10px" class="m2">ENERGIA: own tiles and SVG, metric colours, stops. Player: MapLibre, follow, car marker, tap-to-seek</td><td style="padding:10px">one MapLibre map with all of it; the first chart chip colours the route</td><td style="padding:10px 0 10px 10px">ENERGIA, player, phone</td></tr>
+<tr style="border-bottom:1px solid var(--rule)"><td style="padding:10px 10px 10px 0;font-weight:700">Trip KPIs</td><td style="padding:10px" class="m2">summed in ENERGIA only</td><td style="padding:10px">one function: km, EV share, L, kWh, per-100 figures, cost, time</td><td style="padding:10px 0 10px 10px">ENERGIA, player, Gravações, phone</td></tr>
+<tr><td style="padding:10px 10px 10px 0;font-weight:700">Trip chart</td><td style="padding:10px" class="m2">ENERGIA graph and player rolling charts, separate</td><td style="padding:10px">the wide chart with chips; ENERGIA shows it in a smaller frame</td><td style="padding:10px 0 10px 10px">player, ENERGIA, phone</td></tr>
+</tbody></table></div>
+<p style="margin-top:12px">ENERGIA moves onto the shared map only after a performance check on the car. Its old map stays available until then.</p>
+</div></section>
+
+<section class="band" id="build"><div class="wrap">
+<h2>Build order</h2>
+<p>Car side first, on its own branch off feat/release-1.0.3, behind a setting that is off by default.</p>
+<div class="plan" style="margin-top:14px">
+<ol class="steps">
+<li><b>1</b><span>Join recordings to trips by time overlap, with a test from the car's real times.</span></li>
+<li><b>2</b><span>trips.db v7: remember when video existed and when it was deleted.</span></li>
+<li><b>3</b><span>Shared pieces: trip model, KPIs, map and chart. The player switches first; ENERGIA's KPIs at the same time.</span></li>
+<li><b>4</b><span>Gravações grouped with VIAGEM ›; ENERGIA camera icon and ABRIR ›.</span></li>
+<li><b>5</b><span>Trip-wide playback in the player, gaps playing telemetry.</span></li>
+<li><b>6</b><span>Floating controls and fullscreen.</span></li>
+<li><b>7</b><span>Wide chart with toggle chips; the first chip colours the map.</span></li>
+<li><b>8</b><span>Panel additions: consumption now, range left.</span></li>
+<li><b>9</b><span>Viagens drawer with the period filter.</span></li>
+<li><b>10</b><span>ENERGIA onto the shared map and chart, after the performance check.</span></li></ol>
+<div><ol class="steps ph2">
+<li><b>11</b><span>Trip export over Wi‑Fi: one MP4 per trip, Range requests, token and expiry.</span></li>
+<li><b>12</b><span>Web app shell from a static page that holds no data; Baixar do carro, then Importar.</span></li>
+<li><b>13</b><span>Viagens and trip detail on the shared pieces, then Gravações, then Ciclos.</span></li>
+<li><b>14</b><span>Later: native wrappers for iPhone and Android.</span></li></ol>
+<h3>Still open</h3><ul class="q">
+<li>A Viagens dock icon to open the trip player on its own?</li>
+<li>Fuel line in your ENERGIA unit while driving and L/h when idle, or always L/h?</li>
+<li>Phone app in its own repository or a folder in impulse-home?</li>
+<li>A public static page with no data on it: acceptable?</li>
+<li>An H.264 recording option for Android Chrome?</li></ul></div>
+</div></div></section>
+</body>
+</html>

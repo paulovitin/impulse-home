@@ -1,0 +1,1490 @@
+<!DOCTYPE html>
+<!--
+  Impulse · Viagens: the trips, their consumption and their video, read on a PC from the folder
+  the car writes to (docs/features/trip-viewer.md). One self-contained file in the build
+  (scripts/build-trip-viewer.mjs inlines the tags marked data-inline); opened from the repository
+  as it is, it loads them from there. No server: it runs from the disk, and nothing it reads
+  leaves the browser.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impulse · Viagens</title>
+<link rel="stylesheet" href="../vendor/maplibre/maplibre-gl.css" data-inline>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg:#0d1218; --card:#161e27; --surface-2:#1c2632; --line:#243140; --line-strong:#33455a;
+    --text:#e8edf2; --text-2:#b4bfca; --muted:#8b97a3; --faint:#64727f;
+    --accent:#5DCAA5; --accent-bg:rgba(93,202,165,.12); --video:#b48cff; --video-bg:rgba(180,140,255,.12);
+    --warn:#FAC775; --danger:#E24B4A; --danger-text:#F0625F;
+    --focus:0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+    /* One spacing for every page, so cards, map, chart and video share their edges. --head is set
+       from the header's height; --top is main's top padding. */
+    --gap: clamp(10px, 1.1vw, 16px); --pad: clamp(12px, 2vw, 28px); --top: clamp(10px, 1.2vw, 18px); --head: 62px;
+    --fill: calc(100vh - var(--head) - var(--top) - var(--top));
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
+  button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 7px 14px; cursor: pointer; }
+  button:hover { border-color: var(--line-strong); }
+  button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0d1218; font-weight: 600; }
+  button:focus-visible, a:focus-visible, .chart:focus-visible { outline: none; box-shadow: var(--focus); }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: rgba(13,18,24,.94); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  header h1 a { color: var(--muted); text-decoration: none; }
+  header h1 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header .status { color: var(--muted); font-size: 13px; }
+  main { padding: var(--top) var(--pad) 40px; max-width: 2400px; margin: 0 auto; }
+  main.page-list { max-width: 1800px; }
+  main.page-player { padding-bottom: var(--top); }
+  .muted { color: var(--muted); }
+  .note { padding: 18px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); }
+  .note b { color: var(--text); }
+  .empty { max-width: 560px; margin: 12vh auto; text-align: center; padding: 32px; border: 1px dashed var(--line); border-radius: 16px; }
+  .empty h2 { margin: 0 0 8px; font-size: 22px; line-height: 1.25; font-weight: 600; }
+  .empty p { margin: 0 0 20px; color: var(--text-2); }
+  .empty .acts { display: flex; gap: 10px; justify-content: center; margin-bottom: 14px; }
+  .empty small { color: var(--muted); font-size: 13px; }
+  .drop { outline: 2px dashed var(--accent); outline-offset: -8px; }
+  .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }
+  /* The list: on a wide screen the totals and filters stand in a column beside the trips. */
+  .lp { display: block; }
+  .lp .side { min-width: 0; }
+  .lp .list { min-width: 0; }
+  .lp .day:first-child { margin-top: 0; }
+  @media (min-width: 1280px) {
+    .lp { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: calc(var(--gap) * 1.5); align-items: start; }
+    .lp .side { position: sticky; top: calc(var(--head) + var(--top)); }
+    .lp .totals { grid-template-columns: 1fr 1fr; }
+  }
+  .tile { background: var(--card); border-radius: 12px; padding: 10px 14px; }
+  .tile small { display: block; color: var(--muted); font-size: 12px; line-height: 1.3; }
+  .tile b { font-size: 22px; line-height: 1.2; font-weight: 600; }
+  .tile .sub { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+  .tile b, .trip .num, .trip .when, .panel .speed, .gauge b, .readout, .legend, .day .sum { font-variant-numeric: tabular-nums; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--gap); }
+  .day { display: flex; justify-content: space-between; margin: 18px 0 6px; color: var(--muted); font-size: 13px; }
+  .trip { display: grid; grid-template-columns: 88px 64px minmax(0, 1fr) repeat(4, 88px) 72px; gap: 14px; align-items: center; margin: 0 0 6px; padding: 8px 12px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: inherit; text-decoration: none; }
+  .trip:hover { background: var(--surface-2); border-color: var(--line-strong); }
+  .trip .when b { display: block; }
+  .trip .when small { font-size: 12px; }
+  .trip .where { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trip .num { text-align: right; }
+  .trip .num small { display: block; color: var(--muted); font-size: 12px; }
+  .trip .ev { color: var(--accent); }
+  .thumbs { position: relative; display: block; width: 88px; height: 56px; }
+  .thumb { display: block; width: 88px; height: 56px; border-radius: 8px; background: var(--bg); }
+  .thumb.none { display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 11px; }
+  /* The town, as a map would label it: on the drawing, over a fade so the line never hides it. */
+  .thumbs .city { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 6px 3px; border-radius: 0 0 8px 8px; font-size: 10.5px; line-height: 1.1; color: var(--text-2);
+    background: linear-gradient(transparent, rgba(13,18,24,.92) 55%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+  .cam { justify-self: end; color: var(--video); background: var(--video-bg); border-radius: 999px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); }
+  .box { background: var(--card); border-radius: 14px; padding: 14px 16px; min-width: 0; }
+  /* A trip: title, figures, then map and chart filling the rest of the first screen, side by side
+     and the same height; the cards follow below. */
+  .tp-top { display: flex; flex-direction: column; gap: var(--gap); }
+  .tp-top > .head, .tp-top > .kpis { margin: 0; }
+  .tp-top .grid2 { flex: 1; min-height: 0; }
+  .grid2 .box { display: flex; flex-direction: column; min-height: 0; }
+  .grid2 .box .map { flex: 1; height: auto; min-height: 260px; }
+  .grid2 .box .chart { flex: 1; min-height: 220px; }
+  @media (min-width: 1200px) {
+    .tp-top { height: var(--fill); min-height: 600px; }
+  }
+  .box h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: var(--gap); }
+  .head h2 { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 600; }
+  .head .meta { color: var(--muted); font-size: 13px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .head .grow { flex: 1; min-width: 0; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }
+  .kpis .tile { padding: 12px 16px; border-radius: 14px; }
+  .kpis .tile b { font-size: 24px; }
+  .kpis.minor { margin-bottom: 16px; grid-template-columns: repeat(auto-fill, minmax(170px, 220px)); }
+  .kpis.minor .tile b { font-size: 16px; }
+  .map { position: relative; height: 380px; border-radius: 12px; overflow: hidden; background: #151d26; }
+  .map .msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .maplibregl-ctrl-attrib { background: rgba(13,18,24,.85) !important; color: var(--muted); }
+  .maplibregl-ctrl-attrib a { color: var(--muted); }
+  .maplibregl-ctrl-attrib-button { filter: invert(.85); }
+  .maplibregl-ctrl-group { background: var(--card) !important; border: 1px solid var(--line); }
+  .maplibregl-ctrl-group button { padding: 0; border: 0; border-radius: 0; background: transparent; }
+  .maplibregl-ctrl-group button + button { border-top: 1px solid var(--line); }
+  .maplibregl-ctrl-icon { filter: invert(.9); }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chips button { padding: 4px 10px; font-size: 13px; }
+  .chips button i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .readout { font-size: 13px; color: var(--muted); min-height: 18px; margin-bottom: 4px; }
+  .hint { font-size: 12px; color: var(--faint); margin-top: 6px; }
+  .chart { position: relative; height: 200px; cursor: crosshair; border-radius: 6px; }
+  .chart canvas { width: 100%; height: 100%; display: block; }
+  .cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; }
+  .stops div { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  /* The player: video and panel on top, chart and map below, their edges lined up; on a desktop the
+     whole of it fits the window. Below 1100 px it is one column. */
+  .player { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "screen" "panel" "chartbox" "map"; }
+  .player > .screen { grid-area: screen; } .player > .panel { grid-area: panel; }
+  .player > .chartbox { grid-area: chartbox; display: flex; flex-direction: column; min-height: 0; }
+  .player > .chartbox .chart { flex: 1; min-height: 200px; }
+  .player > .map { grid-area: map; height: 320px; }
+  @media (min-width: 1100px) {
+    .player { height: var(--fill); min-height: 560px; grid-template-columns: minmax(0, 1fr) clamp(320px, 25vw, 500px);
+      grid-template-rows: auto minmax(240px, 1fr); grid-template-areas: "screen panel" "chartbox map"; }
+    /* The panel takes the video's height, never sets it: its content scrolls inside if need be. */
+    .player > .panel { position: relative; padding: 0; }
+    .player > .panel > .in { position: absolute; inset: 0; padding: 14px 16px; overflow: auto; display: flex; flex-direction: column; }
+    .player > .panel .trip-sum { display: grid; }
+    .player > .map { height: auto; }
+    .player > .chartbox .chart { min-height: 120px; }
+    /* A very wide window would make the video taller than the window: it stops at a height that
+       leaves the chart its room, and the picture keeps its shape inside. */
+    .player > .screen { max-height: calc(var(--fill) - 240px - var(--gap)); }
+  }
+  .screen { position: relative; background: #000; border-radius: 14px; overflow: hidden; aspect-ratio: 2.44; width: 100%; }
+  .screen video { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .screen .gap { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--muted); padding: 20px; }
+  .screen.nogap .gap { display: none; } .screen.ingap .gap { display: flex; } .screen.ingap video { visibility: hidden; }
+  /* The controls on the picture: shown while paused or the pointer moves, gone after a moment of playing. */
+  .screen .ov { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; background: linear-gradient(transparent 62%, rgba(0,0,0,.6)); transition: opacity .25s; }
+  .screen.idle .ov { opacity: 0; }
+  .screen.idle { cursor: none; }
+  .ov .big { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 76px; height: 76px; border-radius: 50%; border: 0; background: rgba(13,18,24,.62); display: flex; align-items: center; justify-content: center; }
+  .ov .big svg { width: 34px; height: 34px; fill: #fff; }
+  .screen.playing .ov .big { display: none; }
+  .ov .scrub { position: relative; height: 20px; margin: 0 14px; cursor: pointer; touch-action: none; }
+  .ov .scrub > i { position: absolute; left: 0; right: 0; top: 8px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.22); }
+  .ov .scrub > b { position: absolute; top: 8px; height: 4px; background: rgba(180,140,255,.55); }
+  .ov .scrub > u { position: absolute; left: 0; top: 8px; height: 4px; border-radius: 2px; background: var(--accent); }
+  .ov .scrub > s { position: absolute; top: 4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; }
+  .ov .bar { display: flex; align-items: center; gap: 4px; padding: 2px 8px 8px; color: #fff; }
+  .ov .bar button { background: transparent; border: 0; color: #fff; padding: 6px 10px; border-radius: 8px; }
+  .ov .bar button:hover { background: rgba(255,255,255,.12); }
+  .ov .bar svg { width: 22px; height: 22px; fill: #fff; display: block; }
+  .ov .bar .time { margin-left: 6px; font-size: 13px; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.85); }
+  .ov .bar .grow { flex: 1; }
+  /* The trip's totals at the foot of the panel, where the panel is as tall as the video. */
+  .player .trip-sum { display: none; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+  .trip-sum small { display: block; color: var(--muted); font-size: 12px; }
+  .trip-sum b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .panel .speed { font-size: clamp(44px, 4.2vw, 64px); font-weight: 300; line-height: 1; }
+  .panel .speed small { font-size: 18px; color: var(--muted); margin-left: 6px; }
+  .panel .gear { float: right; font-size: 36px; font-weight: 600; color: var(--accent); }
+  .panel .mode { color: var(--muted); margin: 6px 0 12px; }
+  .gauge { display: grid; grid-template-columns: 20px 1fr 48px; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .gauge span { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .gauge span i { display: block; height: 100%; width: 0; }
+  /* As the car's player (.hv-rec-ic): TripKit.PLAYER_LAMPS, faint when off. */
+  .lamps { display: flex; gap: 6px; margin: 10px 0; }
+  .lamps span { flex: 1; max-width: 48px; height: 36px; border-radius: 8px; background: var(--bg); display: flex; align-items: center; justify-content: center; opacity: .3; }
+  .lamps span.on { opacity: 1; }
+  .lamps svg { width: 22px; height: 22px; }
+  .gauge svg { width: 20px; height: 20px; }
+  .follow { position: absolute; top: 8px; right: 8px; z-index: 2; padding: 4px 10px; font-size: 13px; }
+  .car { width: 22px; height: 22px; }
+  /* The car's DADOS and HISTÓRICO cards: a group per card, each figure with its icon and caption. */
+  /* Four columns on a desktop, two below 1400 px, one on a phone; the groups with many figures span
+     two, and every card of a row is as tall as the tallest, so their edges line up. */
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); margin-top: var(--gap); grid-auto-flow: row dense; }
+  .stats.auto { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+  .stat { background: var(--card); border-radius: 14px; padding: 14px 16px; border-left: 3px solid var(--line); min-width: 0; }
+  .stat.g-trip, .stat.g-split { grid-column: span 2; }
+  @media (max-width: 1400px) { .stats:not(.auto) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 700px) { .stats:not(.auto) { grid-template-columns: minmax(0, 1fr); } .stat.g-trip, .stat.g-split { grid-column: auto; } }
+  .stat.g-stops { border-left-color: var(--video); }
+  .stat.g-fuel { border-left-color: #EF9F27; } .stat.g-ev { border-left-color: var(--accent); } .stat.g-split { border-left-color: #9ccc3d; }
+  .stat h3 { margin: 0 0 12px; font-size: 13px; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .stat .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 16px; }
+  .stat .row { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+  .stat .row svg { width: 20px; height: 20px; fill: var(--text-2); flex: none; margin-top: 2px; }
+  .stat .row b { display: block; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat .row small { display: block; color: var(--muted); font-size: 12px; }
+  .stat .row.wide { grid-column: 1 / -1; }
+  .stat .bar { height: 6px; border-radius: 3px; margin-bottom: 12px; }
+  .stat .insight { margin-top: 12px; color: var(--text-2); font-size: 13px; }
+  /* VIAGEM's seven figures: four, then three. */
+  .stat.g-trip .rows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 700px) { .stat.g-trip .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat .row b .cost { margin-left: 8px; font-weight: 500; color: var(--muted); font-size: 13px; }
+  .stat.g-cost { border-left-color: #c9a227; }
+  .prices { display: flex; flex-wrap: wrap; gap: 8px 14px; color: var(--muted); }
+  .prices .price { display: inline-flex; align-items: center; gap: 6px; }
+  .prices svg { width: 16px; height: 16px; fill: var(--muted); }
+  .prices input { width: 72px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+  /* AJUSTES: the trip's clock as a bar, coloured by energy mode; a row per stretch under it. */
+  .stat.g-settings { grid-column: 1 / -1; border-left-color: #7fb3ff; }
+  .timeline { position: relative; height: 26px; border-radius: 6px; background: rgba(255,255,255,.06); overflow: hidden; margin-bottom: 14px; }
+  .timeline i { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font: 600 12px/1 inherit; font-style: normal; color: #0d1218; white-space: nowrap; overflow: hidden; box-shadow: inset -1px 0 0 rgba(13,18,24,.6); }
+  .pw-ev { background: var(--accent); } .pw-hev { background: #EF9F27; } .pw-evp { background: #7fb3ff; } .pw-none { background: rgba(255,255,255,.25); }
+  .setrows { display: grid; gap: 10px; }
+  .setrow { display: grid; grid-template-columns: 12px minmax(150px, 1.3fr) minmax(80px, 1fr) repeat(3, minmax(110px, auto)); gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+  .setrow .sw { width: 12px; height: 12px; border-radius: 3px; }
+  .setrow .lbl { font-weight: 600; }
+  .setrow .meter { height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .setrow .meter i { display: block; height: 100%; }
+  .setrow .fig { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+  .setrow .fig svg { width: 16px; height: 16px; fill: var(--muted); flex: none; }
+  @media (max-width: 900px) { .setrow { grid-template-columns: 12px 1fr 1fr; } .setrow .fig { grid-column: auto; } }
+  /* CIDADE E ESTRADA: a column each. */
+  .sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+  @media (max-width: 700px) { .sides { grid-template-columns: minmax(0, 1fr); } }
+  .sidehead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+  .sidehead i { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+  .sp-col.city .sidehead i { background: #9ccc3d; } .sp-col.road .sidehead i { background: #f2994a; }
+  .sidehead span { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sidehead .few { margin-left: auto; color: var(--muted); font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
+  .sides .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The map's refuels and charges. */
+  .pin { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 2px solid #0d1218; }
+  .pin.fuel { background: #EF9F27; } .pin.charge { background: var(--accent); }
+  .pin svg { width: 15px; height: 15px; fill: #0d1218; }
+  /* The chart's scales, over its edges. */
+  .chart .ax { position: absolute; top: 0; bottom: 0; pointer-events: none; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .chart .ax.l { left: 4px; } .chart .ax.r { right: 4px; }
+  .chart .ax span { position: absolute; transform: translateY(-50%); white-space: nowrap; text-shadow: 0 0 3px #0d1218, 0 0 3px #0d1218, 0 0 2px #0d1218; }
+  .chart .ax.l span { left: 0; } .chart .ax.r span { right: 0; }
+  h2.sect { margin: calc(var(--gap) * 1.5) 0 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .tabs { display: flex; gap: 6px; margin-bottom: var(--gap); }
+  .tabs a { padding: 7px 16px; border-radius: 10px; border: 1px solid var(--line); color: var(--text); text-decoration: none; font-weight: 600; font-size: 14px; letter-spacing: .03em; }
+  .tabs a.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  .hbars { display: flex; align-items: flex-end; gap: clamp(2px, .4vw, 6px); height: clamp(200px, 32vh, 400px); padding: 22px 4px 0; }
+  .hbars .col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+  .hbars .col.today .lab { color: var(--text); }
+  .hbars .stack { width: 100%; max-width: 56px; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 4px 4px 0 0; overflow: hidden; }
+  .hbars .stack i { display: block; }
+  .hbars .val { position: absolute; top: -18px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hbars .lab { height: 18px; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .compare { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; color: var(--text-2); font-size: 13px; }
+  .compare b { font-weight: 600; } .compare .up { color: var(--danger-text); } .compare .down { color: var(--accent); }
+  @media (max-width: 1199px) {
+    .grid2 { grid-template-columns: minmax(0, 1fr); }
+    .grid2 .box .map { min-height: 0; height: clamp(300px, 55vh, 480px); flex: none; }
+    .grid2 .box .chart { min-height: 0; height: clamp(220px, 40vh, 340px); flex: none; }
+  }
+  @media (max-width: 900px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .trip { grid-template-columns: 64px 56px minmax(0, 1fr) 72px 72px 64px; }
+    .thumbs, .thumb { width: 64px; height: 40px; }
+    .trip .num.x { display: none; }
+  }
+  /* A phone: a trip is two lines beside its drawing: time and km, then the places and the video mark. */
+  @media (max-width: 600px) {
+    header { padding: 10px var(--pad); gap: 8px; }
+    header h1 { font-size: 16px; }
+    header button { padding: 6px 10px; font-size: 13px; }
+    header .status { display: none; }
+    header .long { display: none; }
+    header button { text-transform: capitalize; }
+    .trip { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-areas: "th when km" "th where cam"; gap: 2px 12px; }
+    .trip > .thumbs { grid-area: th; } .trip > .when { grid-area: when; } .trip > .where { grid-area: where; font-size: 14px; color: var(--text-2); }
+    .trip > .km { grid-area: km; } .trip > .cam { grid-area: cam; } .trip > .dur { display: none; }
+    .trip .when b { display: inline; } .trip .when small { margin-left: 6px; }
+    .trip .num small { display: none; }
+    .head { flex-wrap: wrap; }
+    .head h2 { font-size: 19px; }
+    .kpis .tile b { font-size: 20px; }
+    .ov .bar { gap: 0; padding: 0 4px 4px; } .ov .bar button { padding: 6px 7px; } .ov .big { width: 60px; height: 60px; }
+    .ov .bar .time { font-size: 12px; margin-left: 2px; }
+  }
+</style>
+<script src="../vendor/maplibre/maplibre-gl.js" data-inline></script>
+<script src="../tripKit.js" data-inline></script>
+<!-- The car writes its trips next to this page (UsbTripSite). Missing elsewhere: the page asks for files. -->
+<script src="viagens.js"></script>
+<script>
+  // A sync app that finds two files of one name keeps both as "name (1)": this page and its data
+  // then share the number, so the copy is read too.
+  (function () {
+    var n = /\((\d+)\)\.html?$/i.exec(decodeURIComponent(location.pathname));
+    if (!window.IMPULSE_TRIPS && n) document.write('<script src="viagens%20(' + n[1] + ').js"><\/script>');
+  })();
+</script>
+</head>
+<body>
+<header>
+  <h1 id="title"><span>Impulse · Viagens</span></h1>
+  <span class="status" id="status" role="status"></span>
+  <button type="button" id="pickDir"><span class="long">Abrir </span>pasta</button>
+  <button type="button" id="pickFiles"><span class="long">Abrir </span>arquivos</button>
+  <input type="file" id="dirInput" webkitdirectory hidden>
+  <input type="file" id="fileInput" multiple accept=".mp4,.json,.js" hidden>
+</header>
+<main id="view"></main>
+<script>
+'use strict';
+const K = window.TripKit;
+const UNITS = { fuel: 'kml' };
+/** The trip box of a trip's MP4 (TripMp4.TRIP_UUID): "ImpTripV" and eight bytes. */
+const TRIP_UUID = [0x49, 0x6d, 0x70, 0x54, 0x72, 0x69, 0x70, 0x56, 0x9c, 0x41, 0x7e, 0x02, 0xb5, 0x33, 0x0d, 0x68];
+
+// ── Small helpers ───────────────────────────────────────────────────────────
+
+/** An element; text children only (trip data never goes in as markup). */
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  Object.entries(attrs || {}).forEach(([k, v]) => {
+    if (v == null || v === false) return;
+    if (k === 'on') Object.entries(v).forEach(([ev, fn]) => e.addEventListener(ev, fn));
+    else if (k === 'cls') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  });
+  kids.flat().forEach((k) => { if (k != null && k !== false) e.append(k instanceof Node ? k : String(k)); });
+  return e;
+}
+const n1 = (v, d = 1) => (isFinite(v) ? Number(v).toFixed(d).replace('.', ',') : '–');
+const n0 = (v) => (isFinite(v) ? Math.round(v).toLocaleString('pt-BR') : '–');
+const hm = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min'; };
+const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const timeOf = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const dayOf = (ms) => { const d = new Date(ms).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return d.charAt(0).toUpperCase() + d.slice(1); };
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+/** The list's day heading: Hoje, Ontem, or the date, with the year only when it is not this one. */
+const listDay = (ms) => {
+  const d = new Date(ms), now = new Date(), y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (sameDay(d, now)) return 'Hoje';
+  if (sameDay(d, y)) return 'Ontem';
+  const o = { weekday: 'long', day: 'numeric', month: 'long' };
+  if (d.getFullYear() !== now.getFullYear()) o.year = 'numeric';
+  const txt = d.toLocaleDateString('pt-BR', o);
+  return txt.charAt(0).toUpperCase() + txt.slice(1);
+};
+/** The town of each end (the car keeps it since TripStore v9): one, or "A → B" when the trip changed towns. */
+const cityOf = (t) => (t.startCity && t.endCity && t.startCity !== t.endCity ? t.startCity + ' → ' + t.endCity : t.startCity || t.endCity || '');
+/** Start → end, or one place when the trip came back to it. */
+const placesOf = (t) => (t.startPlace && t.startPlace === t.endPlace ? t.startPlace + ' · ida e volta' : [t.startPlace, t.endPlace].filter(Boolean).join(' → '));
+const shortDay = (ms) => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+
+// ── What is known: trips by start, and where each one's video is ─────────────
+
+const store = {
+  trips: new Map(),
+  /** start -> {kind: 'mp4', parts: [{part, url, clips}]} or {kind: 'usb', data: path, clips} */
+  videos: new Map(),
+  /** Files picked by the driver, by path inside the folder ("dados/viagem-....js", "salvos/cam-....mp4"). */
+  files: new Map(),
+};
+
+function addTrip(t) {
+  if (!t || !isFinite(Number(t.startMs))) return;
+  const old = store.trips.get(Number(t.startMs));
+  // The fuller copy wins: an export's last 30 trips carry their samples, older ones only the route.
+  if (!old || (t.points || []).length > (old.points || []).length) store.trips.set(Number(t.startMs), t);
+}
+
+function addExport(doc) {
+  if (doc && doc.format === 'impulse-trips') (doc.trips || []).forEach(addTrip);
+}
+
+/** The car's data file (viagens.js) has run: its trips, and where each trip's video data is. */
+function takeCarData() {
+  if (window.IMPULSE_TRIPS) addExport(window.IMPULSE_TRIPS);
+  Object.entries(window.IMPULSE_VIDEOS || {}).forEach(([start, v]) => {
+    if (!store.videos.has(Number(start))) store.videos.set(Number(start), { kind: 'usb', data: v.data, clips: null });
+  });
+}
+
+/** A file's URL: the picked file when there is one, else beside the page. */
+function urlOf(path) {
+  const f = store.files.get(path);
+  return f ? URL.createObjectURL(f) : encodeURI(path);
+}
+
+/** Runs a data file (the car writes them as scripts: a page opened from the disk may not read files). */
+function runScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = el('script', { src });
+    s.onload = () => { s.remove(); resolve(); };
+    s.onerror = () => { s.remove(); reject(new Error('não encontrado: ' + src)); };
+    document.head.append(s);
+  });
+}
+
+/** A per-trip data file (dados/viagem-*.js) calls this with the same document as an MP4's trip box. */
+let tripVideoWaiting = null;
+window.IMPULSE_TRIP_VIDEO = (doc) => { if (tripVideoWaiting) tripVideoWaiting(doc); };
+
+async function usbClips(v) {
+  if (v.clips) return v.clips;
+  const doc = await new Promise((resolve, reject) => {
+    tripVideoWaiting = resolve;
+    runScript(urlOf(v.data)).catch(reject);
+  }).finally(() => { tripVideoWaiting = null; });
+  // A stick's clip is a file of its own; a cloud trip's clips sit in its MP4, each at its off (the box's atMs).
+  v.clips = (doc.clips || []).map((c) => Object.assign({}, c, { url: c.file ? urlOf(c.file) : null, off: Number(c.off) || 0 }));
+  return v.clips;
+}
+
+/** The trailing trip box of a trip's MP4 (TripExportSite): gzipped JSON. Reads only the box headers and the box. */
+async function readTripBox(file) {
+  let at = 0;
+  while (at + 8 <= file.size) {
+    const h = new DataView(await file.slice(at, at + 16).arrayBuffer());
+    let len = h.getUint32(0);
+    const type = String.fromCharCode(h.getUint8(4), h.getUint8(5), h.getUint8(6), h.getUint8(7));
+    let head = 8;
+    if (len === 1) { len = Number(h.getBigUint64(8)); head = 16; }
+    if (len === 0) len = file.size - at;
+    if (len < head) return null;
+    if (type === 'uuid' && len > head + 16) {
+      const box = new Uint8Array(await file.slice(at + head, at + len).arrayBuffer());
+      if (TRIP_UUID.every((b, i) => box[i] === b)) {
+        if (typeof DecompressionStream === 'undefined') throw new Error('Este navegador não abre os dados do vídeo: use Chrome, Edge ou um Firefox recente.');
+        const text = await new Response(new Blob([box.subarray(16)]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+        return JSON.parse(text);
+      }
+    }
+    at += len;
+  }
+  return null;
+}
+
+async function addMp4(file) {
+  const doc = await readTripBox(file);
+  if (!doc || doc.format !== 'impulse-trip-video') return false;
+  const trip = doc.trip && doc.trip.trips && doc.trip.trips[0];
+  const first = (doc.clips || [])[0];
+  const start = trip ? Number(trip.startMs) : first ? Number(first.start) : NaN;
+  if (!isFinite(start)) return false;
+  if (trip) addTrip(trip);
+  else if (!store.trips.has(start)) {
+    const last = doc.clips[doc.clips.length - 1];
+    addTrip({ startMs: start, endMs: Number(last.start) + Number(last.ms) });
+  }
+  const v = store.videos.get(start);
+  const url = URL.createObjectURL(file);
+  const part = { part: Number(doc.part) || 1, url, clips: (doc.clips || []).map((c) => Object.assign({}, c, { url, off: Number(c.atMs) || 0 })) };
+  if (v && v.kind === 'mp4') {
+    v.parts = v.parts.filter((p) => p.part !== part.part).concat(part).sort((a, b) => a.part - b.part);
+  } else {
+    store.videos.set(start, { kind: 'mp4', parts: [part] });
+  }
+  return true;
+}
+
+/** Files or a folder from the driver: trip videos, exports, or the car's folder from a USB stick. */
+async function addFiles(list) {
+  const files = Array.from(list || []);
+  const notes = [];
+  const status = document.getElementById('status');
+  status.textContent = 'Lendo ' + files.length + (files.length === 1 ? ' arquivo…' : ' arquivos…');
+  files.forEach((f) => {
+    const path = (f.webkitRelativePath || f.name).split('/');
+    // The picked folder itself is not part of the paths the car writes.
+    store.files.set((path.length > 1 ? path.slice(1) : path).join('/'), f);
+  });
+  for (const f of files) {
+    const name = f.name.toLowerCase();
+    try {
+      if (name.endsWith('.mp4') && name.startsWith('viagem-')) await addMp4(f);
+      else if (name.endsWith('.json')) addExport(JSON.parse(await f.text()));
+      else if (/^viagens( \(\d+\))?\.js$/.test(name)) { await runScript(URL.createObjectURL(f)); takeCarData(); }
+    } catch (e) {
+      notes.push(f.name + ': ' + e.message);
+    }
+  }
+  status.textContent = '';
+  route(notes);
+}
+
+// ── Pages ───────────────────────────────────────────────────────────────────
+
+const view = document.getElementById('view');
+let leave = null;
+
+// The pages that fill the window subtract the header, whose height changes with the width (it wraps on a phone).
+const headerEl = document.querySelector('header');
+const setHead = () => document.documentElement.style.setProperty('--head', headerEl.offsetHeight + 'px');
+setHead();
+if (window.ResizeObserver) new ResizeObserver(setHead).observe(headerEl);
+
+function setTitle(...parts) {
+  const h = document.getElementById('title');
+  h.replaceChildren(...(parts.length ? [el('a', { href: '#' }, 'Viagens'), ...parts.map((p) => el('span', {}, '› ', p))] : [el('span', {}, 'Impulse · Viagens')]));
+}
+
+function route(notes) {
+  if (leave) { leave(); leave = null; }
+  const m = /^#\/(consumo|video)\/(\d+)/.exec(location.hash);
+  const hist = /^#\/historico(?:\/(7d|30d|12m|all))?/.exec(location.hash);
+  const trip = m && store.trips.get(Number(m[2]));
+  view.replaceChildren();
+  view.className = '';
+  if (notes && notes.length) view.append(el('p', { cls: 'note' }, notes.join(' · ')));
+  if (trip && m[1] === 'video' && store.videos.has(trip.startMs)) leave = playerPage(trip);
+  else if (trip) leave = tripPage(trip);
+  else if (hist) historyPage(hist[1] || histRange);
+  else listPage();
+  window.scrollTo(0, 0);
+}
+
+function sorted() {
+  return Array.from(store.trips.values()).sort((a, b) => b.startMs - a.startMs);
+}
+
+let filter = 'all';
+
+/** VIAGENS | HISTÓRICO, as on the car. */
+function tabs(on) {
+  return el('nav', { cls: 'tabs', 'aria-label': 'Visões' },
+    el('a', { href: '#/', cls: on === 'trips' ? 'on' : '', 'aria-current': on === 'trips' ? 'page' : null }, 'VIAGENS'),
+    el('a', { href: '#/historico/' + histRange, cls: on === 'hist' ? 'on' : '', 'aria-current': on === 'hist' ? 'page' : null }, 'HISTÓRICO'));
+}
+
+function emptyCard() {
+  return el('div', { cls: 'empty' },
+      el('h2', {}, 'Nenhuma viagem aberta'),
+      el('p', {}, 'Abra a pasta Impulse do pen drive ou do Google Drive / Dropbox sincronizado neste computador.'),
+      el('div', { cls: 'acts' },
+        el('button', { type: 'button', cls: 'primary', on: { click: () => dirInput.click() } }, 'Abrir pasta'),
+        el('button', { type: 'button', on: { click: () => fileInput.click() } }, 'Abrir arquivos')),
+      el('small', {}, 'ou arraste os arquivos para cá · nada sai deste computador'));
+}
+
+function listPage() {
+  setTitle();
+  view.className = 'page-list';
+  const all = sorted();
+  if (!all.length) {
+    view.append(emptyCard());
+    return;
+  }
+  view.append(tabs('trips'));
+  const km = all.reduce((s, t) => s + (Number(t.km) || 0), 0);
+  const fuel = all.reduce((s, t) => s + (Number(t.fuelL) || 0), 0);
+  const ms = all.reduce((s, t) => s + (Number(t.driveMs) || 0) + (Number(t.idleMs) || 0), 0);
+  const ev = all.reduce((s, t) => s + (Number(t.evKm) || 0), 0);
+  const side = el('div', { cls: 'side' });
+  const list = el('div', { cls: 'list' });
+  view.append(el('div', { cls: 'lp' }, side, list));
+  side.append(el('div', { cls: 'totals' },
+    tile('Viagens', all.length), tile('Distância', n0(km) + ' km'), tile('Tempo', hm(ms)),
+    // Fuel over all km would count the electric km too: the litres say it plainly.
+    tile('Combustível', n1(fuel) + ' L'), tile('Elétrico', km > 0 ? n0(100 * ev / km) + '%' : '–'),
+    tile('Com vídeo', all.filter((t) => store.videos.has(t.startMs)).length)));
+  const chip = (id, label) => el('button', { type: 'button', cls: filter === id ? 'on' : '', 'aria-pressed': String(filter === id), on: { click: () => { filter = id; route(); } } }, label);
+  side.append(el('div', { cls: 'filters' }, chip('all', 'Todas'), chip('video', 'Com vídeo')));
+  const shown = all.filter((t) => filter !== 'video' || store.videos.has(t.startMs));
+  const days = new Map();
+  shown.forEach((t) => { const d = listDay(t.startMs); if (!days.has(d)) days.set(d, []); days.get(d).push(t); });
+  days.forEach((trips, d) => {
+    const dayKm = trips.reduce((s, t) => s + (Number(t.km) || 0), 0);
+    list.append(el('div', { cls: 'day' }, el('span', {}, d), el('span', { cls: 'sum' }, trips.length + (trips.length === 1 ? ' viagem' : ' viagens') + ' · ' + n0(dayKm) + ' km')));
+    trips.forEach((t) => {
+      const k = K.kpis(t);
+      const places = placesOf(t);
+      const allEv = isFinite(k.evShare) && k.evShare >= 0.995;
+      list.append(el('a', { cls: 'trip', href: '#/consumo/' + t.startMs },
+        el('span', { cls: 'thumbs' }, routeThumb(t, !!cityOf(t)), cityOf(t) ? el('span', { cls: 'city', title: cityOf(t) }, cityOf(t)) : null),
+        el('span', { cls: 'when' }, el('b', {}, timeOf(t.startMs)), el('small', { cls: 'muted' }, t.endMs ? 'até ' + timeOf(t.endMs) : '')),
+        el('span', { cls: 'where' }, places || el('span', { cls: 'muted' }, 'Sem endereço')),
+        el('span', { cls: 'num km' }, n1(k.km) + ' km', el('small', {}, 'distância')),
+        el('span', { cls: 'num dur' }, hm(k.durationMs), el('small', {}, 'tempo')),
+        // The unit goes under the figure: a column of numbers reads down, and kWh/100 km would not fit beside it.
+        isFinite(k.kmPerL) ? el('span', { cls: 'num x' }, n1(k.kmPerL), el('small', {}, 'km/L'))
+          : isFinite(k.kwhPer100) ? el('span', { cls: 'num x' }, n1(k.kwhPer100), el('small', {}, 'kWh/100 km'))
+            : el('span', { cls: 'num x' }, allEv ? el('span', { cls: 'ev' }, 'elétrico') : '–', el('small', {}, 'consumo')),
+        el('span', { cls: 'num x' + (allEv ? ' ev' : '') }, isFinite(k.evShare) ? n0(k.evShare * 100) + '%' : '–', el('small', {}, 'elétrico')),
+        store.videos.has(t.startMs) ? el('span', { cls: 'cam', title: 'Tem vídeo' }, '▶ vídeo') : el('span', { cls: 'cam-none' })));
+    });
+  });
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+/** The route as a small drawing for the list: no tiles, so it costs nothing to show a hundred. */
+function routeThumb(t, labelled) {
+  // With the town under it, the drawing keeps clear of the label.
+  const W = 88, H = 56, PAD = 6, BOTTOM = labelled ? 16 : PAD;
+  const pts = routeRows(t).map((r) => [Number(r[0]), Number(r[1])]).filter((p) => isFinite(p[0]) && isFinite(p[1]) && (p[0] || p[1]));
+  if (pts.length < 2) return el('span', { cls: 'thumb none' }, 'sem GPS');
+  const lat0 = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+  const kx = Math.cos(lat0 * Math.PI / 180);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  pts.forEach((p) => { const x = p[1] * kx; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, p[0]); y1 = Math.max(y1, p[0]); });
+  const sc = Math.min((W - 2 * PAD) / Math.max(x1 - x0, 1e-6), (H - PAD - BOTTOM) / Math.max(y1 - y0, 1e-6));
+  const ox = (W - (x1 - x0) * sc) / 2, oy = PAD + (H - PAD - BOTTOM - (y1 - y0) * sc) / 2;
+  const xy = (p) => [ox + (p[1] * kx - x0) * sc, oy + (y1 - p[0]) * sc];
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'thumb');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  svg.setAttribute('aria-hidden', 'true');
+  const add = (tag, a) => { const e = document.createElementNS(SVG, tag); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v)); svg.append(e); return e; };
+  let d = '', last = null;
+  pts.forEach((p, i) => {
+    const q = xy(p);
+    // Under a pixel from the last point drawn adds nothing at this size.
+    if (last && i < pts.length - 1 && Math.abs(q[0] - last[0]) + Math.abs(q[1] - last[1]) < 0.8) return;
+    d += (last ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1);
+    last = q;
+  });
+  add('path', { d, fill: 'none', stroke: '#8b97a3', 'stroke-width': 1.75, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' });
+  const a = xy(pts[0]), b = xy(pts[pts.length - 1]);
+  add('circle', { cx: a[0], cy: a[1], r: 2.5, fill: '#5DCAA5' });
+  add('circle', { cx: b[0], cy: b[1], r: 2.5, fill: '#e8edf2' });
+  return svg;
+}
+
+// ── The car's figures: TripKit's rows, formatted for the PC (km/L and kWh/100 km; no prices here) ──
+
+const fuelRate = (v) => n1(v) + ' km/L';
+const evRate = (v) => n1(v) + ' kWh/100 km';
+const kmText = (v) => (v != null && isFinite(Number(v)) ? n1(Number(v)) + ' km' : '—');
+/** The prices trips are costed at here: the car's defaults until changed on a trip page (kept in this browser). */
+const PRICES_KEY = 'impulse-viewer-prices';
+function prices() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(PRICES_KEY) || 'null'); } catch (e) { v = null; }
+  const own = (k) => (v && Number(v[k]) > 0 ? Number(v[k]) : K.DEFAULT_PRICES[k]);
+  return { fuel: own('fuel'), kwh: own('kwh') };
+}
+const money = (v) => (isFinite(v) ? 'R$ ' + n1(v, 2) : '—');
+
+const STAT_FORMAT = {
+  fixed: (v, d) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }),
+  km: kmText,
+  duration: (ms) => hm(Number(ms) || 0),
+  fuel: (t) => { const v = K.kmPerL(t); return isFinite(v) ? fuelRate(v) : '—'; },
+  ev: (t) => { const v = t.kwhPer100Km != null ? Number(t.kwhPer100Km) : K.kpis(t).kwhPer100; return isFinite(v) ? evRate(v) : '—'; },
+  pct: (v) => (v != null && isFinite(Number(v)) ? Math.round(Number(v) * 100) + '%' : '—'),
+  settings: (segments) => K.settingRows(segments, { km: kmText, fuel: fuelRate, ev: evRate }),
+  split: (city, road) => K.citySplit(city, road, { kmPerL: K.kmPerL, fuel: fuelRate, ev: evRate }),
+  money,
+  cost: (t) => { const p = prices(); return K.cost(t, p.fuel, p.kwh); },
+};
+
+/** One of the car's stat icons (TripKit.STAT_ICONS: filled 24x24 paths). */
+function statSvg(d) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG, 'path');
+  p.setAttribute('d', d);
+  svg.append(p);
+  return svg;
+}
+
+/** Groups of rows (TripKit.statGroups) as the car draws them: a card each, the figure over its caption. */
+function statCards(groups, extra) {
+  return el('div', { cls: 'stats' }, groups.map((g) => el('section', { cls: 'stat g-' + g.cls },
+    el('h3', {}, g.label),
+    g.bar ? el('div', { cls: 'bar', style: g.bar }) : null,
+    el('div', { cls: 'rows' }, g.rows.map((r) => el('div', { cls: 'row' + (g.cls === 'settings' || g.cls === 'guide' ? ' wide' : ''), title: r.k },
+      r.i ? statSvg(r.i) : el('span', { style: 'width:20px;flex:none' }),
+      el('div', {}, el('b', {}, r.v), el('small', {}, r.s))))),
+    extra && extra[g.cls] ? el('div', { cls: 'insight' }, extra[g.cls]) : null)));
+}
+
+// ── HISTÓRICO: the car's ranges over the trips opened here ─────────────────────
+
+let histRange = '7d';
+const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+const dayKey = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const monthKey = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+
+/** What a set of trips adds up to; the refuels and charges from their stops. */
+function sumTrips(trips) {
+  const o = { trips: trips.length, km: 0, evKm: 0, fuelL: 0, kwhOut: 0, kwhIn: 0, driveMs: 0, refuels: 0, refuelL: 0, charges: 0, chargePct: 0 };
+  trips.forEach((t) => {
+    ['km', 'fuelL', 'kwhOut', 'kwhIn', 'driveMs'].forEach((f) => { o[f] += Number(t[f]) || 0; });
+    // The integrated electric distance can edge past the odometer's steps: never more than the trip's km.
+    o.evKm += Math.min(Number(t.km) || 0, Number(t.evKm) || 0);
+    (Array.isArray(t.stops) ? t.stops : []).forEach((sp) => {
+      if (sp.kind === 'charge') { o.charges++; o.chargePct += Number(sp.amount) || 0; } else { o.refuels++; o.refuelL += Number(sp.amount) || 0; }
+    });
+  });
+  o.kmPerL = K.kmPerL(o);
+  o.kwh100 = o.km >= 0.1 ? (o.kwhOut - o.kwhIn) * 100 / o.km : NaN;
+  return o;
+}
+
+function historyPage(range) {
+  histRange = range;
+  setTitle('Histórico');
+  view.className = 'page-hist';
+  const all = sorted();
+  if (!all.length) { view.append(emptyCard()); return; }
+  view.append(tabs('hist'));
+  const ranges = [['7d', '7 dias'], ['30d', '30 dias'], ['12m', '12 meses'], ['all', 'Tudo']];
+  view.append(el('div', { cls: 'filters' }, ranges.map(([id, label]) => el('button', { type: 'button', cls: range === id ? 'on' : '', 'aria-pressed': String(range === id),
+    on: { click: () => { location.hash = '#/historico/' + id; } } }, label))));
+
+  // The buckets: days for 7 and 30 days, months for 12 months and all.
+  const now = new Date();
+  const monthly = range === '12m' || range === 'all';
+  const buckets = [];
+  if (monthly) {
+    const first = new Date(all[all.length - 1].startMs);
+    const count = range === '12m' ? 12 : Math.max(1, (now.getFullYear() - first.getFullYear()) * 12 + now.getMonth() - first.getMonth() + 1);
+    for (let i = count - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      buckets.push({ key: monthKey(d), date: d, label: count <= 12 || i % 3 === 0 ? MONTHS[d.getMonth()] : '', title: MONTHS[d.getMonth()] + ' ' + d.getFullYear() });
+    }
+  } else {
+    const count = range === '30d' ? 30 : 7;
+    for (let i = count - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      buckets.push({ key: dayKey(d), date: d, label: count === 7 ? 'DSTQQSS'.charAt(d.getDay()) : (i % 5 === 0 ? String(d.getDate()) : ''), title: d.toLocaleDateString('pt-BR') });
+    }
+  }
+  const keyOf = (t) => (monthly ? monthKey : dayKey)(new Date(t.startMs));
+  const byKey = new Map(buckets.map((b) => [b.key, []]));
+  all.forEach((t) => { const list = byKey.get(keyOf(t)); if (list) list.push(t); });
+  const inRange = range === 'all' ? all : buckets.flatMap((b) => byKey.get(b.key));
+  const tot = sumTrips(inRange);
+
+  // The bars: electric km over combustion km, as the car stacks them.
+  const sums = buckets.map((b) => sumTrips(byKey.get(b.key)));
+  const top = Math.max(1, ...sums.map((x) => x.km));
+  const todayKey = monthly ? monthKey(now) : dayKey(now);
+  const bars = el('div', { cls: 'hbars', role: 'img', 'aria-label': 'Quilômetros por ' + (monthly ? 'mês' : 'dia') + ', elétrico e combustão' },
+    buckets.map((b, i) => {
+      const x = sums[i];
+      const h = (v) => (100 * v / top).toFixed(2) + '%';
+      return el('div', { cls: 'col' + (b.key === todayKey ? ' today' : ''), title: b.title + ': ' + n1(x.km) + ' km · ' + n1(x.evKm) + ' elétrico' },
+        x.km >= 0.05 ? el('span', { cls: 'val', style: 'bottom:calc(' + h(x.km) + ' + 24px)' }, n0(x.km)) : null,
+        el('div', { cls: 'stack', style: 'height:' + h(x.km) },
+          el('i', { style: 'background:#EF9F27;height:' + (x.km > 0 ? (100 * (x.km - x.evKm) / x.km).toFixed(2) : 0) + '%' }),
+          el('i', { style: 'background:#5DCAA5;height:' + (x.km > 0 ? (100 * x.evKm / x.km).toFixed(2) : 0) + '%' })),
+        el('span', { cls: 'lab' }, b.label));
+    }));
+  const legend = el('div', { cls: 'legend' }, el('span', {}, el('i', { style: 'background:#5DCAA5' }), 'Elétrico'), el('span', {}, el('i', { style: 'background:#EF9F27' }), 'Combustão'),
+    el('span', {}, tot.trips + (tot.trips === 1 ? ' viagem' : ' viagens')));
+
+  // Against the period before, for the ranges that have one.
+  let compare = null;
+  if (range !== 'all') {
+    const span = buckets.length;
+    const prevStart = monthly ? new Date(now.getFullYear(), now.getMonth() - 2 * span + 1, 1) : new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2 * span + 1);
+    const prevEnd = buckets[0].date;
+    const prev = sumTrips(all.filter((t) => t.startMs >= prevStart.getTime() && t.startMs < prevEnd.getTime()));
+    if (prev.trips) {
+      const delta = (a, b, better) => {
+        if (!isFinite(a) || !isFinite(b) || !b) return null;
+        const p = Math.round(100 * (a / b - 1));
+        return el('span', {}, el('b', { cls: p === 0 ? '' : (p > 0) === better ? 'down' : 'up' }, (p > 0 ? '+' : '') + p + '%'));
+      };
+      compare = el('div', { cls: 'compare' }, 'Contra o período anterior:',
+        el('span', {}, 'distância ', delta(tot.km, prev.km, true) || '—'),
+        el('span', {}, 'km/L ', delta(tot.kmPerL, prev.kmPerL, true) || '—'),
+        el('span', {}, 'kWh/100 km ', delta(tot.kwh100, prev.kwh100, false) || '—'));
+    }
+  }
+  view.append(el('div', { cls: 'box' }, bars, legend, compare));
+
+  // The car's three topics, without what only the car knows (tank, panel range, prices).
+  const r = (g, k, v) => ({ g, k, v });
+  const evPct = tot.km >= 0.1 ? Math.round(100 * tot.evKm / tot.km) : NaN;
+  const avg = tot.driveMs > 0 ? tot.km / (tot.driveMs / 3600000) : NaN;
+  const firstDay = new Date(all[all.length - 1].startMs).toLocaleDateString('pt-BR');
+  const per = range === 'all' ? r('dist', 'DESDE', firstDay)
+    : r('dist', range === '12m' ? 'POR MÊS' : 'POR DIA', n1(tot.km / buckets.length) + ' km');
+  const recovered = tot.kwhOut > 0 && tot.kwhIn > 0 ? ' · ' + Math.round(100 * tot.kwhIn / tot.kwhOut) + '%' : '';
+  const groups = [
+    { g: 'dist', label: 'DISTÂNCIA', cls: 'dist', rows: [
+      r('dist', 'TOTAL', n1(tot.km) + ' km'),
+      r('dist', 'ELÉTRICO', n1(tot.evKm) + ' km' + (isFinite(evPct) ? ' · ' + evPct + '%' : '')),
+      r('dist', 'COMBUSTÃO', n1(tot.km - tot.evKm) + ' km'),
+      r('dist', 'TEMPO DIRIGINDO', hm(tot.driveMs)), per,
+      r('dist', 'VELOC. MÉDIA', isFinite(avg) && avg > 0 ? Math.round(avg) + ' km/h' : '—')] },
+    { g: 'fuel', label: 'COMBUSTÍVEL', cls: 'fuel', rows: [
+      r('fuel', 'CONSUMO MÉDIO', isFinite(tot.kmPerL) ? fuelRate(tot.kmPerL) : '—'),
+      r('fuel', 'CONSUMIDO', tot.fuelL >= 0.05 ? n1(tot.fuelL) + ' L' : '—'),
+      r('fuel', 'ABASTECIDO', tot.refuels ? n1(tot.refuelL) + ' L · ' + tot.refuels + '×' : '—')] },
+    { g: 'ev', label: 'ELÉTRICO', cls: 'ev', rows: [
+      r('ev', 'CONSUMO MÉDIO', isFinite(tot.kwh100) ? evRate(tot.kwh100) : '—'),
+      r('ev', 'DA BATERIA', tot.kwhOut >= 0.05 ? n1(tot.kwhOut) + ' kWh' : '—'),
+      r('ev', 'RECUPERADO', tot.kwhIn >= 0.05 ? n1(tot.kwhIn) + ' kWh' + recovered : '—'),
+      r('ev', 'RECARREGADO', tot.charges ? '+' + Math.round(tot.chargePct) + '% · ' + tot.charges + '×' : '—')] },
+  ].map((g) => Object.assign(g, { rows: g.rows.map((row) => K.statIcon(g.cls, row)) }));
+  const cards = statCards(groups);
+  cards.classList.add('auto');
+  view.append(cards);
+}
+
+function tile(label, value) {
+  return el('div', { cls: 'tile' }, el('small', {}, label), el('b', {}, value));
+}
+
+/** The trip's rows as ENERGIA's chart reads them: [t, kmh, kw, fuelMode, fuelRate, alt], from the samples or the route. */
+function energyRows(t) {
+  if ((t.points || []).length >= 2) return t.points.map((p) => [p[0], p[4], p[5], p[6], p[7], p[3]]);
+  return (t.route || []).map((r) => [r[7], r[2], r[3], r[4], r[5], r[6]]);
+}
+
+/** The route rows [lat, lon, kmh, kw, fuelMode, fuelRate, alt, t, road]: the kept route, else the samples. */
+function routeRows(t) {
+  if ((t.route || []).length >= 2) return t.route;
+  return (t.points || []).map((p) => [p[1], p[2], p[4], p[5], p[6], p[7], p[3], p[0], null]);
+}
+
+function tripPage(t) {
+  setTitle(shortDay(t.startMs) + ' ' + timeOf(t.startMs));
+  const k = K.kpis(t);
+  const v = store.videos.has(t.startMs);
+  const odo = isFinite(Number(t.odoEnd)) ? n0(t.odoEnd) + ' km no hodômetro' : '';
+  const top = el('div', { cls: 'tp-top' });
+  view.append(top);
+  top.append(el('div', { cls: 'head' },
+    el('div', { cls: 'grow' },
+      el('h2', {}, placesOf(t) || dayOf(t.startMs)),
+      el('div', { cls: 'meta' }, [cityOf(t), dayOf(t.startMs), timeOf(t.startMs) + (t.endMs ? '–' + timeOf(t.endMs) : ''), odo].filter(Boolean).join(' · '))),
+    v ? el('button', { type: 'button', cls: 'on', on: { click: () => { location.hash = '#/video/' + t.startMs; } } }, '▶ Vídeo da viagem') : null));
+  const sub = (label, value, extra) => el('div', { cls: 'tile' }, el('small', {}, label), el('b', {}, value), extra ? el('span', { cls: 'sub' }, extra) : null);
+  const kwh = Number(k.kwhOut) - Number(k.kwhIn);
+  top.append(el('div', { cls: 'kpis' },
+    sub('Distância', n1(k.km) + ' km'),
+    sub('Tempo', hm(k.durationMs), isFinite(k.driveMs) ? hm(k.driveMs) + ' em movimento' : ''),
+    sub('Combustível', n1(k.fuelL, 2) + ' L', [isFinite(k.kmPerL) ? n1(k.kmPerL) + ' km/L' : '', isFinite(k.lPer100) ? n1(k.lPer100) + ' L/100 km' : ''].filter(Boolean).join(' · ')),
+    sub('Elétrico', isFinite(k.evShare) ? n0(k.evShare * 100) + '% · ' + n1(k.evKm) + ' km' : '–',
+      [isFinite(kwh) ? n1(kwh, 2) + ' kWh' : '', isFinite(k.kwhPer100) ? n1(k.kwhPer100) + ' kWh/100 km' : ''].filter(Boolean).join(' · '))));
+
+  const mapBox = el('div', { cls: 'map' });
+  const legend = el('div', { cls: 'legend' });
+  let metric = 'speed';
+  const metrics = [['speed', 'Velocidade'], ['ev', 'Elétrico'], ['fuel', 'Combustível'], ['alt', 'Altitude']];
+  const mChips = el('div', { cls: 'chips' });
+  const chart = chartBox();
+  const lines = K.energyChart(energyRows(t), t.route || [], UNITS);
+  const shown = { speed: true, ev: true, fuel: false, alt: false, road: false };
+  const cChips = el('div', { cls: 'chips' });
+  const readout = el('div', { cls: 'readout' });
+  top.append(el('div', { cls: 'grid2' },
+    el('div', { cls: 'box' }, el('h2', {}, 'Trajeto'), mChips, mapBox, legend),
+    el('div', { cls: 'box' }, el('h2', {}, 'Ao longo da viagem'), cChips, readout, chart.box)));
+  // The car's DADOS (VIAGENS on the car): the same rows, groups and icons, from TripKit. AJUSTES and
+  // CIDADE E ESTRADA are drawn here from the trip's own figures: a timeline, and two columns.
+  const cardsBox = el('div');
+  const paintCards = () => {
+    const cards = statCards(K.statGroups(K.tripStats(
+      // An export lists the refuels and charges under 'stops' and keeps the count of halts as stopCount.
+      Object.assign({}, t, { stops: t.stopCount != null ? t.stopCount : null }),
+      { stops: Array.isArray(t.stops) ? t.stops : [], settingSegments: t.settingSegments },
+      Object.assign({}, STAT_FORMAT, { settings: null, split: null }))), { cost: priceEditor(paintCards) });
+    cards.append(...[stopsList(t), settingsCard(t), splitCard(t)].filter(Boolean));
+    cardsBox.replaceChildren(cards);
+  };
+  paintCards();
+  view.append(el('h2', { cls: 'sect' }, 'Dados da viagem'), cardsBox);
+
+  const rows = routeRows(t);
+  const map = tripMap(mapBox, rows.map((r) => [Number(r[1]), Number(r[0])]));
+  if (map) map.setStops(Array.isArray(t.stops) ? t.stops : []);
+  const paintMap = () => {
+    mChips.replaceChildren(...metrics.map(([id, label]) => el('button', { type: 'button', cls: metric === id ? 'on' : '', on: { click: () => { metric = id; paintMap(); } } }, label)));
+    const seg = K.routeSegments(rows, metric, UNITS);
+    legend.replaceChildren(...seg.legend.map((l) => el('span', {}, el('i', { style: 'background:' + K.BAND_COLORS[l.cls] }), l.label)));
+    if (map) map.setRoute(seg.segments.map((s) => ({ color: K.BAND_COLORS[s.cls] || K.BAND_COLORS.none, coords: s.pts.map((p) => [Number(p[1]), Number(p[0])]) })));
+  };
+  paintMap();
+
+  const paintChart = () => {
+    cChips.replaceChildren(...Object.keys(lines.lines).filter((id) => lines.lines[id]).map((id) => {
+      const L = lines.lines[id];
+      return el('button', { type: 'button', cls: shown[id] ? 'on' : '', on: { click: () => { shown[id] = !shown[id]; paintChart(); } } },
+        el('i', { style: 'background:' + L.def.color }), L.def.label + (L.def.unit ? ' · ' + L.def.unit : ''));
+    }));
+    const pick = Object.keys(lines.lines).filter((id) => shown[id] && lines.lines[id] && lines.lines[id].s);
+    chart.draw({ total: lines.total, lines: pick.map((id) => lines.lines[id]), shade: shown.road && lines.lines.road ? lines.lines.road.bands : null });
+  };
+  paintChart();
+  // Hovering the chart: the cursor, the values at that moment, and the place on the map.
+  chart.onPoint((x) => {
+    chart.cursorAt(x);
+    const rel = x * lines.total;
+    const vals = Object.keys(lines.lines).filter((id) => shown[id] && lines.lines[id] && lines.lines[id].s).map((id) => {
+      const L = lines.lines[id];
+      const val = Number(K.valueAt(L.s, rel));
+      return isFinite(val) ? n1(val, Math.abs(val) < 10 ? 1 : 0) + (L.def.unit ? ' ' + L.def.unit : '') : '';
+    }).filter(Boolean);
+    readout.textContent = [lines.timed ? timeOf(lines.start + rel) : ''].concat(vals).filter(Boolean).join(' · ');
+    if (!map || !lines.timed) return;
+    const place = K.routePlace(rows, lines.start + rel);
+    if (place) map.setCar([Number(place[1]), Number(place[0])], null);
+  });
+  const resize = () => paintChart();
+  window.addEventListener('resize', resize);
+  return () => { window.removeEventListener('resize', resize); if (map) map.remove(); };
+}
+
+/** Pure: a refuel or charge as shown: what went in, the level before and after, and, for fuel, what it cost. */
+function stopFacts(s, fuelPrice) {
+  const charge = s.kind === 'charge';
+  const amount = Number(s.amount);
+  const has = isFinite(amount) && amount > 0;
+  return {
+    charge,
+    what: has ? (charge ? '+' + n0(amount) + '%' : '+' + n1(amount, 1) + ' L') : (charge ? 'Recarga' : 'Abastecimento'),
+    levels: isFinite(s.before) && isFinite(s.after) && s.before != null && s.after != null ? n0(s.before) + '% → ' + n0(s.after) + '%' : '',
+    cost: !charge && has && fuelPrice > 0 ? money(amount * fuelPrice) : '',
+  };
+}
+
+/** The trip's refuels and charges, as one more card beside the car's groups (and pins on the map). */
+function stopsList(t) {
+  const stops = Array.isArray(t.stops) ? t.stops : [];
+  if (!stops.length) return null;
+  const p = prices();
+  return el('section', { cls: 'stat g-stops' }, el('h3', {}, 'ABASTECIMENTOS E RECARGAS'),
+    el('div', { cls: 'rows' }, stops.map((s) => {
+      const x = stopFacts(s, p.fuel);
+      return el('div', { cls: 'row stop' },
+        statSvg(x.charge ? K.STAT_ICONS.plug : K.STAT_ICONS.fuel),
+        el('div', {}, el('b', {}, x.what, x.cost ? el('span', { cls: 'cost' }, x.cost) : null),
+          el('small', {}, [timeOf(s.t), x.levels].filter(Boolean).join(' · '))));
+    })));
+}
+
+/** The prices the CUSTO card uses, changed in place (fuel R$/L, energy R$/kWh). */
+function priceEditor(onChange) {
+  const p = prices();
+  const field = (icon, key, unit) => el('label', { cls: 'price', title: unit },
+    statSvg(icon),
+    el('input', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal', value: String(p[key]), 'aria-label': unit, on: { change: (ev) => {
+      let v = null;
+      try { v = JSON.parse(localStorage.getItem(PRICES_KEY) || 'null'); } catch (e) { v = null; }
+      const q = Object.assign({}, v || {}, { [key]: Number(ev.target.value) > 0 ? Number(ev.target.value) : null });
+      try { localStorage.setItem(PRICES_KEY, JSON.stringify(q)); } catch (e) { /* private window: this page only */ }
+      onChange();
+    } } }),
+    el('small', {}, unit));
+  return el('div', { cls: 'prices' }, field(K.STAT_ICONS.fuel, 'fuel', 'R$/L'), field(K.STAT_ICONS.bolt, 'kwh', 'R$/kWh'));
+}
+
+/**
+ * Pure: a trip's stretches joined where the label is the same (a change the label does not show,
+ * the reserve outside HEV say), with their rates again as TripSetting.Segment makes them.
+ */
+function settingRuns(segments) {
+  const out = [];
+  (segments || []).forEach((g) => {
+    const last = out[out.length - 1];
+    if (last && last.label === g.label) {
+      ['km', 'kwhOut', 'kwhIn', 'fuelL', 'evKm', 'driveMs', 'idleMs'].forEach((k) => { last[k] = (Number(last[k]) || 0) + (Number(g[k]) || 0); });
+      last.endT = g.endT;
+      last.kwhPer100Km = last.km >= 0.1 ? (last.kwhOut - last.kwhIn) * 100 / last.km : null;
+      last.kmPerL = last.fuelL >= 0.05 ? last.km / last.fuelL : null;
+    } else {
+      out.push(Object.assign({}, g));
+    }
+  });
+  return out;
+}
+
+/** Pure: a setting's stretches on the trip's clock: [{label, drive, power, from, width}] in % of the trip. */
+function settingSpans(t) {
+  const all = settingRuns(t.settingSegments);
+  const segs = all.filter((g) => Number(g.km) >= 0.05 || Number(g.driveMs) > 0);
+  const start = Number(t.startMs), end = Number(t.endMs);
+  if (!segs.length || !(end > start)) return [];
+  return segs.map((g) => {
+    const i = all.indexOf(g);
+    const from = Math.max(start, Number(g.t) || start);
+    const to = Math.min(end, Number(g.endT) || (all[i + 1] ? Number(all[i + 1].t) : end));
+    const label = String(g.label || '');
+    return {
+      g, label,
+      drive: label.split(' · ')[0] || '—',
+      power: 'pw-' + (g.powerMode === 3 ? 'ev' : g.powerMode === 1 ? 'evp' : g.powerMode === 0 ? 'hev' : 'none'),
+      from: (from - start) * 100 / (end - start),
+      width: Math.max(0, (to - from) * 100 / (end - start)),
+    };
+  }).filter((x) => x.width > 0 || Number(x.g.km) >= 0.05);
+}
+
+/** AJUSTES: the drive and energy modes along the trip, then what each stretch drove and used. */
+function settingsCard(t) {
+  const spans = settingSpans(t);
+  if (!spans.length) return null;
+  const km = (t.settingSegments || []).reduce((a, g) => a + (Number(g.km) || 0), 0);
+  return el('section', { cls: 'stat g-settings' }, el('h3', {}, 'AJUSTES'),
+    el('div', { cls: 'timeline' }, spans.map((x) => el('i', { cls: x.power, title: x.label, style: 'left:' + x.from.toFixed(2) + '%;width:' + x.width.toFixed(2) + '%' },
+      x.width >= 8 ? x.drive : ''))),
+    el('div', { cls: 'setrows' }, spans.map((x) => {
+      const g = x.g;
+      const share = km > 0 ? Number(g.km) / km : 0;
+      return el('div', { cls: 'setrow' },
+        el('span', { cls: 'sw ' + x.power }),
+        el('b', { cls: 'lbl' }, x.label),
+        el('span', { cls: 'meter' }, el('i', { cls: x.power, style: 'width:' + (share * 100).toFixed(1) + '%' })),
+        el('span', { cls: 'fig' }, statSvg(K.STAT_ICONS.dist), kmText(g.km)),
+        el('span', { cls: 'fig' }, statSvg(K.STAT_ICONS.fuel), Number(g.fuelL) >= 0.05 && isFinite(g.kmPerL) && g.kmPerL != null ? fuelRate(g.kmPerL) : '—'),
+        el('span', { cls: 'fig' }, statSvg(K.STAT_ICONS.bolt), g.kwhPer100Km != null && isFinite(g.kwhPer100Km) ? evRate(g.kwhPer100Km) : '—'));
+    })));
+}
+
+/** Pure: one side of CIDADE E ESTRADA as figures, from the recorder's bucket. Rates need 2 km (TripKit.citySplit). */
+function splitSide(b, side) {
+  const km = Number(b.km) || 0;
+  const kwh = (Number(b.kwhOut) || 0) - (Number(b.kwhIn) || 0);
+  const kmPerL = side.enough ? K.kmPerL({ km, evKm: Number(b.evKm) || 0, fuelL: Number(b.fuelL) || 0 }) : NaN;
+  return [
+    [K.STAT_ICONS.dist, kmText(km), 'Distância'],
+    [K.STAT_ICONS.pie, isFinite(side.evPct) ? side.evPct + '%' : '—', 'Elétrico'],
+    [K.STAT_ICONS.fuel, isFinite(kmPerL) ? fuelRate(kmPerL) : '—', 'Combustível'],
+    [K.STAT_ICONS.bolt, side.enough && km > 0 ? evRate(kwh * 100 / km) : '—', 'Energia'],
+    [K.STAT_ICONS.fuel, n1(Number(b.fuelL) || 0, 2) + ' L', 'Usado'],
+    [K.STAT_ICONS.battery, n1(Math.max(0, kwh), 2) + ' kWh', 'Usado'],
+  ];
+}
+
+/** CIDADE E ESTRADA: a column each, the same figures side by side; "poucos dados" once where under 2 km. */
+function splitCard(t) {
+  const sp = t.city && t.road ? K.citySplit(t.city, t.road, { kmPerL: K.kmPerL, fuel: fuelRate, ev: evRate }) : null;
+  if (!sp) return null;
+  const col = (name, cls, b, side) => el('div', { cls: 'sp-col ' + cls },
+    el('div', { cls: 'sidehead' }, el('i'), el('b', {}, name), el('span', {}, isFinite(side.pct) ? side.pct + '%' : ''),
+      side.enough ? null : el('small', { cls: 'few' }, 'poucos dados')),
+    el('div', { cls: 'rows' }, splitSide(b, side).map(([icon, v, cap]) => el('div', { cls: 'row' }, statSvg(icon),
+      el('div', {}, el('b', {}, v), el('small', {}, cap))))));
+  return el('section', { cls: 'stat g-split' }, el('h3', {}, 'CIDADE E ESTRADA'),
+    el('div', { cls: 'bar', style: sp.bar }),
+    el('div', { cls: 'sides' }, col('Cidade', 'city', t.city, sp.city), col('Estrada', 'road', t.road, sp.road)),
+    sp.insight ? el('div', { cls: 'insight' }, sp.insight) : null);
+}
+
+// ── The chart: TripKit.drawChart on a canvas, with a cursor ──────────────────
+
+/** Pure: the values at the chart's five grid lines, top first, as short text. */
+function axisTicks(lo, hi) {
+  const span = Math.abs(hi - lo);
+  const d = span >= 20 ? 0 : span >= 2 ? 1 : 2;
+  return [0, 1, 2, 3, 4].map((g) => {
+    const v = hi - (hi - lo) * g / 4;
+    return n1(Math.abs(v) < 1e-9 ? 0 : v, d);
+  });
+}
+
+function chartBox() {
+  const canvas = el('canvas');
+  const cursor = el('div', { cls: 'cursor', style: 'display:none' });
+  // The first two lines' scales, each in its colour: the left edge and the right.
+  const axes = [el('div', { cls: 'ax l' }), el('div', { cls: 'ax r' })];
+  const box = el('div', { cls: 'chart' }, canvas, ...axes, cursor);
+  let last = null;
+  let pointFn = null;
+  const draw = (o) => {
+    last = o;
+    const d = window.devicePixelRatio || 1;
+    const W = Math.max(1, Math.round(box.clientWidth * d));
+    const H = Math.max(1, Math.round(box.clientHeight * d));
+    if (canvas.width !== W) canvas.width = W;
+    if (canvas.height !== H) canvas.height = H;
+    K.drawChart(canvas.getContext('2d'), Object.assign({ W, H, dpr: d }, o));
+    // drawChart's plot: 8 px from the top, 10 from the bottom, the grid at its quarters.
+    const top = 8, bot = box.clientHeight - 10;
+    axes.forEach((ax, n) => {
+      const L = (o.lines || [])[n];
+      ax.replaceChildren(...(L && L.scale ? axisTicks(L.scale.lo, L.scale.hi).map((v, g) =>
+        el('span', { style: 'top:' + (top + (bot - top) * g / 4).toFixed(1) + 'px;color:' + L.def.color }, v)) : []));
+    });
+  };
+  const xOf = (ev) => Math.max(0, Math.min(1, (ev.clientX - box.getBoundingClientRect().left) / Math.max(1, box.clientWidth)));
+  box.addEventListener('pointermove', (ev) => { if (pointFn) pointFn(xOf(ev), ev.buttons === 1); });
+  box.addEventListener('pointerdown', (ev) => { box.setPointerCapture(ev.pointerId); if (pointFn) pointFn(xOf(ev), true); });
+  // The grid sizes the chart: redraw when its box changes, which a window resize alone does not cover.
+  if (window.ResizeObserver) new ResizeObserver(() => { if (last && box.isConnected) draw(last); }).observe(box);
+  return {
+    box,
+    draw,
+    redraw: () => { if (last) draw(last); },
+    onPoint: (fn) => { pointFn = fn; },
+    cursorAt: (k) => { cursor.style.display = 'block'; cursor.style.left = (k * 100).toFixed(3) + '%'; },
+  };
+}
+
+// ── The map: MapLibre, a plain background first and the streets under the route when online ──
+
+function tripMap(box, coords) {
+  const good = coords.filter((c) => isFinite(c[0]) && isFinite(c[1]) && (c[0] || c[1]));
+  if (!window.maplibregl || good.length < 2) { box.append(el('div', { cls: 'msg' }, 'Sem GPS nesta viagem')); return null; }
+  let w = 180, s = 90, e = -180, n = -90;
+  good.forEach((q) => { w = Math.min(w, q[0]); e = Math.max(e, q[0]); s = Math.min(s, q[1]); n = Math.max(n, q[1]); });
+  const map = new maplibregl.Map({
+    container: box,
+    style: { version: 8, sources: {}, layers: [{ id: 'trip-bg', type: 'background', paint: { 'background-color': '#151d26' } }] },
+    bounds: [[w, s], [e, n]], fitBoundsOptions: { padding: 30, maxZoom: 16 }, attributionControl: false,
+  });
+  // Collapsed to its (i): the streets' credits are long, and the map is small.
+  map.addControl(new maplibregl.AttributionControl({ compact: true }));
+  map.on('styledata', () => { const a = box.querySelector('.maplibregl-ctrl-attrib'); if (a) a.classList.remove('maplibregl-compact-show'); });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-left');
+  const none = { type: 'FeatureCollection', features: [] };
+  let route = none;
+  let car = null;
+  const layers = () => {
+    if (!map.getSource('trip-route')) {
+      map.addSource('trip-route', { type: 'geojson', data: route });
+      map.addLayer({ id: 'trip-route', type: 'line', source: 'trip-route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 5 } });
+    }
+  };
+  map.on('load', () => {
+    layers();
+    // The streets, when the internet is there; offline the plain map stays.
+    fetch('https://tiles.openfreemap.org/styles/fiord').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((style) => {
+      map.setStyle(style, { transformStyle: (prev, next) => Object.assign({}, next, {
+        sources: Object.assign({}, next.sources, prev.sources['trip-route'] ? { 'trip-route': prev.sources['trip-route'] } : {}),
+        layers: next.layers.concat(prev.layers.filter((l) => l.id === 'trip-route')),
+      }) });
+    }).catch(() => {});
+  });
+  map.on('styledata', () => { if (map.isStyleLoaded()) layers(); });
+  return {
+    map,
+    setRoute(pieces) {
+      route = { type: 'FeatureCollection', features: pieces.map((p) => ({ type: 'Feature', properties: { c: p.color }, geometry: { type: 'LineString', coordinates: p.coords } })) };
+      const src = map.getSource('trip-route');
+      if (src) src.setData(route);
+    },
+    setCar(lonLat, heading) {
+      if (!lonLat || !isFinite(lonLat[0]) || !isFinite(lonLat[1])) return;
+      if (!car) {
+        const icon = el('div', { cls: 'car' });
+        icon.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2 20 21 12 17 4 21z" fill="#fff" stroke="#0d1218" stroke-width="1.5"/></svg>';
+        car = new maplibregl.Marker({ element: icon, rotationAlignment: 'map' }).setLngLat(lonLat).addTo(map);
+      }
+      car.setLngLat(lonLat);
+      if (heading != null && isFinite(heading)) car.setRotation(heading);
+    },
+    follow(lonLat) { if (lonLat) map.easeTo({ center: lonLat, duration: 400 }); },
+    /** The refuels and charges where they happened. */
+    setStops(stops) {
+      stops.filter((s) => isFinite(Number(s.lat)) && isFinite(Number(s.lon)) && (Number(s.lat) || Number(s.lon))).forEach((s) => {
+        const pin = el('div', { cls: 'pin ' + (s.kind === 'charge' ? 'charge' : 'fuel'), title: (s.kind === 'charge' ? 'Recarga' : 'Abastecimento') + ' ' + timeOf(s.t) });
+        pin.append(statSvg(s.kind === 'charge' ? K.STAT_ICONS.plug : K.STAT_ICONS.fuel));
+        new maplibregl.Marker({ element: pin }).setLngLat([Number(s.lon), Number(s.lat)]).addTo(map);
+      });
+    },
+    remove() { map.remove(); },
+  };
+}
+
+// ── The player: the trip's clips on one timeline, telemetry where there is no video ──
+
+function playerPage(t) {
+  setTitle(shortDay(t.startMs) + ' ' + timeOf(t.startMs), 'Vídeo');
+  const start = Number(t.startMs);
+  const total = Math.max(1, Number(t.endMs) - start);
+  const video = el('video', { playsinline: true, preload: 'auto' });
+  video.muted = true;
+  const gapNote = el('div', { cls: 'gap' }, 'Carregando…');
+  const svgIcon = (d) => { const x = el('span'); x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; return x.firstChild; };
+  const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z';
+  const playBtn = el('button', { type: 'button', title: 'Reproduzir (espaço)', 'aria-label': 'Reproduzir' }, svgIcon(PLAY));
+  const bigBtn = el('button', { type: 'button', cls: 'big', 'aria-label': 'Reproduzir' }, svgIcon(PLAY));
+  const time = el('span', { cls: 'time' }, '0:00 / ' + clock(total));
+  const rateBtn = el('button', { type: 'button', title: 'Velocidade de reprodução' }, '1×');
+  const scrubFill = el('u'), scrubKnob = el('s');
+  const scrub = el('div', { cls: 'scrub', title: 'Ir para', role: 'slider', 'aria-label': 'Posição na viagem' }, el('i'));
+  const fsBtn = el('button', { type: 'button', title: 'Tela cheia (F)', 'aria-label': 'Tela cheia' }, svgIcon('M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z'));
+  const overlay = el('div', { cls: 'ov' }, bigBtn, scrub,
+    el('div', { cls: 'bar' },
+      el('button', { type: 'button', title: 'Voltar 10 s (←)', 'aria-label': 'Voltar 10 segundos', on: { click: () => seek(P.t - 10000) } }, '−10'),
+      playBtn,
+      el('button', { type: 'button', title: 'Avançar 10 s (→)', 'aria-label': 'Avançar 10 segundos', on: { click: () => seek(P.t + 10000) } }, '+10'),
+      time, el('span', { cls: 'grow' }), rateBtn, fsBtn));
+  const screen = el('div', { cls: 'screen ingap' }, video, gapNote, overlay);
+  const chart = chartBox();
+  const chips = el('div', { cls: 'chips' });
+  const r = {};
+  const mk = (id, cls, text) => (r[id] = el('span', { cls }, text));
+  /** One of the car's icons (TripKit), as an SVG element: the markup is the kit's own, never trip data. */
+  const icon = (path, color) => { const d = el('span'); d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>'; return d.firstChild; };
+  const gauge = (id, label) => el('div', { cls: 'gauge', title: label, 'aria-label': label }, icon(K.PLAYER_ICONS[id], '#b8c2cc'), el('span', {}, r[id + 'Bar'] = el('i')), r[id] = el('b', {}, '–'));
+  const k = K.kpis(t);
+  const sumItem = (label, value) => el('div', {}, el('small', {}, label), el('b', {}, value));
+  const tripSum = el('div', { cls: 'trip-sum', 'aria-label': 'A viagem inteira' },
+    sumItem('Distância', n1(k.km) + ' km'),
+    sumItem('Tempo', hm(k.durationMs)),
+    sumItem('Combustível', isFinite(k.kmPerL) ? n1(k.kmPerL) + ' km/L' : n1(k.fuelL, 2) + ' L'),
+    sumItem('Elétrico', isFinite(k.evShare) ? n0(k.evShare * 100) + '% · ' + n1(k.evKm) + ' km' : '–'));
+  const panel = el('div', { cls: 'box panel' }, el('div', { cls: 'in' }, el('div', {},
+    mk('gear', 'gear', ''), el('div', { cls: 'speed' }, mk('spd', '', '–'), el('small', {}, 'km/h')),
+    mk('mode', 'mode', ''), el('div', { cls: 'mode' }, 'Consumo agora: ', mk('now', '', '–')),
+    gauge('soc', 'Bateria'), gauge('fuel', 'Tanque'),
+    el('div', { cls: 'lamps' }, K.PLAYER_LAMPS.map((l) => (r[l.id] = el('span', { title: l.label, 'aria-label': l.label }, icon(l.path, l.color))))),
+    el('div', { cls: 'mode' }, mk('temp', '', ''))), tripSum));
+  const mapBox = el('div', { cls: 'map' });
+  const follow = el('button', { type: 'button', cls: 'follow on' }, 'Seguir');
+  mapBox.append(follow);
+  view.className = 'page-player';
+  view.append(el('div', { cls: 'player' }, screen, panel,
+    el('div', { cls: 'box chartbox' }, chips, chart.box, el('div', { cls: 'hint' }, 'Clique ou arraste no gráfico para ir ao momento · espaço reproduz, ← → pulam 10 s, F tela cheia')),
+    mapBox));
+
+  const P = { scrubbing: false, t: 0, playing: false, rate: 1, seg: -1, segs: [], d: {}, last: 0, alive: true, pending: null, lines: ['spd', 'kw'], route: [], following: true, paintedAt: 0 };
+  let map = null;
+
+  const segAt = (ms) => P.segs.findIndex((s) => ms >= s.from && ms < s.to);
+  const at = (id) => K.valueAt(P.d[id], P.t);
+  const num = (id) => { const v = at(id); return v == null || v === '' ? NaN : Number(v); };
+  const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
+  function showGap(text) {
+    screen.className = 'screen ingap';
+    gapNote.textContent = text;
+  }
+
+  function seek(ms) {
+    P.t = Math.max(0, Math.min(total, ms));
+    P.seg = segAt(P.t);
+    const s = P.segs[P.seg];
+    if (s && s.url) {
+      screen.className = 'screen nogap';
+      const want = (s.off + P.t - s.from) / 1000;
+      if (video.dataset.src !== s.url) {
+        video.dataset.src = s.url;
+        video.src = s.url;
+        P.pending = want;
+      } else if (video.readyState >= 1) {
+        video.currentTime = want;
+      } else {
+        P.pending = want;
+      }
+      video.playbackRate = P.rate;
+      if (P.playing) video.play().catch(() => {});
+    } else {
+      video.pause();
+      showGap(s ? 'Vídeo fora deste computador' : 'Sem vídeo neste trecho · só os dados da viagem');
+    }
+    paint(true);
+  }
+
+  video.addEventListener('loadedmetadata', () => {
+    if (P.pending != null) { video.currentTime = P.pending; P.pending = null; }
+    if (P.playing) video.play().catch(() => {});
+  });
+  video.addEventListener('error', () => {
+    const s = P.segs[P.seg];
+    if (s) s.url = null;
+    showGap('O navegador não abriu este vídeo. Os vídeos do carro costumam ser HEVC (H.265): use Chrome ou Edge com aceleração de hardware.');
+  });
+
+  function setPlaying(on) {
+    P.playing = on;
+    playBtn.replaceChildren(svgIcon(on ? PAUSE : PLAY));
+    playBtn.title = on ? 'Pausar (espaço)' : 'Reproduzir (espaço)';
+    playBtn.setAttribute('aria-label', on ? 'Pausar' : 'Reproduzir');
+    screen.classList.toggle('playing', on);
+    wake();
+    if (on && P.t >= total) seek(0);
+    if (on && P.seg >= 0 && P.segs[P.seg].url) video.play().catch(() => {});
+    else video.pause();
+  }
+  playBtn.addEventListener('click', () => setPlaying(!P.playing));
+  rateBtn.addEventListener('click', () => {
+    P.rate = { 1: 2, 2: 4, 4: 8, 8: 1 }[P.rate];
+    rateBtn.textContent = P.rate + '×';
+    video.playbackRate = P.rate;
+  });
+  // A click on the picture plays or pauses; the bar's own buttons and the scrubber do not.
+  screen.addEventListener('click', (ev) => { if (!ev.target.closest('.bar, .scrub')) setPlaying(!P.playing); });
+  const toggleFs = () => (document.fullscreenElement ? document.exitFullscreen() : screen.requestFullscreen());
+  fsBtn.addEventListener('click', toggleFs);
+  screen.addEventListener('dblclick', (ev) => { if (!ev.target.closest('.bar, .scrub')) toggleFs(); });
+  // The controls hide after a moment of playing, and come back with the pointer.
+  let idleTimer = 0;
+  function wake() {
+    screen.classList.remove('idle');
+    clearTimeout(idleTimer);
+    if (P.playing) idleTimer = setTimeout(() => { if (P.playing && !P.scrubbing) screen.classList.add('idle'); }, 2500);
+  }
+  screen.addEventListener('pointermove', wake);
+  screen.addEventListener('pointerleave', () => { if (P.playing) screen.classList.add('idle'); });
+  const scrubAt = (ev) => Math.max(0, Math.min(1, (ev.clientX - scrub.getBoundingClientRect().left) / Math.max(1, scrub.clientWidth)));
+  scrub.addEventListener('pointerdown', (ev) => { scrub.setPointerCapture(ev.pointerId); P.scrubbing = true; seek(scrubAt(ev) * total); });
+  scrub.addEventListener('pointermove', (ev) => { if (P.scrubbing) seek(scrubAt(ev) * total); });
+  scrub.addEventListener('pointerup', () => { P.scrubbing = false; wake(); });
+  follow.addEventListener('click', () => { P.following = !P.following; follow.classList.toggle('on', P.following); });
+
+  function tick(now) {
+    if (!P.alive) return;
+    const dt = P.last ? now - P.last : 0;
+    P.last = now;
+    if (P.playing) {
+      const s = P.segs[P.seg];
+      if (s && s.url) {
+        if (video.readyState >= 2 && !video.seeking && P.pending == null) {
+          P.t = s.from + video.currentTime * 1000 - s.off;
+          if (P.t >= s.to - 20 || video.ended) {
+            const n = P.segs[P.seg + 1];
+            // The next clip of the same file follows on: keep playing, no seek.
+            if (n && n.url === s.url && Math.abs(n.off - (s.off + s.to - s.from)) < 1500 && n.from - s.to < 1500) P.seg++;
+            else seek(s.to);
+          }
+        }
+      } else {
+        P.t += dt * P.rate;
+        if (P.t >= total) { P.t = total; setPlaying(false); }
+        const k = segAt(P.t);
+        if (k >= 0 && k !== P.seg) seek(P.t);
+      }
+    }
+    paint(false);
+    requestAnimationFrame(tick);
+  }
+
+  function paint(now) {
+    const clockNow = performance.now();
+    if (!now && clockNow - P.paintedAt < 100) return;
+    P.paintedAt = clockNow;
+    set(time, clock(P.t) + ' / ' + clock(total) + '  ·  ' + timeOf(start + P.t));
+    chart.cursorAt(P.t / total);
+    const pct = (100 * P.t / total).toFixed(2) + '%';
+    if (scrubFill.style.width !== pct) { scrubFill.style.width = pct; scrubKnob.style.left = pct; }
+    const spd = num('spd');
+    set(r.spd, isFinite(spd) ? String(Math.round(spd)) : '–');
+    set(r.gear, K.gearLabel(at('gear')));
+    const kw = num('kw');
+    const rpm = num('rpm');
+    let mode = K.flowLabel(at('flow'));
+    if (isFinite(kw)) mode += ' · ' + (kw < 0 ? '−' : '') + n1(Math.abs(kw), Math.abs(kw) < 10 ? 1 : 0) + ' kW';
+    if (rpm > 0) mode += ' · ' + n0(rpm) + ' rpm';
+    set(r.mode, mode);
+    const c = K.consumptionNow(P.d, P.t);
+    set(r.now, !c ? '–' : c.kind === 'fuel' ? n1(100 / c.value) + ' km/L' : c.kind === 'idle' ? n1(c.value) + ' L/h parado' : n1(c.value) + ' kWh/100 km');
+    [['soc', '#5DCAA5'], ['fuel', '#EF9F27']].forEach(([id, color]) => {
+      const v = num(id);
+      set(r[id], isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) + '%' : '–');
+      r[id + 'Bar'].style.width = isFinite(v) ? Math.max(0, Math.min(100, v)) + '%' : '0';
+      r[id + 'Bar'].style.background = isFinite(v) && v < 15 ? '#E24B4A' : color;
+    });
+    ['turnL', 'turnR', 'lowB', 'highB', 'hazard'].forEach((id) => r[id].classList.toggle('on', K.lampOn(at(id))));
+    r.fog.classList.toggle('on', K.lampOn(at('fogF')) || K.lampOn(at('fogR')));
+    r.doors.classList.toggle('on', /[1-9]/.test(String(at('doors') || '')));
+    r.bsdL.classList.toggle('on', /[1-9]/.test(String(at('bsdL') || '')));
+    r.bsdR.classList.toggle('on', /[1-9]/.test(String(at('bsdR') || '')));
+    const out = num('tOut');
+    const inside = num('tIn');
+    set(r.temp, [isFinite(out) ? Math.round(out) + '° fora' : '', isFinite(inside) ? Math.round(inside) + '° dentro' : '', isFinite(num('v12')) ? 'bateria 12 V: ' + n1(num('v12')) + ' V' : ''].filter(Boolean).join(' · '));
+    if (map) {
+      const lon = num('lon');
+      const lat = num('lat');
+      if (isFinite(lon) && isFinite(lat) && (lon || lat)) {
+        map.setCar([lon, lat], num('hdg'));
+        if (P.following && P.playing) map.follow([lon, lat]);
+      }
+    }
+  }
+
+  function paintChart() {
+    chips.replaceChildren(...K.CHART_LINES.filter((def) => K.chartSeries(def, P.d[def.key])).map((def) => {
+      const on = P.lines.indexOf(def.id) >= 0;
+      return el('button', { type: 'button', cls: on ? 'on' : '', on: { click: () => {
+        P.lines = on ? P.lines.filter((x) => x !== def.id) : P.lines.concat(def.id).slice(-K.MAX_CHART_LINES);
+        paintChart();
+        paintRoute();
+      } } }, el('i', { style: 'background:' + def.color }), def.label);
+    }));
+    const lines = P.lines.map((id) => {
+      const def = K.chartLine(id);
+      const s = def && K.chartSeries(def, P.d[def.key]);
+      return s ? { def, s, scale: K.chartScale(def, s) } : null;
+    }).filter(Boolean);
+    chart.draw({ total, lines, video: P.segs.map((s) => [s.from, s.to]) });
+    return lines;
+  }
+
+  /** The route coloured by the first line chosen, as on the car. */
+  function paintRoute() {
+    if (!map) return;
+    const def = K.chartLine(P.lines[0]);
+    const s = def && K.chartSeries(def, P.d[def.key]);
+    if (!s) { map.setRoute([{ color: '#8b97a3', coords: P.route.map((q) => [q.lon, q.lat]) }]); return; }
+    map.setRoute(K.routeColors(P.route, def, s, K.chartScale(def, s)));
+  }
+
+  chart.onPoint((x, down) => { if (down) seek(x * total); });
+
+  (async () => {
+    const v = store.videos.get(start);
+    let clips = [];
+    try {
+      clips = v.kind === 'usb' ? await usbClips(v) : v.parts.flatMap((p) => p.clips);
+    } catch (e) {
+      showGap('Os dados do vídeo não abriram: ' + e.message);
+    }
+    if (!P.alive) return;
+    P.segs = clips.map((c) => ({ from: Number(c.start) - start, to: Number(c.start) - start + Number(c.ms), url: c.url, off: c.off || 0 }))
+      .filter((s) => s.to > 0 && s.from < total).sort((a, b) => a.from - b.from);
+    const d = {};
+    clips.forEach((c) => K.addTlm(d, c.tlm, Number(c.start) - start, Number(c.start), Number(c.ms)));
+    K.addTripPoints(d, t.points || [], start, total, P.segs.map((s) => [s.from, s.to]));
+    const kwS = K.playerKw(d);
+    if (kwS) d.kw = kwS;
+    P.d = d;
+    // The map's route: GPS from the clips and the samples, on the timeline.
+    const lat = d.lat, lon = d.lon;
+    if (lat && lon) {
+      lat.t.forEach((ms, i) => {
+        const lo = Number(K.valueAt(lon, ms));
+        const la = Number(lat.v[i]);
+        if (isFinite(la) && isFinite(lo) && (la || lo)) P.route.push({ t: ms, lat: la, lon: lo });
+      });
+    }
+    map = tripMap(mapBox, P.route.map((q) => [q.lon, q.lat]));
+    if (map) {
+      map.map.on('load', paintRoute);
+      // A tap on the map goes to the nearest moment of the route.
+      map.map.on('click', (ev) => {
+        let best = null, bd = Infinity;
+        P.route.forEach((q) => { const dd = (q.lon - ev.lngLat.lng) ** 2 + (q.lat - ev.lngLat.lat) ** 2; if (dd < bd) { bd = dd; best = q; } });
+        if (best) seek(best.t);
+      });
+    }
+    paintChart();
+    // The scrubber shows where there is video, as the chart's purple band does.
+    scrub.append(...P.segs.map((g) => el('b', { style: 'left:' + (100 * Math.max(0, g.from) / total).toFixed(2) + '%;width:' + (100 * (Math.min(total, g.to) - Math.max(0, g.from)) / total).toFixed(2) + '%' })), scrubFill, scrubKnob);
+    seek(P.segs.length ? Math.max(0, P.segs[0].from) : 0);
+    requestAnimationFrame(tick);
+  })();
+
+  const resize = () => chart.redraw();
+  const keys = (ev) => {
+    const on = (sel) => ev.target.closest && ev.target.closest(sel);
+    if (on('input, select, textarea')) return;
+    // A focused button or link takes Space itself: handled here too, it would toggle twice.
+    if (ev.key === ' ') { if (on('button, a')) return; ev.preventDefault(); setPlaying(!P.playing); }
+    else if (ev.key === 'ArrowLeft') seek(P.t - 10000);
+    else if (ev.key === 'ArrowRight') seek(P.t + 10000);
+    else if (ev.key === 'f' || ev.key === 'F') toggleFs();
+    wake();
+  };
+  window.addEventListener('resize', resize);
+  window.addEventListener('keydown', keys);
+  return () => {
+    P.alive = false;
+    video.pause();
+    video.removeAttribute('src');
+    window.removeEventListener('resize', resize);
+    window.removeEventListener('keydown', keys);
+    if (map) map.remove();
+  };
+}
+
+// ── Start ───────────────────────────────────────────────────────────────────
+
+const dirInput = document.getElementById('dirInput');
+const fileInput = document.getElementById('fileInput');
+document.getElementById('pickDir').addEventListener('click', () => dirInput.click());
+document.getElementById('pickFiles').addEventListener('click', () => fileInput.click());
+dirInput.addEventListener('change', () => addFiles(dirInput.files));
+fileInput.addEventListener('change', () => addFiles(fileInput.files));
+// Counted: leaving a child for its parent is a dragleave too, and the outline would flicker.
+let dragDepth = 0;
+document.addEventListener('dragenter', (ev) => { ev.preventDefault(); dragDepth++; document.body.classList.add('drop'); });
+document.addEventListener('dragover', (ev) => ev.preventDefault());
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('drop'); } });
+document.addEventListener('drop', (ev) => { ev.preventDefault(); dragDepth = 0; document.body.classList.remove('drop'); addFiles(ev.dataTransfer.files); });
+window.addEventListener('hashchange', () => route());
+takeCarData();
+route();
+</script>
+</body>
+</html>

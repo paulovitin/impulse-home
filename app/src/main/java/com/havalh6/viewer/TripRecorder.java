@@ -54,14 +54,49 @@ final class TripRecorder implements TripEngine.Listener {
     private static final String IMPULSE_PACKAGE = "br.com.redesurftank.havalshisuku";
     private static final long GPS_MIN_MS = 1_000L;
 
+    /** The selector: 3 is P (index.html CAR_GEAR_PARK). Read only for the camera's trip mode. */
+    static final String KEY_GEAR = "car.basic.gear_status";
+    static final int GEAR_PARK = 3;
+
     private static final Set<String> KEYS = new HashSet<>(Arrays.asList(
             TripEngine.KEY_READY, TripEngine.KEY_SPEED, TripEngine.KEY_ODOMETER,
             TripEngine.KEY_VOLTAGE, TripEngine.KEY_CURRENT, TripEngine.KEY_FUEL_INST,
             TripEngine.KEY_ICE, TripEngine.KEY_FLOW, TripEngine.KEY_FUEL_PCT, TripEngine.KEY_NAV, TripEngine.KEY_SOC,
             RangeLedger.KEY_EV_RANGE,
-            TripSetting.KEY_DRIVE_MODE, TripSetting.KEY_POWER_MODE, TripSetting.KEY_RESERVE, TripSetting.KEY_SOC_TARGET));
+            TripSetting.KEY_DRIVE_MODE, TripSetting.KEY_POWER_MODE, TripSetting.KEY_RESERVE, TripSetting.KEY_SOC_TARGET,
+            KEY_GEAR));
+    /** Newest gear value, -1 before the first. */
+    private static volatile int gear = -1;
+
+    static int gear() {
+        return gear;
+    }
 
     private static TripRecorder instance;
+    /** A trip is open right now (TripEngine opened one and has not closed or discarded it). Read
+     *  by CameraRecorder's "durante as viagens" mode; nothing else depends on it. */
+    private static volatile boolean tripOpen;
+
+    /** How long after the app starts a stick may take to show up. */
+    private static final long STICK_WAIT_MS = 120_000;
+    private final long createdAt = SystemClock.elapsedRealtime();
+    /** In P. Before the car has said which gear, no trip under way stands in. */
+    static boolean inPark() {
+        int g = gear;
+        return g < 0 ? !tripOpen : g == 3;
+    }
+
+    static boolean tripOpen() {
+        return tripOpen;
+    }
+
+    /** The newest GPS fix this recorder received (null before the first). MAPA's idle map reads
+     *  it through MainActivity.getLocationFix; the recorder itself does not depend on it. */
+    private static volatile Location lastFix;
+
+    static Location lastFix() {
+        return lastFix;
+    }
 
     private final Context app;
     private final HandlerThread thread;
@@ -77,6 +112,8 @@ final class TripRecorder implements TripEngine.Listener {
     private long lastCheckpointAt;
     private long lastTickElapsed;
     private volatile String liveJson = "";
+    /** The open trip so far, for recordings made during it (TripMedia). Null: none open. */
+    private volatile TripMedia.Trip liveTrip;
     private boolean gpsOn;
 
     private final BroadcastReceiver signals = new BroadcastReceiver() {
@@ -91,7 +128,17 @@ final class TripRecorder implements TripEngine.Listener {
                 return;
             }
             if (!TelemetryBatch.acceptsBroadcast(key, value)) return;
+            // The camera clips' telemetry takes its own, wider set (TelemetryEncoder.SPECS).
+            ClipTelemetry tlm = ClipTelemetry.peek();
+            if (tlm != null) tlm.signal(key, value);
             if (!KEYS.contains(key) && !TripEngine.RAW_KEYS.contains(key)) return;
+            if (KEY_GEAR.equals(key)) {
+                try {
+                    gear = Integer.parseInt(value.trim());
+                } catch (NumberFormatException ignored) {}
+                CameraRecorder.gearChanged();
+                return;
+            }
             onSignal(key, value, now());
         }
     };
@@ -99,6 +146,9 @@ final class TripRecorder implements TripEngine.Listener {
     private final LocationListener gps = new LocationListener() {
         @Override
         public void onLocationChanged(Location loc) {
+            if (loc != null) lastFix = new Location(loc);
+            ClipTelemetry tlm = ClipTelemetry.peek();
+            if (tlm != null) tlm.fix(loc);
             if (engine == null || loc == null) return;
             recordFix(engine, loc, now(), SystemClock.elapsedRealtimeNanos());
         }
@@ -130,6 +180,8 @@ final class TripRecorder implements TripEngine.Listener {
 
     private TripRecorder(Context appContext) {
         this.app = appContext;
+        // Before the receiver: a clip's telemetry starts with every value heard since launch.
+        ClipTelemetry.get(appContext);
         thread = new HandlerThread("h6-trip");
         thread.start();
         worker = new Handler(thread.getLooper());
@@ -210,12 +262,53 @@ final class TripRecorder implements TripEngine.Listener {
             engine.finishNow(t);
             TripSummary live = engine.live(t);
             liveJson = live == null ? "" : TripStore.summaryJson(live);
+            liveTrip = live == null ? null : new TripMedia.Trip(live.startMs, t, live.km);
             persist(t);
         });
     }
 
     String liveJson() {
         return liveJson;
+    }
+
+    /** Saved trips ending at or after {@code fromMs}, oldest first, then the open one if any. */
+    List<TripMedia.Trip> tripSpans(long fromMs) {
+        TripStore s = store;
+        List<TripMedia.Trip> out = s == null ? new ArrayList<>() : s.tripSpans(fromMs);
+        TripMedia.Trip open = liveTrip;
+        if (open != null) out.add(open);
+        return out;
+    }
+
+    /**
+     * The recordings on disk now ({start, end} each): trips.db notes which trips have video and
+     * stamps the ones that lost all of it (TripStore.syncVideo). On the worker, once the store is
+     * open, so a missing store never reads as "every video deleted".
+     */
+    void syncVideo(List<long[]> recordings, boolean stampMissing) {
+        List<long[]> copy = new ArrayList<>(recordings);
+        worker.post(() -> {
+            TripStore s = store;
+            if (s == null) return;
+            try {
+                long from = Long.MAX_VALUE;
+                for (long[] r : copy) from = Math.min(from, r[0]);
+                List<TripMedia.Trip> spans = copy.isEmpty() ? new ArrayList<>() : tripSpans(from);
+                s.syncVideo(TripMedia.videoByTrip(copy, spans), now(), stampMissing);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "video history not saved", e);
+            }
+        });
+    }
+
+    String videoJson(long fromMs) {
+        TripStore s = store;
+        return s == null ? "[]" : s.videoJson(fromMs);
+    }
+
+    /** {@code t} is the trip still being recorded (from {@link #tripSpans}). */
+    boolean isOpen(TripMedia.Trip t) {
+        return t != null && t == liveTrip;
     }
 
     String tripsJson(int offset, int limit) {
@@ -247,6 +340,11 @@ final class TripRecorder implements TripEngine.Listener {
     String monthsJson() {
         TripStore s = store;
         return s == null ? "[]" : s.monthsJson();
+    }
+
+    String speedBinsJson(String fromDay) {
+        TripStore s = store;
+        return s == null ? "[]" : s.speedBinsJson(fromDay);
     }
 
     String totalsJson() {
@@ -290,6 +388,9 @@ final class TripRecorder implements TripEngine.Listener {
     /** {state: idle | running | done | error, ...}; read by the page while it waits. */
     private volatile String exportJson = "{\"state\":\"idle\"}";
     private Thread exportThread;
+    /** The newest finished export's zip and the trips chosen for it; null trips: all of them. */
+    private volatile String exportZip;
+    private volatile java.util.Set<Long> exportOnly;
 
     String exportStatusJson() {
         return exportJson;
@@ -347,6 +448,8 @@ final class TripRecorder implements TripEngine.Listener {
             o.put("stops", n.stops);
             o.put("bytes", json.length() + csv.length());
             o.put("ms", now() - t);
+            exportOnly = only;
+            exportZip = zip.getName();
             exportJson = o.toString();
             Log.w(TAG, "trip export complete");
         } catch (Exception e) {
@@ -359,9 +462,11 @@ final class TripRecorder implements TripEngine.Listener {
      * QR CODE: serves the export behind {@code zipName} on the unit's Wi-Fi
      * (TripExportLink) and returns {state: on, ttlMs, links: [{label, url, qr,
      * size}]}, the code as an SVG path in module units; or {state: error,
-     * reason: missing | no-wifi | failed}.
+     * reason: missing | no-wifi | failed}. With {@code video}, an export of
+     * chosen trips also offers each one's camera video as one MP4
+     * (TripExportSite); {@code videoBytes} is about how much that is.
      */
-    String exportLinkJson(String zipName) {
+    String exportLinkJson(String zipName, boolean video) {
         try {
             JSONObject o = new JSONObject();
             java.io.File dir = new java.io.File(PersistBackup.dir(), TripExport.DIR);
@@ -369,7 +474,8 @@ final class TripRecorder implements TripEngine.Listener {
                 return exportError("missing");
             }
             String stem = zipName.substring(0, zipName.length() - 4);
-            List<TripExportLink.Link> links = TripExportLink.start(app, dir, stem);
+            List<TripExportSite.Trip> trips = video ? exportVideos(zipName) : new ArrayList<>();
+            List<TripExportLink.Link> links = TripExportLink.start(app, new TripExportSite(dir, stem, trips));
             if (links.isEmpty()) return exportError("no-wifi");
             org.json.JSONArray arr = new org.json.JSONArray();
             for (TripExportLink.Link l : links) {
@@ -384,11 +490,90 @@ final class TripRecorder implements TripEngine.Listener {
             o.put("state", "on");
             o.put("ttlMs", TripExportLink.TTL_MS);
             o.put("links", arr);
+            long bytes = 0;
+            for (TripExportSite.Trip t : trips) for (TripMp4.Source c : t.clips) bytes += c.file.length();
+            o.put("videoBytes", bytes);
             return o.toString();
         } catch (Exception e) {
             TripExportLink.stop();
             Log.w(TAG, "export link failed");
             return exportError("failed");
+        }
+    }
+
+    /** The chosen trips of this export that still have video. */
+    private List<TripExportSite.Trip> exportVideos(String zipName) {
+        List<TripExportSite.Trip> out = new ArrayList<>();
+        java.util.Set<Long> starts = zipName.equals(exportZip) ? exportOnly : null;
+        TripStore s = store;
+        if (starts == null || s == null) return out;
+        for (long start : starts) {
+            TripExportSite.Trip t = video(s, start, now());
+            if (t != null) out.add(t);
+        }
+        return out;
+    }
+
+    private TripExportSite.Trip video(TripStore s, long start, long askedAt) {
+        List<TripMp4.Source> clips = new ArrayList<>();
+        for (RecordingGroups.Clip c : CameraRecorder.get(app).tripClips(start, new long[2])) {
+            clips.add(new TripMp4.Source(c.file, c.start));
+        }
+        if (clips.isEmpty()) return null;
+        return new TripExportSite.Trip(start, clips, () -> {
+            java.io.StringWriter json = new java.io.StringWriter();
+            s.exportTrips(json, new java.io.StringWriter(), askedAt, java.util.Collections.singleton(start));
+            return json.toString();
+        });
+    }
+
+    /**
+     * A trip's video for the Drive copy (CloudCopy); null when none is left. {@code askedAt} is the
+     * time its data is stamped with, so the same trip gives the same bytes after a restart.
+     */
+    TripExportSite.Trip tripVideo(long start, long askedAt) throws java.io.IOException {
+        TripStore s = store;
+        // Too early to say "none": the store opens, and the stick shows up, some time after start.
+        boolean in = CameraRecorder.get(app).allRootsIn();
+        if (s == null || !in && SystemClock.elapsedRealtime() - createdAt < STICK_WAIT_MS) throw new java.io.IOException("not ready");
+        TripExportSite.Trip t = video(s, start, askedAt);
+        if (t == null && !in) throw new java.io.IOException("stick is out");
+        return t;
+    }
+
+    /** Every trip as one export (EXPORTAR's .json), for the trip viewer on the stick (UsbTripSite). */
+    void exportAll(java.io.Writer json) throws java.io.IOException {
+        TripStore s = store;
+        if (s == null) throw new java.io.IOException("not ready");
+        // The CSV half of the export is not wanted here.
+        s.exportTrips(json, new java.io.Writer() {
+            @Override
+            public void write(char[] buf, int off, int len) {}
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        }, now(), null);
+    }
+
+    /** ENVIAR: of these trips, the ones with video go to the driver's cloud (CloudCopy.send). */
+    String sendToCloud(java.util.Set<Long> chosen) {
+        List<Long> starts = new ArrayList<>();
+        for (long start : chosen) {
+            if (!CameraRecorder.get(app).tripClips(start, new long[2]).isEmpty()) starts.add(start);
+        }
+        return CloudCopy.get(app).send(starts);
+    }
+
+    /** {on, sending: file name or "", percent, done: files delivered whole}, for the dialog with the code. */
+    String exportLinkStatusJson() {
+        Object[] v = TripExportLink.status();
+        try {
+            return new JSONObject().put("on", v[0]).put("sending", v[1]).put("percent", v[2]).put("done", v[3]).toString();
+        } catch (org.json.JSONException e) {
+            return "{}";
         }
     }
 
@@ -408,6 +593,7 @@ final class TripRecorder implements TripEngine.Listener {
 
     @Override
     public void onTripOpened(long startMs) {
+        tripOpen = true;
         synchronized (pending) {
             pending.clear();
             pendingStartMs = startMs;
@@ -431,9 +617,10 @@ final class TripRecorder implements TripEngine.Listener {
 
     @Override
     public void onTripClosed(TripSummary summary) {
+        tripOpen = false;
         TripStore s = store;
         if (s == null) return;
-        closeBatch(s, summary, pending, task -> worker.postDelayed(task, CHECKPOINT_MS), this::tripSaved);
+        closeBatch(s, summary, pending, task -> worker.postDelayed(task, CHECKPOINT_MS), () -> tripSaved(summary));
     }
 
     static void closeBatch(TripStore s, TripSummary summary, List<TripPoint> pending,
@@ -463,9 +650,11 @@ final class TripRecorder implements TripEngine.Listener {
         }
     }
 
-    private void tripSaved() {
+    private void tripSaved(TripSummary summary) {
         TripMapWorker m = maps;
         if (m != null) m.sweepSoon(5_000L);
+        // The USB stick's trip viewer lists the new trip (UsbTripSite).
+        if (CameraRecorder.get(app).usbDir() != null) UsbTripSite.soon(app);
         Log.w(TAG, "trip closed");
     }
 
@@ -487,6 +676,7 @@ final class TripRecorder implements TripEngine.Listener {
 
     @Override
     public void onTripDiscarded(long startMs) {
+        tripOpen = false;
         TripStore s = store;
         synchronized (pending) {
             pending.clear();
@@ -545,6 +735,7 @@ final class TripRecorder implements TripEngine.Listener {
         engine.tick(t);
         TripSummary live = engine.live(t);
         liveJson = live == null ? "" : TripStore.summaryJson(live);
+        liveTrip = live == null ? null : new TripMedia.Trip(live.startMs, t, live.km);
         RangeLedger l = ledger;
         if (l != null) {
             // Its own guard: a failure here must never stop a trip being recorded.
@@ -555,6 +746,9 @@ final class TripRecorder implements TripEngine.Listener {
                 Log.w(TAG, "range ledger tick failed", e);
             }
         }
+        // The engine's own word, every tick: after a restart a restored trip never re-sent
+        // onTripOpened, so the camera's trip mode stayed off until the next trip.
+        tripOpen = engine.isOpen();
         setGps(engine.isOpen());
         if (engine.isOpen() && t - lastCheckpointAt >= CHECKPOINT_MS) persist(t);
     }

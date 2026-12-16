@@ -43,6 +43,12 @@ final class TripState {
     double kwhIn;
     double fuelL;
     double maxKmh;
+    /** The same driving split by road class and by speed (RoadClassifier, TripBucket). */
+    final TripBucket city = new TripBucket();
+    final TripBucket road = new TripBucket();
+    final TripBucket[] speedBins = TripBucket.bins();
+    /** Where the car is driving right now, for the live view; not checkpointed. */
+    String roadNow = "";
 
     int stops;
     boolean wasMoving;
@@ -111,6 +117,9 @@ final class TripState {
         put(b, "kwhIn", kwhIn);
         put(b, "fuelL", fuelL);
         put(b, "maxKmh", maxKmh);
+        put(b, "city", city.encode());
+        put(b, "road", road.encode());
+        for (int i = 0; i < speedBins.length; i++) put(b, "bin" + i, speedBins[i].encode());
         put(b, "stops", stops);
         put(b, "wasMoving", wasMoving ? 1 : 0);
         put(b, "harshAccel", harshAccel);
@@ -152,6 +161,11 @@ final class TripState {
             try {
                 if (k.startsWith("rf.")) { s.rawFirst.put(k.substring(3), v); continue; }
                 if (k.startsWith("rl.")) { s.rawLast.put(k.substring(3), v); continue; }
+                if (k.startsWith("bin")) {
+                    int i = Integer.parseInt(k.substring(3));
+                    if (i >= 0 && i < s.speedBins.length) s.speedBins[i].decode(v);
+                    continue;
+                }
                 switch (k) {
                     case "open": s.open = "1".equals(v); break;
                     case "startMs": s.startMs = Long.parseLong(v); break;
@@ -175,6 +189,8 @@ final class TripState {
                     case "kwhIn": s.kwhIn = Double.parseDouble(v); break;
                     case "fuelL": s.fuelL = Double.parseDouble(v); break;
                     case "maxKmh": s.maxKmh = Double.parseDouble(v); break;
+                    case "city": s.city.decode(v); break;
+                    case "road": s.road.decode(v); break;
                     case "stops": s.stops = Integer.parseInt(v); break;
                     case "wasMoving": s.wasMoving = "1".equals(v); break;
                     case "harshAccel": s.harshAccel = Integer.parseInt(v); break;

@@ -50,6 +50,10 @@ final class MediaProjectionTracks {
         return carPlay != null && carPlay.hasTrack();
     }
 
+    boolean carPlayPlaying() {
+        return carPlay != null && carPlay.playing && carPlay.hasTrack();
+    }
+
     MediaTrack winner(MediaTrack session) {
         return select(carPlay, center, session);
     }

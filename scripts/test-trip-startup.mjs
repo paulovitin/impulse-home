@@ -78,6 +78,11 @@ class TripRecorder {
         void restore(Object saved,long t){restored=true;}
         void primeParked(double a,double b,double c,double d,long t){assert restored;primed=true;}
     }
+    // The camera clips' telemetry and the gear feed (1.0.3): not part of the startup contract.
+    static class ClipTelemetry {static ClipTelemetry peek(){return null;} static void get(Context c){} void signal(String k,String v){}}
+    static class CameraRecorder {static void gearChanged(){}}
+    static final String KEY_GEAR="car.basic.gear";
+    int gear;
     List<String> seen=new ArrayList<>();
     void onSignal(String k,String v,long t){assert engine.primed;seen.add(v);}
     ${block("private final BroadcastReceiver signals","private final LocationListener gps")}

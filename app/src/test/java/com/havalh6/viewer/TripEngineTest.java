@@ -70,6 +70,65 @@ public class TripEngineTest {
         engine.tick(readyOffAt + TripEngine.MERGE_GAP_MS + 1);
     }
 
+    /** City, then a stretch of road, then a red light: the split of one trip. */
+    private void driveCityRoadAndStop() {
+        signal(TripEngine.KEY_READY, "1", T0);
+        signal(TripEngine.KEY_VOLTAGE, "360", T0);
+        signal(TripEngine.KEY_CURRENT, "50", T0);
+        signal(TripEngine.KEY_FUEL_INST, "{1,8.0}", T0);
+        signal(TripEngine.KEY_ICE, "1", T0);
+        signal(TripEngine.KEY_SPEED, "40", T0);
+        cruise(40, T0, 120_000, 100.0);
+        signal(TripEngine.KEY_SPEED, "100", T0 + 120_000);
+        cruise(100, T0 + 121_000, 179_000, 100.0);
+        signal(TripEngine.KEY_SPEED, "0", T0 + 300_000);
+        cruise(0, T0 + 301_000, 29_000, 100.0);
+    }
+
+    @Test
+    public void cityRoadAndStandingStillSumToTheTrip() {
+        driveCityRoadAndStop();
+        TripSummary s = engine.live(T0 + 330_000);
+
+        // 40 km/h for 2 min, plus the 30 s at 100 km/h it takes to be called road.
+        assertEquals(149_000, s.city.ms, 1500);
+        assertEquals(151_000, s.road.ms, 1500);
+        assertEquals(s.driveMs, s.city.ms + s.road.ms);
+        assertEquals(s.kmIntegrated, s.city.km + s.road.km, 1e-9);
+        // The red light's electricity is in the trip and in neither class.
+        double standing = 360 * 50 / 1000.0 * 30 / 3600.0;
+        assertEquals(standing, s.kwhOut - s.city.kwhOut - s.road.kwhOut, 1e-9);
+        assertEquals(s.fuelL, s.city.fuelL + s.road.fuelL, 1e-9);
+
+        double binKm = 0;
+        for (TripBucket b : s.speedBins) binKm += b.km;
+        assertEquals(s.kmIntegrated, binKm, 1e-9);
+        assertEquals(s.city.km + s.road.km - s.speedBins[2].km, s.speedBins[5].km, 1e-9);
+    }
+
+    @Test
+    public void theLiveViewSaysWhereTheCarIsDriving() {
+        signal(TripEngine.KEY_READY, "1", T0);
+        signal(TripEngine.KEY_SPEED, "100", T0);
+        cruise(100, T0, 30_000, 100.0);
+        assertEquals("city", engine.live(T0 + 30_000).roadNow);
+        cruise(100, T0 + 31_000, 60_000, 100.0);
+        assertEquals("road", engine.live(T0 + 91_000).roadNow);
+        signal(TripEngine.KEY_SPEED, "0", T0 + 92_000);
+        assertEquals("", engine.live(T0 + 93_000).roadNow);
+    }
+
+    @Test
+    public void theSplitSurvivesACheckpoint() {
+        driveCityRoadAndStop();
+        TripState saved = TripState.decode(engine.checkpoint());
+        TripSummary s = engine.live(T0 + 330_000);
+        assertEquals(s.road.encode(), saved.road.encode());
+        assertEquals(s.city.encode(), saved.city.encode());
+        assertEquals(s.speedBins[5].encode(), saved.speedBins[5].encode());
+        assertTrue(saved.road.km > 0);
+    }
+
     @Test
     public void constantCruiseUsesOdometerAsDistanceOfRecord() {
         // Speedometers read high; the odometer is the true distance. The car

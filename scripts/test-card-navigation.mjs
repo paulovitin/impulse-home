@@ -73,7 +73,7 @@ assert.ok(drawNav.includes('descriptor.navEta'),
   'ETA is a dedicated column, not a leftover trip-strip string');
 assert.ok(java.includes('|| "navigation".equals(descriptor.id)'),
   'navigation is a full-graphic rail tile so the TBT strip can own the body');
-assert.ok(java.includes('Opens navigation.'));
+assert.ok(java.includes('Abre a navegação.'));
 assert.ok(java.includes('ProjectionPresence.isProjectionPackage(packageName)'),
   'launchAppForPackage must raise AA/CarPlay instead of MediaCenter MAIN');
 assert.ok(java.includes('public void launchProjection(String kind)'),

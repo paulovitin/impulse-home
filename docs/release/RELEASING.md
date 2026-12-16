@@ -43,6 +43,8 @@ Settings -> Secrets and variables -> Actions:
 | `KEY_ALIAS` | secret | `impulse-home` |
 | `KEY_PASSWORD` | secret | key password |
 | `ASSETS_TOKEN` | secret | fine-grained PAT, **read-only** `Contents` on `haval-h6-assets` only |
+| `DRIVE_TV_CLIENT_ID`, `DRIVE_TV_CLIENT_SECRET` | secret | the Google client of type "TVs and limited input devices" (cloud copy); missing, the Nuvem card says Indisponível |
+| `DROPBOX_APP_KEY` | secret | the Dropbox app's key (no secret: PKCE) |
 | `RELEASE_SIGNER_SHA256` | variable | the fingerprint above, no colons; the workflow refuses to publish if the key differs |
 
 ### 3. Branch protection on `main`

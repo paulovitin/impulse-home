@@ -13,6 +13,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -31,7 +32,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
     static final int DETAIL_TRIPS = 30;
     private static final String DB_NAME = "trips.db";
     static final int ROUTE_POINTS = 300;
-    private static final int DB_VERSION = 6;
+    private static final int DB_VERSION = 9;
 
     TripStore(Context context) {
         this(context, DB_NAME);
@@ -57,7 +58,8 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 + "map_attempts INTEGER NOT NULL DEFAULT 0,"
                 + "guided INTEGER NOT NULL DEFAULT 0, arrived INTEGER NOT NULL DEFAULT 0,"
                 + "planned_km REAL, planned_s INTEGER, guided_km REAL, guided_s INTEGER,"
-                + "route TEXT, snapshot_view TEXT, soc_start REAL, soc_end REAL)");
+                + "route TEXT, snapshot_view TEXT, soc_start REAL, soc_end REAL,"
+                + "start_city TEXT, end_city TEXT)");
         db.execSQL("CREATE INDEX trips_day ON trips(day)");
         db.execSQL("CREATE TABLE trip_points ("
                 + "start_ms INTEGER NOT NULL, t INTEGER NOT NULL,"
@@ -72,8 +74,20 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         db.execSQL("CREATE TABLE open_trip (id INTEGER PRIMARY KEY CHECK (id = 1),"
                 + "state TEXT NOT NULL, updated_ms INTEGER NOT NULL)");
         createStops(db);
+        createClasses(db);
         createRangeCycles(db);
         createSettings(db);
+        createVideo(db);
+    }
+
+    /**
+     * Which trips had camera video (TripMedia), kept forever: a row per trip. Video is pruned after
+     * days, so this is what lets a trip say its video was deleted instead of looking unrecorded.
+     * {@code video_ms} is the most video the trip ever had; {@code deleted_ms} is set once none is left.
+     */
+    private static void createVideo(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE trip_video (trip_start INTEGER PRIMARY KEY, first_ms INTEGER NOT NULL,"
+                + "last_ms INTEGER NOT NULL, video_ms INTEGER NOT NULL DEFAULT 0, deleted_ms INTEGER)");
     }
 
     /**
@@ -112,6 +126,68 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         db.execSQL("CREATE INDEX trip_stops_trip ON trip_stops(start_ms)");
     }
 
+    /**
+     * City / road split and speed bins per trip. Its own table, not columns on
+     * trips: PersistBackup only absorbs a backup whose trips table has the same
+     * columns, so widening it would strand every older backup. Trips recorded
+     * before v7 have no row.
+     */
+    private static void createClasses(SQLiteDatabase db) {
+        StringBuilder sql = new StringBuilder("CREATE TABLE trip_classes (start_ms INTEGER PRIMARY KEY");
+        for (String col : CLASS_COLUMNS) sql.append(',').append(col).append(" REAL NOT NULL DEFAULT 0");
+        db.execSQL(sql.append(",speed_bins TEXT)").toString());
+    }
+
+    /** Order matches putClass and classJson. */
+    private static final String[] CLASS_COLUMNS = {
+            "city_km", "city_ms", "city_fuel_l", "city_kwh_out", "city_kwh_in", "city_ev_km", "city_ice_km",
+            "road_km", "road_ms", "road_fuel_l", "road_kwh_out", "road_kwh_in", "road_ev_km", "road_ice_km"};
+
+    private static void putClass(ContentValues v, String prefix, TripBucket b) {
+        putReal(v, prefix + "km", b.km);
+        v.put(prefix + "ms", b.ms);
+        putReal(v, prefix + "fuel_l", b.fuelL);
+        putReal(v, prefix + "kwh_out", b.kwhOut);
+        putReal(v, prefix + "kwh_in", b.kwhIn);
+        putReal(v, prefix + "ev_km", b.evKm);
+        putReal(v, prefix + "ice_km", b.iceKm);
+    }
+
+    private static JSONObject classJson(TripBucket b) throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("km", num(b.km));
+        o.put("ms", b.ms);
+        o.put("fuelL", num(b.fuelL));
+        o.put("kwhOut", num(b.kwhOut));
+        o.put("kwhIn", num(b.kwhIn));
+        o.put("evKm", num(b.evKm));
+        o.put("iceKm", num(b.iceKm));
+        return o;
+    }
+
+    private static JSONArray binsJson(TripBucket[] bins) throws JSONException {
+        JSONArray out = new JSONArray();
+        for (TripBucket b : bins) out.put(classJson(b));
+        return out;
+    }
+
+    /** The city and road buckets from fourteen cursor columns starting at {@code at}. */
+    private static void putClasses(JSONObject o, Cursor c, int at) throws JSONException {
+        String[] names = {"city", "road"};
+        for (int n = 0; n < names.length; n++) {
+            TripBucket b = new TripBucket();
+            int i = at + n * 7;
+            b.km = c.getDouble(i);
+            b.ms = c.getLong(i + 1);
+            b.fuelL = c.getDouble(i + 2);
+            b.kwhOut = c.getDouble(i + 3);
+            b.kwhIn = c.getDouble(i + 4);
+            b.evKm = c.getDouble(i + 5);
+            b.iceKm = c.getDouble(i + 6);
+            o.put(names[n], classJson(b));
+        }
+    }
+
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         // Migrate, never drop: summaries and daily totals are kept forever.
@@ -144,6 +220,18 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         }
         if (oldVersion < 6) {
             createSettings(db);
+        }
+        if (oldVersion < 7) {
+            createClasses(db);
+        }
+        if (oldVersion < 8) {
+            createVideo(db);
+        }
+        if (oldVersion < 9) {
+            // The town of each end, beside its neighbourhood: NULL until TripMapWorker names it
+            // again, so trips named before this get theirs too.
+            db.execSQL("ALTER TABLE trips ADD COLUMN start_city TEXT");
+            db.execSQL("ALTER TABLE trips ADD COLUMN end_city TEXT");
         }
     }
 
@@ -356,7 +444,11 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         return o;
     }
 
-    /** Stores a closed trip, adds it to its day, and applies the detail retention. */
+    /**
+     * Stores a closed trip with its route and classes, adds it to its day, applies the
+     * detail retention and clears its checkpoint, in one transaction. Closing a trip
+     * again (a retry, a power cut) changes nothing.
+     */
     void insertTrip(TripSummary s) {
         String day = dayKey(s.startMs);
         // Samples have been flushed. Build the route before taking the write lock.
@@ -404,6 +496,17 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             v.put("route", route);
             // A repeated close must not replace the original route or add the day twice.
             if (db.insertWithOnConflict("trips", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1) {
+                ContentValues classes = new ContentValues();
+                classes.put("start_ms", s.startMs);
+                putClass(classes, "city_", s.city);
+                putClass(classes, "road_", s.road);
+                try {
+                    classes.put("speed_bins", binsJson(s.speedBins).toString());
+                } catch (JSONException ignored) {
+                    // The split is still stored; only the speed curve is lost.
+                }
+                db.insertWithOnConflict("trip_classes", null, classes, SQLiteDatabase.CONFLICT_REPLACE);
+
                 db.execSQL("INSERT OR IGNORE INTO days(day) VALUES (?)", new Object[]{day});
                 db.execSQL("UPDATE days SET trips = trips + 1, km = km + ?, drive_ms = drive_ms + ?,"
                                 + " fuel_l = fuel_l + ?, kwh_out = kwh_out + ?, kwh_in = kwh_in + ?,"
@@ -431,7 +534,10 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
 
     // ── Map snapshot and place names (TripMapWorker) ─────────────────────────
 
-    /** A closed trip still missing its map snapshot (NULL path) or its place names (NULL start_place). */
+    /**
+     * A closed trip still missing its map snapshot (NULL path) or its place names: none yet (NULL
+     * start_place), or named before the town was kept (NULL start_city; "" means tried, nothing).
+     */
     static final class PendingMap {
         final long startMs;
         final boolean needMap;
@@ -453,11 +559,13 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         }
     }
 
+    private static final String NEED_PLACES = "(start_place IS NULL OR (start_city IS NULL AND start_place != ''))";
+
     List<PendingMap> pendingMaps(int maxAttempts, int limit) {
         java.util.ArrayList<PendingMap> out = new java.util.ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT start_ms, snapshot_path IS NULL, start_place IS NULL, start_lat, start_lon, end_lat, end_lon"
-                        + " FROM trips WHERE (snapshot_path IS NULL OR start_place IS NULL) AND map_attempts < ?"
+                "SELECT start_ms, snapshot_path IS NULL, " + NEED_PLACES + ", start_lat, start_lon, end_lat, end_lon"
+                        + " FROM trips WHERE (snapshot_path IS NULL OR " + NEED_PLACES + ") AND map_attempts < ?"
                         + " ORDER BY start_ms DESC LIMIT ?",
                 new String[]{String.valueOf(maxAttempts), String.valueOf(limit)})) {
             while (c.moveToNext()) {
@@ -499,10 +607,13 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         getWritableDatabase().update("trips", v, "start_ms = ?", new String[]{String.valueOf(startMs)});
     }
 
-    void setTripPlaces(long startMs, String start, String end) {
+    /** Each end's name (the neighbourhood, else the town) and its town; "" for none. */
+    void setTripPlaces(long startMs, String start, String end, String startCity, String endCity) {
         ContentValues v = new ContentValues();
         v.put("start_place", start);
         v.put("end_place", end);
+        v.put("start_city", startCity);
+        v.put("end_city", endCity);
         getWritableDatabase().update("trips", v, "start_ms = ?", new String[]{String.valueOf(startMs)});
     }
 
@@ -596,19 +707,32 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
     /**
      * The route kept FOREVER, unlike the per-second samples (last
      * {@link #DETAIL_TRIPS} trips): up to {@code max} GPS points, each
-     * [lat, lon, kmh, kw, fuelMode, fuelRate, alt, t], enough to draw and colour the
-     * route by speed, electric, fuel or altitude, and to plot it against time. "[]" for a trip with no fix, so the
+     * [lat, lon, kmh, kw, fuelMode, fuelRate, alt, t, road], enough to draw and colour the
+     * route by speed, electric, fuel, altitude or road class (replayed over every sample), and to plot it against time. "[]" for a trip with no fix, so the
      * sweep does not retry it.
      */
     private String compactRoute(long startMs, int max) {
         JSONArray route = new JSONArray();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT lat, lon, kmh, kw, fuel_mode, fuel_rate, alt, t FROM trip_points"
-                        + " WHERE start_ms = ? AND lat IS NOT NULL AND lon IS NOT NULL ORDER BY t",
+                        + " WHERE start_ms = ? ORDER BY t",
                 new String[]{String.valueOf(startMs)})) {
-            int total = c.getCount(), count = Math.min(total, max);
-            for (int i = 0; i < count; i++) {
-                c.moveToPosition(sampleIndex(i, count, total));
+            long[] times = new long[c.getCount()];
+            double[] speeds = new double[times.length];
+            int fixes = 0;
+            for (int n = 0; c.moveToNext(); n++) {
+                times[n] = c.getLong(7);
+                speeds[n] = c.isNull(2) ? Double.NaN : c.getDouble(2);
+                if (!c.isNull(0) && !c.isNull(1)) fixes++;
+            }
+            boolean[] road = RoadClassifier.replay(times, speeds);
+            int stride = Math.max(1, (int) Math.ceil(fixes / (double) Math.max(1, max)));
+            int i = 0;
+            c.moveToPosition(-1);
+            while (c.moveToNext()) {
+                if (c.isNull(0) || c.isNull(1)) continue;
+                int fix = i++;
+                if (fix % stride != 0 && fix != fixes - 1) continue;
                 JSONArray p = new JSONArray();
                 p.put(round(c.getDouble(0), 5));
                 p.put(round(c.getDouble(1), 5));
@@ -618,6 +742,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 p.put(c.isNull(5) ? JSONObject.NULL : (Object) round(c.getDouble(5), 1));
                 p.put(c.isNull(6) ? JSONObject.NULL : (Object) Math.round(c.getDouble(6)));
                 p.put(c.getLong(7));
+                p.put(road[c.getPosition()] ? 1 : 0);
                 route.put(p);
             }
         } catch (JSONException e) {
@@ -766,8 +891,75 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         String sql = "SELECT * FROM trips ORDER BY start_ms DESC LIMIT ? OFFSET ?";
         try (Cursor c = getReadableDatabase().rawQuery(sql, new String[]{
                 String.valueOf(Math.max(1, Math.min(200, limit))), String.valueOf(Math.max(0, offset))})) {
-            while (c.moveToNext()) out.put(tripRow(c));
+            while (c.moveToNext()) {
+                JSONObject trip = tripRow(c);
+                // The newest trip is what the rail card and AGORA show once parked.
+                if (offset <= 0 && out.length() == 0) putTripClasses(trip, trip.getLong("startMs"));
+                out.put(trip);
+            }
         } catch (JSONException ignored) {
+        }
+        return out.toString();
+    }
+
+    /** Saved trips ending at or after {@code fromMs}, oldest first: what recordings join to (TripMedia). */
+    List<TripMedia.Trip> tripSpans(long fromMs) {
+        List<TripMedia.Trip> out = new ArrayList<>();
+        String sql = "SELECT start_ms, end_ms, km FROM trips WHERE end_ms >= ? ORDER BY start_ms";
+        try (Cursor c = getReadableDatabase().rawQuery(sql, new String[]{String.valueOf(fromMs)})) {
+            while (c.moveToNext()) out.add(new TripMedia.Trip(c.getLong(0), c.getLong(1), c.isNull(2) ? 0 : c.getDouble(2)));
+        } catch (RuntimeException e) {
+            Log.w(TAG, "trip spans unavailable", e);
+        }
+        return out;
+    }
+
+    /**
+     * The trips that have video now ({@code now}: trip start -> first, last, video ms, from
+     * TripMedia.videoByTrip). Each is written as having video. With {@code stampMissing}, every
+     * other trip that had video and is not in {@code now} has lost all of it, and is stamped
+     * deleted at {@code at}; without it (a disk may be out) absence proves nothing.
+     */
+    void syncVideo(Map<Long, long[]> now, long at, boolean stampMissing) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (Map.Entry<Long, long[]> e : now.entrySet()) {
+                long[] v = e.getValue();
+                String start = String.valueOf(e.getKey());
+                db.execSQL("INSERT OR IGNORE INTO trip_video (trip_start, first_ms, last_ms, video_ms) VALUES (?, ?, ?, ?)",
+                        new Object[]{e.getKey(), v[0], v[1], v[2]});
+                db.execSQL("UPDATE trip_video SET first_ms = MIN(first_ms, ?), last_ms = MAX(last_ms, ?),"
+                        + " video_ms = MAX(video_ms, ?), deleted_ms = NULL WHERE trip_start = ?",
+                        new Object[]{v[0], v[1], v[2], start});
+            }
+            StringBuilder keep = new StringBuilder();
+            for (Long k : now.keySet()) keep.append(keep.length() == 0 ? "" : ",").append(k);
+            if (stampMissing) db.execSQL("UPDATE trip_video SET deleted_ms = ? WHERE deleted_ms IS NULL"
+                    + (keep.length() == 0 ? "" : " AND trip_start NOT IN (" + keep + ")"), new Object[]{at});
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Video history of trips starting at or after {@code fromMs}: [{trip, first, last, videoMs, deleted}]. */
+    String videoJson(long fromMs) {
+        JSONArray out = new JSONArray();
+        String sql = "SELECT trip_start, first_ms, last_ms, video_ms, deleted_ms FROM trip_video"
+                + " WHERE trip_start >= ? ORDER BY trip_start DESC";
+        try (Cursor c = getReadableDatabase().rawQuery(sql, new String[]{String.valueOf(fromMs)})) {
+            while (c.moveToNext()) {
+                JSONObject o = new JSONObject()
+                        .put("trip", c.getLong(0))
+                        .put("first", c.getLong(1))
+                        .put("last", c.getLong(2))
+                        .put("videoMs", c.getLong(3));
+                if (!c.isNull(4)) o.put("deleted", c.getLong(4));
+                out.put(o);
+            }
+        } catch (JSONException | RuntimeException e) {
+            Log.w(TAG, "video history unavailable", e);
         }
         return out.toString();
     }
@@ -800,14 +992,27 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
     private static final String POINT_FIELDS =
             "[\"t\",\"lat\",\"lon\",\"alt\",\"kmh\",\"kw\",\"fuelMode\",\"fuelRate\",\"ice\",\"km\"]";
     private static final String ROUTE_FIELDS =
-            "[\"lat\",\"lon\",\"kmh\",\"kw\",\"fuelMode\",\"fuelRate\",\"alt\",\"t\"]";
+            "[\"lat\",\"lon\",\"kmh\",\"kw\",\"fuelMode\",\"fuelRate\",\"alt\",\"t\",\"road\"]";
 
     /** The trip's row with its kept route (and, for an export, its raw trip-computer values); null when absent. */
+    /** "city", "road" and "speedBins" for a trip recorded since v7; absent before. */
+    private void putTripClasses(JSONObject trip, long startMs) throws JSONException {
+        String sql = "SELECT " + android.text.TextUtils.join(",", CLASS_COLUMNS)
+                + ",speed_bins FROM trip_classes WHERE start_ms = ?";
+        try (Cursor c = getReadableDatabase().rawQuery(sql, new String[]{String.valueOf(startMs)})) {
+            if (!c.moveToFirst()) return;
+            putClasses(trip, c, 0);
+            int bins = CLASS_COLUMNS.length;
+            if (!c.isNull(bins)) trip.put("speedBins", new JSONArray(c.getString(bins)));
+        }
+    }
+
     private JSONObject tripWithRoute(long startMs, boolean withRaw) throws JSONException {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT * FROM trips WHERE start_ms = ?",
                 new String[]{String.valueOf(startMs)})) {
             if (!c.moveToFirst()) return null;
             JSONObject trip = tripRow(c);
+            putTripClasses(trip, startMs);
             int ri = c.getColumnIndexOrThrow("route");
             if (!c.isNull(ri)) trip.put("route", new JSONArray(c.getString(ri)));
             if (withRaw) {
@@ -884,6 +1089,8 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 JSONObject trip = tripWithRoute(startMs, true);
                 if (trip == null) continue;
                 putSettings(trip);
+                // "stops" becomes the refuels and charges; the count of halts keeps its own name.
+                trip.put("stopCount", trip.optLong("stops", 0));
                 JSONArray stops = stopsArray(startMs);
                 trip.put("stops", stops);
                 String head = trip.toString();
@@ -1010,6 +1217,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                         + " WHERE day >= ? AND day <= ? ORDER BY day",
                 new String[]{fromDay == null ? "" : fromDay, toDay == null ? "9999" : toDay})) {
             while (c.moveToNext()) out.put(periodRow(c));
+            addClasses(out, "t.day", fromDay == null ? "" : fromDay, toDay == null ? "9999" : toDay);
         } catch (JSONException ignored) {
         }
         return out.toString();
@@ -1022,9 +1230,54 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                         + " SUM(kwh_out), SUM(kwh_in), SUM(ev_km) FROM days GROUP BY month ORDER BY month",
                 null)) {
             while (c.moveToNext()) out.put(periodRow(c));
+            addClasses(out, "substr(t.day, 1, 7)", "", "9999");
         } catch (JSONException ignored) {
         }
         return out.toString();
+    }
+
+    /** Adds "city" and "road" to each period row that has trips with a split. */
+    private void addClasses(JSONArray rows, String period, String fromDay, String toDay) throws JSONException {
+        StringBuilder sql = new StringBuilder("SELECT ").append(period).append(" AS period");
+        for (String col : CLASS_COLUMNS) sql.append(", SUM(k.").append(col).append(')');
+        sql.append(" FROM trip_classes k JOIN trips t ON t.start_ms = k.start_ms")
+                .append(" WHERE t.day >= ? AND t.day <= ? GROUP BY period");
+        try (Cursor c = getReadableDatabase().rawQuery(sql.toString(), new String[]{fromDay, toDay})) {
+            while (c.moveToNext()) {
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.getJSONObject(i);
+                    if (row.optString("period").equals(c.getString(0))) putClasses(row, c, 1);
+                }
+            }
+        }
+    }
+
+    /** The trips' speed bins added up; "[]" when none of them has any. */
+    String speedBinsJson(String fromDay) {
+        TripBucket[] sum = TripBucket.bins();
+        boolean any = false;
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT k.speed_bins FROM trip_classes k JOIN trips t ON t.start_ms = k.start_ms"
+                        + " WHERE t.day >= ? AND k.speed_bins IS NOT NULL",
+                new String[]{fromDay == null ? "" : fromDay})) {
+            while (c.moveToNext()) {
+                JSONArray bins = new JSONArray(c.getString(0));
+                for (int i = 0; i < Math.min(sum.length, bins.length()); i++) {
+                    JSONObject o = bins.getJSONObject(i);
+                    sum[i].km += o.optDouble("km", 0);
+                    sum[i].ms += o.optLong("ms", 0);
+                    sum[i].fuelL += o.optDouble("fuelL", 0);
+                    sum[i].kwhOut += o.optDouble("kwhOut", 0);
+                    sum[i].kwhIn += o.optDouble("kwhIn", 0);
+                    sum[i].evKm += o.optDouble("evKm", 0);
+                    sum[i].iceKm += o.optDouble("iceKm", 0);
+                }
+                any = true;
+            }
+            return any ? binsJson(sum).toString() : "[]";
+        } catch (JSONException e) {
+            return "[]";
+        }
     }
 
     static String summaryJson(TripSummary s) {
@@ -1061,6 +1314,10 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             o.put("fuelPctEnd", num(s.fuelPctEnd));
             o.put("socStart", num(s.socStart));
             o.put("socEnd", num(s.socEnd));
+            o.put("city", classJson(s.city));
+            o.put("road", classJson(s.road));
+            o.put("speedBins", binsJson(s.speedBins));
+            o.put("roadNow", s.roadNow);
             return o.toString();
         } catch (JSONException e) {
             return "";
@@ -1088,7 +1345,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 "harsh_brake", "detail_kept", "guided", "arrived", "planned_s", "guided_s"}) {
             o.put(camel(col), c.getLong(c.getColumnIndexOrThrow(col)));
         }
-        for (String col : new String[]{"start_place", "end_place", "snapshot_path", "snapshot_view"}) {
+        for (String col : new String[]{"start_place", "end_place", "start_city", "end_city", "snapshot_path", "snapshot_view"}) {
             String v = c.getString(c.getColumnIndexOrThrow(col));
             o.put(camel(col), v == null ? JSONObject.NULL : v);
         }

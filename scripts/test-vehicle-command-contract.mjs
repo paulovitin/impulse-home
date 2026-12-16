@@ -578,6 +578,9 @@ class Contract {
     ${activity.match(/private final [\w.]+<String, String> telemetryCache[^;]+;/)[0]}
     ${activity.match(/private final TelemetryBatch [^;]+;/)[0]}
     ${containing(activity,'::setSignal')}
+    // The A/C overlay drawn over other apps reads every signal; it plays no part in the contract.
+    static class ClimateOverlay { void onSignal(String key, String value) {} }
+    ClimateOverlay climateOverlay;
     ${containing(activity,'telemetryCache.put(key, value)')}
     ${receive}
     ${publisher?.code ?? ''}

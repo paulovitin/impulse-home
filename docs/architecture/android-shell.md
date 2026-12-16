@@ -494,6 +494,15 @@ adb shell setprop log.tag.H6Media DEBUG
   map tiles, weather and wallpaper sources. Forecast and air quality requests use
   rounded coordinates from the local place provider. Each response has its own
   expiry and can update the UI independently. DEMO uses simulated weather.
+- The 1.0.3 shell code (camera streams, recordings, trip link, Impulse hub) is carried over
+  as plain Java; nothing is reached through a page any more. What it used to push to the
+  page (hub and stream states, the camera menu's actions, the player's position and the
+  holes it leaves for its telemetry panel) goes to `MainActivity.setUiEvents`, which the
+  native screens that replace those pages subscribe to as they are ported.
+- The cloud copy (Drive, Dropbox) is off in this build: `BuildConfig.CLOUD_SYNC` is false,
+  so `CloudCopy` never starts, and `CloudSignInView` is left out of the compile because
+  Dropbox's sign-in is a WebView, which `check-native-apk.py` rejects. It comes back last,
+  once that sign-in has a native or out-of-app form.
 
 `adb logcat -s H6Native` shows model readiness, dashboard reveal and camera completion.
 The instrumentation-only benchmark reports frame intervals, submission times, Android

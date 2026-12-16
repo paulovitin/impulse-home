@@ -29,6 +29,11 @@ final class TripSummary {
     final double kwhIn;
     final double fuelL;
     final double maxKmh;
+    final TripBucket city;
+    final TripBucket road;
+    final TripBucket[] speedBins;
+    /** "city" or "road" while moving, "" otherwise. */
+    final String roadNow;
     final int stops;
     final int harshAccel;
     final int harshBrake;
@@ -75,6 +80,11 @@ final class TripSummary {
         this.kwhIn = s.kwhIn;
         this.fuelL = s.fuelL;
         this.maxKmh = s.maxKmh;
+        this.city = new TripBucket(s.city);
+        this.road = new TripBucket(s.road);
+        this.roadNow = s.roadNow;
+        this.speedBins = TripBucket.bins();
+        for (int i = 0; i < speedBins.length; i++) speedBins[i] = new TripBucket(s.speedBins[i]);
         this.stops = s.stops;
         this.harshAccel = s.harshAccel;
         this.harshBrake = s.harshBrake;

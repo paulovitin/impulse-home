@@ -4,13 +4,12 @@
     android:height="96dp"
     android:viewportWidth="96"
     android:viewportHeight="96">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M18,30 h60 a10,10 0 0 1 10,10 v28 a10,10 0 0 1 -10,10 h-60 a10,10 0 0 1 -10,-10 v-28 a10,10 0 0 1 10,-10 z" />
+    <!-- No white bezel. A white plate vanishes on the light workspace card
+         and leaves only a cropped inner sliver. The display itself is the mark. -->
     <path
         android:fillColor="#1C1C1E"
-        android:pathData="M24,36 h48 a6,6 0 0 1 6,6 v16 a6,6 0 0 1 -6,6 h-48 a6,6 0 0 1 -6,-6 v-16 a6,6 0 0 1 6,-6 z" />
+        android:pathData="M22,10 h52 a12,12 0 0 1 12,12 v52 a12,12 0 0 1 -12,12 h-52 a12,12 0 0 1 -12,-12 v-52 a12,12 0 0 1 12,-12 z" />
     <path
         android:fillColor="#5AC8FA"
-        android:pathData="M30,58 h36 a3,3 0 0 1 0,6 h-36 a3,3 0 0 1 0,-6 z" />
+        android:pathData="M40,32 L40,64 L66,48 Z" />
 </vector>

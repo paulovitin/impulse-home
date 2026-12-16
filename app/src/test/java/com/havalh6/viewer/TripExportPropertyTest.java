@@ -36,10 +36,10 @@ public class TripExportPropertyTest {
             assertEquals("viagens-" + clock.replace("-", "").replace(":", "").replace(' ', '-'), stem);
             for (String ext : new String[]{"zip", "csv", "json"}) {
                 String file = stem + "." + ext;
-                String url = "/session/" + file;
-                assertEquals(file, TripExport.linkRoute(url + "?download", "session", stem));
-                assertNull(TripExport.linkRoute(url, "", stem));
-                assertNull(TripExport.linkRoute(url, "session", ""));
+                // The token and the query are TripLink's to check (TripLinkTest.onlyTheTokenOpensIt).
+                assertEquals(file, TripExport.linkFile(file, stem));
+                assertNull(TripExport.linkFile(file, ""));
+                assertNull(TripExport.linkFile("../" + file, stem));
                 String expected = ext.equals("zip") ? "application/zip"
                         : ext.equals("csv") ? "text/csv; charset=utf-8" : "application/json; charset=utf-8";
                 assertEquals(expected, TripExport.linkType(file));

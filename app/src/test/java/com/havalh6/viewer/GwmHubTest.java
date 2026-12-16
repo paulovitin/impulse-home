@@ -9,33 +9,34 @@ import org.junit.Test;
 
 public class GwmHubTest {
     @Test
-    public void fiveLinksKeepTheTwoRowOrder() {
+    public void sixLinksFollowImpulseOrderWithViagensAfterEnergia() {
         GwmHub.Action[] actions = GwmHub.actions();
-        assertEquals(5, actions.length);
-        assertEquals(3, countRow(actions, 0));
-        assertEquals(2, countRow(actions, 1));
+        assertEquals(6, actions.length);
 
-        assertEquals(GwmHub.HOME, actions[0].packageName);
-        assertEquals("com.beantechs.applist", actions[0].packageName);
-        assertEquals("Início", actions[0].label);
-        assertEquals(0, actions[0].row);
+        assertEquals(GwmHub.CAR, actions[0].packageName);
+        assertEquals("Veículo", actions[0].label);
         assertFalse(actions[0].reboot);
 
-        assertEquals(GwmHub.ENERGY, actions[1].packageName);
-        assertEquals("Energia", actions[1].label);
-        assertFalse(actions[1].reboot);
+        assertEquals(GwmHub.SYSTEM, actions[1].packageName);
+        assertEquals("Configurações", actions[1].label);
 
-        assertNull(actions[2].packageName);
-        assertEquals("Reiniciar", actions[2].label);
-        assertTrue(actions[2].reboot);
-        assertEquals("/system/bin/reboot", GwmHub.REBOOT_COMMAND);
+        assertEquals(GwmHub.ENERGY, actions[2].packageName);
+        assertEquals("Energia", actions[2].label);
 
-        assertEquals(GwmHub.SYSTEM, actions[3].packageName);
-        assertEquals("Sistema", actions[3].label);
-        assertEquals(1, actions[3].row);
-        assertEquals(GwmHub.CAR, actions[4].packageName);
-        assertEquals("Veículo", actions[4].label);
-        assertEquals(1, actions[4].row);
+        assertNull(actions[3].packageName);
+        assertEquals("Viagens", actions[3].label);
+        assertTrue(actions[3].trips);
+        assertFalse(actions[3].reboot);
+
+        assertEquals(GwmHub.HOME, actions[4].packageName);
+        assertEquals("com.beantechs.applist", actions[4].packageName);
+        assertEquals("Home", actions[4].label);
+        assertFalse(actions[4].trips);
+
+        assertNull(actions[5].packageName);
+        assertEquals("Reboot", actions[5].label);
+        assertTrue(actions[5].reboot);
+        assertFalse(actions[5].trips);
     }
 
     @Test
@@ -63,13 +64,5 @@ public class GwmHubTest {
         assertEquals(196, card.height);
         // The top row would start on the board's top edge.
         assertTrue(card.top > 40);
-    }
-
-    private static int countRow(GwmHub.Action[] actions, int row) {
-        int n = 0;
-        for (GwmHub.Action action : actions) {
-            if (action.row == row) n++;
-        }
-        return n;
     }
 }

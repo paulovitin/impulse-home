@@ -30,9 +30,10 @@ import java.nio.charset.StandardCharsets;
  * <p>A file existing is not the same as it having the history. SQLite creates an
  * empty trips.db before storage permission is granted, and a later backup used
  * to copy that empty file over the shared one. Restore and backup now union-merge
- * by primary key, and a backup refuses to replace a shared file that has more
- * trips than the local database or that cannot be read. Day totals are rebuilt
- * from the merged trips, so one day's row cannot hide a richer copy.
+ * the closed trips by primary key, within the recorder's own retention, and a
+ * backup refuses to replace a shared file that has more trips than the local
+ * database or that cannot be read. Day totals are rebuilt from the merged trips,
+ * so one day's row cannot hide a richer copy.
  */
 final class PersistBackup {
     private static final String TAG = "H6Persist";
@@ -296,6 +297,14 @@ final class PersistBackup {
                     db.execSQL("INSERT INTO trip_settings SELECT * FROM src.trip_settings s "
                             + "WHERE s.start_ms IN (SELECT start_ms FROM main.trips) "
                             + "AND NOT EXISTS (SELECT 1 FROM trip_settings d WHERE d.start_ms = s.start_ms AND d.t = s.t)");
+                }
+                if (hasTable(db, "src", "trip_classes") && hasTable(db, "main", "trip_classes")
+                        && columns(db, "main", "trip_classes") == columns(db, "src", "trip_classes")) {
+                    db.execSQL("INSERT OR IGNORE INTO trip_classes SELECT * FROM src.trip_classes");
+                }
+                if (hasTable(db, "src", "trip_video") && hasTable(db, "main", "trip_video")
+                        && columns(db, "main", "trip_video") == columns(db, "src", "trip_video")) {
+                    db.execSQL("INSERT OR IGNORE INTO trip_video SELECT * FROM src.trip_video");
                 }
                 if (hasTable(db, "src", "range_cycles")
                         && columns(db, "main", "range_cycles") == columns(db, "src", "range_cycles")) {

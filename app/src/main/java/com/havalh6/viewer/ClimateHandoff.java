@@ -47,7 +47,14 @@ final class ClimateHandoff {
     private static final int MSG_TAKE_CLIMATE_CONTROL = 1;
     private static final int MSG_RELEASE_CLIMATE_CONTROL = 2;
     private static final int MSG_CLIMATE_CONTROL_STATE = 3;
+    /** Impulse -> us: one of its fan buttons was tapped. */
+    private static final int MSG_SHOW_PANEL = 4;
     private static final String KEY_TOKEN = "token";
+    /** Tells Impulse this build answers {@link #MSG_SHOW_PANEL}. */
+    private static final String KEY_SHOW_PANEL = "showPanel";
+
+    /** Set by the activity; runs on the main thread when Impulse asks for the A/C panel. */
+    private Runnable panelRequest;
     private static final String EXTRA_CALLER = "caller";
 
     interface Listener {
@@ -91,6 +98,10 @@ final class ClimateHandoff {
     private boolean active;
     private boolean stopped;
     private boolean ready;
+    /** The owner's choice (CLIMA popup switch): off keeps the car's own A/C panel. */
+    private boolean enabled = true;
+    /** The overlay can show our panel while we are not in front, so the lease stays held. */
+    private boolean holdInBackground;
     /** Whether this activity is in front. Starts true: onResume follows onCreate. */
     private boolean foreground = true;
     private long retryDelayMs = FIRST_RETRY_MS;
@@ -99,6 +110,10 @@ final class ClimateHandoff {
         this.context = context.getApplicationContext();
         this.callerToken = callerToken;
         this.listener = listener;
+    }
+
+    void setPanelRequestListener(Runnable value) {
+        panelRequest = value;
     }
 
     /** True while Impulse is really holding the OEM A/C app back for us. */
@@ -218,11 +233,34 @@ final class ClimateHandoff {
         handler.removeCallbacks(releaseForBackground);
         if (value) {
             requestControl();
-        } else {
+        } else if (!holdInBackground) {
             // The remote hold has a grace period. Local presentation ends immediately.
             forgetGrant();
             handler.postDelayed(releaseForBackground, BACKGROUND_RELEASE_DELAY_MS);
         }
+    }
+
+    /** True while an overlay can draw our panel with the viewer hidden. */
+    void setHoldInBackground(boolean value) {
+        if (holdInBackground == value) return;
+        holdInBackground = value;
+        if (foreground) return;
+        handler.removeCallbacks(releaseForBackground);
+        if (value) {
+            requestControl();
+        } else {
+            forgetGrant();
+            handler.postDelayed(releaseForBackground, BACKGROUND_RELEASE_DELAY_MS);
+        }
+    }
+
+    private final Runnable retake = this::requestControl;
+
+    /** Gives the car its own A/C app for a while (the gear in our panel), then asks again. */
+    void handBack(long retakeMs) {
+        releaseControl();
+        handler.removeCallbacks(retake);
+        handler.postDelayed(retake, retakeMs);
     }
 
     private final Runnable releaseForBackground = () -> {
@@ -242,6 +280,14 @@ final class ClimateHandoff {
         }
     }
 
+    void setEnabled(boolean value) {
+        if (enabled == value) return;
+        enabled = value;
+        handler.removeCallbacks(releaseForBackground);
+        if (value) requestControl();
+        else releaseControl();
+    }
+
     void onViewerReady() {
         if (ready) return;
         ready = true;
@@ -251,14 +297,21 @@ final class ClimateHandoff {
     private void requestControl() {
         // Bound but not ready yet: the lease is taken at onViewerReady instead, so the car keeps
         // its own popup until we can actually show ours.
-        if (impulse == null || !ready || !foreground) return;
+        if (impulse == null || !ready || !enabled) return;
+        if (!foreground && !holdInBackground) return;
         Message message = Message.obtain(null, MSG_TAKE_CLIMATE_CONTROL);
         Bundle data = new Bundle();
         data.putParcelable(EXTRA_CALLER, callerToken);
         data.putBinder(KEY_TOKEN, token);
+        data.putBoolean(KEY_SHOW_PANEL, true);
         message.setData(data);
         Object ticket = replies.begin();
         message.replyTo = new Messenger(new Handler(Looper.getMainLooper(), reply -> {
+            if (reply.what == MSG_SHOW_PANEL) {
+                // One of Impulse's fan buttons: only the current lease may raise our panel.
+                if (replies.accepts(ticket) && isActive() && panelRequest != null) panelRequest.run();
+                return true;
+            }
             if (reply.what != MSG_CLIMATE_CONTROL_STATE) return false;
             if (replies.accepts(ticket)) setActive(reply.arg1 == 1);
             return true;

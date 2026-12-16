@@ -36,6 +36,15 @@ def prepareDraco = tasks.register("prepareDraco", PrepareDraco) {
     destination.set(dracoDir)
 }
 
+// The apps registered at Google (type "Web application") and Dropbox for the cloud copy, and the
+// address of the sign-in page (relay/). This repository is public: the values come from
+// local.properties or the environment, never from a tracked file. Without them the app builds and
+// says the cloud is not set up in this version.
+def localProps = new Properties()
+def localPropsFile = rootProject.file("local.properties")
+if (localPropsFile.exists()) localPropsFile.withInputStream { localProps.load(it) }
+def outside = { String prop, String env -> (localProps.getProperty(prop) ?: System.getenv(env) ?: "").trim() }
+
 android {
     namespace "com.havalh6.viewer"
     compileSdk 36
@@ -71,6 +80,17 @@ android {
                 targets "impulse_rim"
             }
         }
+        // The cloud copy stays off until its screens are native (the last wave of the 1.0.3 port).
+        buildConfigField "boolean", "CLOUD_SYNC", "false"
+        buildConfigField "String", "CLOUD_RELAY_URL", "\"${outside('cloud.relayUrl', 'CLOUD_RELAY_URL')}\""
+        buildConfigField "String", "DROPBOX_APP_KEY", "\"${outside('dropbox.appKey', 'DROPBOX_APP_KEY')}\""
+        buildConfigField "String", "DROPBOX_APP_SECRET", "\"${outside('dropbox.appSecret', 'DROPBOX_APP_SECRET')}\""
+        // The second Google client, type "TVs and limited input devices": signs in with a short code,
+        // and without the sign-in page. Used where that page is not set up.
+        buildConfigField "String", "DRIVE_TV_CLIENT_ID", "\"${outside('google.drive.clientId', 'DRIVE_TV_CLIENT_ID')}\""
+        buildConfigField "String", "DRIVE_TV_CLIENT_SECRET", "\"${outside('google.drive.clientSecret', 'DRIVE_TV_CLIENT_SECRET')}\""
+        buildConfigField "String", "DRIVE_CLIENT_ID", "\"${outside('drive.clientId', 'DRIVE_CLIENT_ID')}\""
+        buildConfigField "String", "DRIVE_CLIENT_SECRET", "\"${outside('drive.clientSecret', 'DRIVE_CLIENT_SECRET')}\""
     }
 
     // Debug builds use the default ~/.android/debug.keystore that AGP generates.
@@ -137,6 +157,9 @@ android {
     }
 
     sourceSets.main.assets.srcDir("$buildDir/generated/viewerAssets")
+    // Dropbox's sign-in is a WebView, which this build does not ship (check-native-apk.py).
+    // It comes back with the cloud copy, once that sign-in no longer needs one.
+    sourceSets.main.java.filter.exclude("**/CloudSignInView.java")
 
     testOptions {
         // TripEngine and friends are pure Java; nothing in the JVM tests may
@@ -236,14 +259,13 @@ dependencies {
     implementation "com.google.android.filament:filament-android:$filament"
     implementation "com.google.android.filament:gltfio-android:$filament"
     implementation "com.google.android.filament:filament-utils-android:$filament"
-    // GWM hub Reboot binds a Shizuku user service that runs /system/bin/reboot.
-    // The provider merges the binder ContentProvider; the api is the client.
-    implementation "dev.rikka.shizuku:api:13.1.5"
-    implementation "dev.rikka.shizuku:provider:13.1.5"
-    // Shizuku's public methods are annotated with RestrictTo. Compile-only,
-    // so it is not packaged.
+    // No Shizuku here: reboot, the Bluetooth share, the camera and the AA map all go through
+    // Impulse's hub (ImpulseHubClient), so Impulse is the only app holding Shizuku.
+    // RequiresApi on the scene view. Compile-only, so it is not packaged.
     compileOnly "androidx.annotation:annotation:1.8.2"
     // JVM tests for the pure-Java trip engine (TripEngineTest, TripSignalsTest).
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.json:json:20231013"
+    // Android's SQLite on the JVM, for the trip database only (TripPersistenceTest).
+    testImplementation "org.robolectric:robolectric:4.16"
 }

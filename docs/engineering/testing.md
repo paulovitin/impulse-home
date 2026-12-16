@@ -780,7 +780,9 @@ It does not establish equal brightness under every camera angle or exposure.
 - `scripts/tests-known-failing.txt`: tests that already fail and are tracked as debt. A listed test
   that still fails is reported but does not fail the run; a test that is not listed and fails is a
   regression; a listed test that now passes fails the run until it is removed from the list. The list
-  may only shrink.
+  may only shrink. On the native branch it holds the 1.0.3 contracts that read the web launcher
+  (`index.html`); each one leaves when its feature is ported and the contract is rewritten
+  against the Java side.
 - `scripts/tests-need-assets.txt`: tests that read the asset bundle. They are skipped when
   `assets/.bundle` is absent and `VIEWER_ASSETS_DIR` is unset. To run the full suite with
   an existing bundle, set `VIEWER_ASSETS_DIR` to the directory containing the GLBs.

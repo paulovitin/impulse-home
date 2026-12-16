@@ -203,6 +203,10 @@ public final class MediaNotificationListener extends NotificationListenerService
         int bestArea = 0;
         for (StatusBarNotification sbn : notifs) {
             if (sbn == null || !packageName.equals(sbn.getPackageName())) continue;
+            // Only the player's own media notification. The same app's other notifications
+            // (a channel's new upload, a recommendation) carry big pictures of other videos,
+            // and the largest one used to win, so the card showed a stale or unrelated cover.
+            if (!isMediaNotification(sbn.getNotification())) continue;
             Bitmap candidate = bitmapFromNotification(sbn.getNotification());
             if (candidate == null || candidate.isRecycled()) continue;
             int area = candidate.getWidth() * candidate.getHeight();
@@ -212,6 +216,12 @@ public final class MediaNotificationListener extends NotificationListenerService
             }
         }
         return best;
+    }
+
+    private static boolean isMediaNotification(Notification n) {
+        if (n == null) return false;
+        if (Notification.CATEGORY_TRANSPORT.equals(n.category)) return true;
+        return n.extras != null && n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION);
     }
 
     private Bitmap bitmapFromNotification(Notification n) {

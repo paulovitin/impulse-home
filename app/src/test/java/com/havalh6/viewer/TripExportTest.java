@@ -33,7 +33,7 @@ public class TripExportTest {
                 files.publish();
                 assertTrue(TripExport.isZipName(files.zip.getName()));
                 String name = files.json.getName();
-                assertEquals(name, TripExport.linkRoute("/token/" + name, "token", name.substring(0, name.length()-5)));
+                assertEquals(name, TripExport.linkFile(name, name.substring(0, name.length() - 5)));
                 try (ZipInputStream in = new ZipInputStream(new FileInputStream(files.zip))) {
                     assertEquals(name, in.getNextEntry().getName());
                     assertEquals(i, in.read());
@@ -148,17 +148,21 @@ public class TripExportTest {
     @Test
     public void theLinkServesTheExportsThreeFilesAndNothingElse() {
         String stem = "viagens-20261025-121141";
-        String t = "abcdefghijkmnpqrstuvwxyz23";
-        assertEquals("", TripExport.linkRoute("/" + t + "/", t, stem));
-        assertEquals(stem + ".zip", TripExport.linkRoute("/" + t + "/" + stem + ".zip", t, stem));
-        assertEquals(stem + ".csv", TripExport.linkRoute("/" + t + "/" + stem + ".csv?x=1", t, stem));
-        assertEquals(stem + ".json", TripExport.linkRoute("/" + t + "/" + stem + ".json", t, stem));
-        assertNull(TripExport.linkRoute("/wrong/" + stem + ".zip", t, stem));
-        assertNull(TripExport.linkRoute("/" + t, t, stem));
-        assertNull(TripExport.linkRoute("/" + t + "/../trips.db", t, stem));
-        assertNull(TripExport.linkRoute("/" + t + "/viagens-20261025-000000.zip", t, stem));
-        assertNull(TripExport.linkRoute("/" + t + "/", "", stem));
-        assertNull(TripExport.linkRoute("/" + t + "/", t, "../etc"));
+        for (String ext : new String[] {".zip", ".csv", ".json"}) assertEquals(stem + ext, TripExport.linkFile(stem + ext, stem));
+        assertNull(TripExport.linkFile("trips.db", stem));
+        assertNull(TripExport.linkFile("../trips.db", stem));
+        assertNull(TripExport.linkFile("viagens-20261025-000000.zip", stem));
+        assertNull(TripExport.linkFile("../etc.zip", "../etc"));
+    }
+
+    @Test
+    public void videoNamesAndSizesReadWell() {
+        String name = TripExport.videoName(1_796_925_000_000L, 1);
+        assertTrue(name.matches("viagem-\\d{8}-\\d{4}\\.mp4"));
+        assertTrue(TripExport.videoName(1_796_925_000_000L, 2).endsWith("-2.mp4"));
+        assertEquals("1 MB", TripExport.sizeText(10));
+        assertEquals("512 MB", TripExport.sizeText(512_300_000L));
+        assertEquals("1,3 GB", TripExport.sizeText(1_280_000_000L));
     }
 
     @Test
@@ -184,7 +188,7 @@ public class TripExportTest {
 
     @Test
     public void thePageLinksRelativelyToTheThreeFiles() {
-        String page = TripExport.linkPage("viagens-20261025-121141");
+        String page = TripExport.linkPage("viagens-20261025-121141", java.util.Collections.emptyList());
         assertTrue(page.contains("href=\"viagens-20261025-121141.zip\""));
         assertTrue(page.contains("href=\"viagens-20261025-121141.csv\""));
         assertTrue(page.contains("href=\"viagens-20261025-121141.json\""));

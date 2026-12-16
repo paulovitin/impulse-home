@@ -38,6 +38,8 @@ public class TripCheckpointPropertyTest {
     private static final String[] MEASURES = ("odoStart odoLast odoKm distInt distIntAtOdo evKm iceKm kwhOut kwhIn "
             + "fuelL maxKmh climbM altRef startLat startLon endLat endLon fuelPctStart fuelPctEnd "
             + "plannedKm guideStartKm guideEndKm lastRemainingM socStart socEnd").split(" ");
+    // The road-class and speed split of 1.0.3 (TripBucket): one comma-separated bucket each.
+    private static final String[] BUCKETS = "city road bin0 bin1 bin2 bin3 bin4 bin5 bin6".split(" ");
 
     @Test public void fieldValuesSurvivePowerLossAndRepeatedRestores() {
         Random random = new Random(0x1a02);
@@ -47,6 +49,17 @@ public class TripCheckpointPropertyTest {
             for (String field : INTEGERS) values.put(field, Long.toString(random.nextLong() & Long.MAX_VALUE));
             for (String field : COUNTS) values.put(field, Integer.toString(random.nextInt(1000)));
             for (String field : MEASURES) values.put(field, Double.toString(random.nextDouble() * 200 - 100));
+            for (String field : BUCKETS) {
+                TripBucket bucket = new TripBucket();
+                bucket.km = random.nextDouble() * 100;
+                bucket.ms = random.nextLong() & Long.MAX_VALUE;
+                bucket.fuelL = random.nextDouble() * 10;
+                bucket.kwhOut = random.nextDouble() * 10;
+                bucket.kwhIn = random.nextDouble() * 10;
+                bucket.evKm = random.nextDouble() * 100;
+                bucket.iceKm = random.nextDouble() * 100;
+                values.put(field, bucket.encode());
+            }
             values.put("settingsSig", "mode=eco|temperature=" + sample);
             values.put("rf.first", "{1," + sample + "}");
             values.put("rl.first", "tail=" + (sample + 1));

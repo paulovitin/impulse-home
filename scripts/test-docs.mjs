@@ -64,7 +64,8 @@ const BANNED = [
   [new RegExp('NEWS' + 'EEK'), 'a private Wi-Fi name'],
   [new RegExp('Char' + 'itas'), 'a home location'],
   [new RegExp('\\bvan' + 'es\\b', 'i'), 'a local account name'],
-  [new RegExp('Drop' + 'box'), 'a personal cloud folder'],
+  // The service name is used by the camera's cloud copy. A folder path is the personal one.
+  [new RegExp('Drop' + 'box[\\\\/]'), 'a personal cloud folder'],
   [new RegExp('\\.cod' + 'ex[\\\\/]work' + 'trees'), 'an AI-agent worktree path'],
   [new RegExp('CODEX_' + 'NODE_MODULES'), 'an AI-agent environment variable'],
   [new RegExp('[A-Za-z0-9._%+-]+@(gmail|hotmail|outlook|yahoo)\\.com', 'i'), 'a personal e-mail address'],
