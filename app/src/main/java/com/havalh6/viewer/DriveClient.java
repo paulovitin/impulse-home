@@ -125,12 +125,19 @@ final class DriveClient extends CloudStore {
         }
     }
 
+    /** What Drive is told a file is, by its name: a trip's video, or the trip viewer's page and scripts (CloudSite). */
+    static String typeOf(String name) {
+        if (name.endsWith(".html")) return "text/html";
+        if (name.endsWith(".js")) return "text/javascript";
+        return "video/mp4";
+    }
+
     /** The session is an address: whoever has it can write the file. */
     @Override
     String startUpload(Net net, String access, String folder, String name, long length) throws IOException {
         HttpURLConnection c = open(net, "POST", api + "/upload/drive/v3/files?uploadType=resumable&fields=id", access);
         try {
-            c.setRequestProperty("X-Upload-Content-Type", "video/mp4");
+            c.setRequestProperty("X-Upload-Content-Type", typeOf(name));
             c.setRequestProperty("X-Upload-Content-Length", Long.toString(length));
             send(c, "application/json; charset=UTF-8", "{\"name\":" + quote(name) + ",\"parents\":[" + quote(folder) + "]}");
             check(c);

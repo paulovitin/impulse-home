@@ -15,6 +15,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.util.ArrayList;
@@ -129,6 +130,8 @@ final class CloudCopy {
     private long spaceAt = -SPACE_MS;
     private long retryMs = RETRY_MIN_MS;
     private long prunedAt = -PRUNE_SETTLE_MS;
+    /** The trip viewer beside the videos (CloudSite) is behind: built once the queue is empty. */
+    private volatile boolean siteDue;
 
     static synchronized CloudCopy get(Context c) {
         if (instance == null) instance = new CloudCopy(c.getApplicationContext());
@@ -150,6 +153,8 @@ final class CloudCopy {
         spaceKnown = prefs.contains("spaceUsed");
         spaceUsed = prefs.getLong("spaceUsed", 0);
         spaceTotal = prefs.getLong("spaceTotal", 0);
+        // Connected before the viewer went to the cloud: its trips get it once.
+        siteDue = prefs.getBoolean("siteDue", refresh != null && !prefs.contains("site"));
         // Connected when sending every new trip was still a choice.
         if (refresh != null && autoFrom == 0) setAuto();
         try {
@@ -367,7 +372,7 @@ final class CloudCopy {
             queue.clear();
             ended = new JSONObject();
             prefs.edit().clear().putString("sent", sent.toString()).putString("sentOf", of)
-                    .putString("sentBy", provider).putString("sentOthers", others.toString())
+                    .putString("sentBy", provider).putString("sentOthers", others.toString()).putString("site", prefs.getString("site", "{}"))
                     .putString("netMode", netMode).putString("netName", netName).putString("fullMode", fullMode).apply();
         }
         worker.execute(() -> {
@@ -404,7 +409,10 @@ final class CloudCopy {
             if (!login.isEmpty()) return;
             if (refresh != null) addNew();
             if (refresh != null && pending()) work();
-            else if (!"expired".equals(held) && !"full".equals(held)) held = "";
+            else {
+                if (!"expired".equals(held) && !"full".equals(held)) held = "";
+                if (refresh != null && siteDue) siteWork();
+            }
         } catch (RuntimeException e) {
             // A periodic task that throws is never run again.
             Log.w(TAG, "tick", e);
@@ -602,7 +610,7 @@ final class CloudCopy {
         }
         SharedPreferences.Editor e = prefs.edit();
         if (other) {
-            e.remove("folder");
+            e.remove("folder").remove("site");
             synchronized (this) {
                 e.putString("sent", sent.toString()).putString("sentOthers", others.toString());
             }
@@ -620,6 +628,7 @@ final class CloudCopy {
         held = "";
         login = "";
         nextTryAt = 0;
+        setSiteDue(true);
         Log.w(TAG, "connected");
         readSpace(true);
     }
@@ -743,6 +752,7 @@ final class CloudCopy {
                 end(job.trip, id == null ? "gone" : "sent");
                 saveQueue();
             }
+            if (id != null) setSiteDue(true);
             retryMs = RETRY_MIN_MS;
             Log.w(TAG, id == null ? "trip has no video left" : "trip sent");
             readSpace(true);
@@ -801,11 +811,7 @@ final class CloudCopy {
                 later();
                 return true;
             }
-            String folder = prefs.getString("folder", null);
-            if (folder == null) {
-                folder = drive.folder(net, access, FOLDER);
-                prefs.edit().putString("folder", folder).apply();
-            }
+            String folder = folder(drive, net);
             java.util.Set<String> keep = starredTrips();
             keep.add(CloudPrune.key(job.trip));
             CloudPrune.Plan p = CloudPrune.plan(drive.list(net, access, folder), keep, need);
@@ -820,6 +826,7 @@ final class CloudCopy {
             prefs.edit().putInt("pruned", prefs.getInt("pruned", 0) + p.trips.size()).apply();
             Log.w(TAG, "made room: " + p.trips.size() + " trips deleted there");
             prunedAt = SystemClock.elapsedRealtime();
+            setSiteDue(true); // their data files go, and viagens.js forgets their video
             readSpace(true);
             soon(); // the trip again, now
             return true;
@@ -887,11 +894,7 @@ final class CloudCopy {
         if (trip == null) return null;
         List<TripExportSite.Video> videos = TripExportSite.videosOf(trip);
         if (videos.isEmpty()) return null;
-        String folder = prefs.getString("folder", null);
-        if (folder == null) {
-            folder = drive.folder(net, access, FOLDER);
-            prefs.edit().putString("folder", folder).apply();
-        }
+        String folder = folder(drive, net);
         done = 0;
         long sum = 0;
         for (TripExportSite.Video v : videos) sum += v.length();
@@ -916,6 +919,95 @@ final class CloudCopy {
                 }
             }
         });
+    }
+
+    /** Our folder there: found or made once, then kept. */
+    private String folder(CloudStore drive, CloudStore.Net net) throws IOException {
+        String folder = prefs.getString("folder", null);
+        if (folder == null) {
+            folder = drive.folder(net, access, FOLDER);
+            prefs.edit().putString("folder", folder).apply();
+        }
+        return folder;
+    }
+
+    private void setSiteDue(boolean due) {
+        siteDue = due;
+        prefs.edit().putBoolean("siteDue", due).apply();
+    }
+
+    /**
+     * Worker thread, the queue empty: the trip viewer beside the videos (CloudSite). Under the same
+     * rules as an upload (the network allowed, not while driving or recording); a few MB.
+     */
+    private void siteWork() {
+        Network allowed = allowedNetwork();
+        if (allowed == null || !holding().isEmpty() || SystemClock.elapsedRealtime() < nextTryAt) return;
+        int mine = era;
+        CloudStore drive = store();
+        CloudStore.Net net = url -> (HttpURLConnection) allowed.openConnection(url);
+        List<Long> owed = new ArrayList<>();
+        synchronized (this) {
+            for (java.util.Iterator<String> it = sent.keys(); it.hasNext(); ) {
+                String k = it.next();
+                if (!PRUNED.equals(sent.optString(k))) owed.add(Long.parseLong(k));
+            }
+        }
+        java.util.Collections.sort(owed, java.util.Collections.reverseOrder());
+        try {
+            if (access == null || SystemClock.elapsedRealtime() > accessUntil) took(drive.refresh(net, refresh));
+            long t0 = SystemClock.elapsedRealtime();
+            java.util.Map<Long, Boolean> state = siteState();
+            java.util.Map<Long, Boolean> now = CloudSite.update(drive, net, access, folder(drive, net), UsbTripSite.asset(app),
+                    json -> TripRecorder.get(app).exportAll(json), this::tripData, state, owed, new File(app.getCacheDir(), "cloud-" + CloudSite.DATA));
+            if (mine != era) return;
+            JSONObject o = new JSONObject();
+            for (java.util.Map.Entry<Long, Boolean> e : now.entrySet()) {
+                if (owed.contains(e.getKey())) o.put(Long.toString(e.getKey()), e.getValue());
+            }
+            prefs.edit().putString("site", o.toString()).apply();
+            // More trips than one run makes: the next tick goes on.
+            int left = 0;
+            for (long start : owed) if (!now.containsKey(start)) left++;
+            setSiteDue(left > 0 && now.size() > state.size());
+            Log.w(TAG, "viewer sent: " + o.length() + " trips, " + (SystemClock.elapsedRealtime() - t0) + " ms");
+        } catch (CloudStore.Refused e) {
+            Log.w(TAG, "viewer: " + e.getMessage());
+            if ("invalid_grant".equals(e.reason)) {
+                access = null;
+                held = "expired";
+            } else {
+                if (e.code == 401) access = null;
+                if (e.code == 404) prefs.edit().remove("folder").apply();
+                later();
+            }
+        } catch (IOException | JSONException e) {
+            Log.w(TAG, "viewer: " + e.getMessage());
+            later();
+        }
+    }
+
+    private java.util.Map<Long, Boolean> siteState() {
+        java.util.Map<Long, Boolean> out = new java.util.TreeMap<>();
+        try {
+            JSONObject o = new JSONObject(prefs.getString("site", "{}"));
+            for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) {
+                String k = it.next();
+                out.put(Long.parseLong(k), o.getBoolean(k));
+            }
+        } catch (JSONException | NumberFormatException e) {
+            Log.w(TAG, "viewer state unreadable");
+        }
+        return out;
+    }
+
+    /** A sent trip's video data for the viewer, laid out as it was sent; null when its clips are gone from the car. */
+    private String tripData(long start) throws IOException {
+        TripExportSite.Trip t = TripRecorder.get(app).tripVideo(start, System.currentTimeMillis());
+        if (t == null) return null;
+        // The trip's own data stays out of the layout: the viewer has it from viagens.js.
+        List<TripExportSite.Video> videos = TripExportSite.videosOf(new TripExportSite.Trip(t.startMs, t.clips, null));
+        return videos.isEmpty() ? null : CloudSite.dataJson(start, videos);
     }
 
     /** "driving", "recording" or "": the camera and the drive come first. */

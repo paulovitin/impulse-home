@@ -14,7 +14,7 @@ no account: it opens from the disk, and nothing it reads leaves the browser.
 | From | How | Works |
 |---|---|---|
 | USB stick | Double click `Impulse Viagens.html` in `Android/data/com.havalh6.viewer/files/recordings/` | Everything, offline (the map's streets need the internet) |
-| Drive or Dropbox, synced to the PC by the provider's desktop app | Open the page, then **Abrir pasta** on the Impulse folder, or drag the videos in | Everything the videos carry |
+| Drive or Dropbox, synced to the PC by the provider's desktop app | Double click `Impulse Viagens.html` in the Impulse folder (Drive) or `Aplicativos/Impulse Home` (Dropbox): the car keeps it there (`CloudSite`, below). Or **Abrir pasta** on the folder, or drag the videos in | Everything the videos carry |
 | The provider's website, or a phone | | No: neither runs a page from a file. Phones need the hosted page of the plan (trips-and-recordings, step 12) |
 
 A page opened from the disk may load scripts beside it but may not read files, so everything the
@@ -31,10 +31,11 @@ video does not open.
   `window.IMPULSE_VIDEOS` maps a trip's start to its data file.
 - **`dados/viagem-<start>.js`** (the car, one per trip with video on the stick): calls
   `window.IMPULSE_TRIP_VIDEO(doc)` with the same document as an MP4's trip box (below), unzipped,
-  with `tripStart` and each clip's `file` (its path beside the page) added. Beside a cloud folder's
-  MP4s a clip's `file` is the MP4 and its `off` (ms) where the clip starts in it (the box's `atMs`);
-  a stick's clip is a file of its own and has none. Tried by hand: the page, `viagens.js` and the
-  data files written beside a synced Drive folder's MP4s open and play from there with nothing picked.
+  with `tripStart` and each clip's `file` (its path beside the page) added.
+- **`viagem-YYYYMMDD-HHMM.js`** (the car, in the cloud folder, one per trip sent, named after its
+  video): the same, but a clip's `file` is the trip's MP4 and its `off` (ms) where the clip starts
+  in it (the box's `atMs`); a stick's clip is a file of its own and has none. Tried by hand: these
+  files written beside a synced Drive folder's MP4s open and play from there with nothing picked.
 - **A trip's MP4** (the cloud copy, `viagem-*.mp4`): its trailing `uuid` box (TripMp4,
   TripExportSite), gzipped JSON `{format: "impulse-trip-video", version, part, parts, clips: [{start,
   atMs, ms, tlm}], trip}`, where `trip` is that trip's export. The page reads only the box headers
@@ -128,6 +129,23 @@ background shows first and stays offline. Its setup is the page's own: the car's
 - Not measured on the car yet: the export of every trip runs for each saved trip. It is the same work
   as EXPORTAR, at the lowest priority, while the car is parked.
 
+## In the cloud (`CloudSite`)
+
+- The same three things beside the trips' videos, at the top level of our folder: the page (sent
+  when it is missing or its length changed), `viagens.js` (every trip; `IMPULSE_VIDEOS` lists the
+  trips whose data file and video are both there) and one data file per trip sent.
+- `CloudCopy` runs it once the queue is empty, after a trip is sent, after trips are deleted to make
+  room, and on connecting, under the uploads' rules (the network allowed, not while driving or
+  recording), on the cloud's low-priority thread. A few MB a run, against hundreds per trip.
+- A file is replaced by deleting it and sending it again: Drive would keep both, Dropbox would name
+  the new one "viagens (1).js". Drive is told each file's type by its name (`DriveClient.typeOf`).
+- A data file is built from the trip's clips while the car still has them, laid out as the video
+  was sent: at most 3 a run, the newest first, so trips sent before this get theirs too. A trip
+  whose clips are gone is not asked again (the `site` state, kept per account as `sent` is). A
+  data file whose video is gone there goes with it.
+- Tested against a folder kept in memory (`CloudSiteTest`); not yet against a real account or in
+  the car.
+
 ## Build
 
 `trip-viewer/viagens.html` is the source; opened from the repository it loads MapLibre and
@@ -138,14 +156,11 @@ one file (about 0.9 MB, mostly MapLibre): `build/trip-viewer/Impulse Viagens.htm
 Tests: `scripts/test-trip-viewer.mjs` (the telemetry readers, the shared panel rules, the trip
 figures and their icons and that the car reads them, the history sums, the build, the MP4 box read
 by the page's own code), `scripts/test-energy-split.mjs` (the city and road split, now in the kit),
-`UsbTripSiteTest` (the files on the stick, and an MP4's box keeping its bytes) and
+`UsbTripSiteTest` (the files on the stick, and an MP4's box keeping its bytes), `CloudSiteTest` (the
+files in the cloud folder, never twice, gone with their video) and
 `TripPlacesTest` (the towns, and `stopCount` beside the stops in the export).
 
 ## Not yet
 
-- The cloud folder gets the videos only: the page is not copied there yet, so it is opened from the
-  stick or a downloaded copy. Next: `CloudCopy` puts the page, `viagens.js` and the data files
-  beside the videos, the stick's layout with each clip's `file` the MP4's name, so a double click in
-  the synced folder opens everything.
 - Phones: the hosted page (trips-and-recordings, step 12).
 - Brake and turn marks on the player's chart (`RecordingTelemetry.events` has no web twin yet).

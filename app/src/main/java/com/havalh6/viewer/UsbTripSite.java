@@ -77,7 +77,8 @@ final class UsbTripSite {
         }
     }
 
-    private static byte[] asset(Context app) throws IOException {
+    /** The built page, as the APK carries it (CloudSite sends the same). */
+    static byte[] asset(Context app) throws IOException {
         try (InputStream in = app.getAssets().open(ASSET)) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[64 * 1024];

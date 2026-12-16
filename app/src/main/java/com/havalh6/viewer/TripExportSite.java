@@ -103,18 +103,28 @@ final class TripExportSite implements TripLink.Site {
         return out.toByteArray();
     }
 
-    /** One clip as a trip's video data lists it; {@code file}: its path beside the trip viewer (UsbTripSite), null in an MP4. */
+    /**
+     * One clip as a trip's video data lists it; {@code file}: its path beside the trip viewer
+     * (UsbTripSite, CloudSite), null in an MP4; {@code off}: where it starts in that file, -1 when it
+     * is a file of its own (a stick's clip) and so left out.
+     */
     static final class ClipRef {
         final long start, atMs, ms;
         final File source;
         final String file;
+        final long off;
 
         ClipRef(long start, long atMs, long ms, File source, String file) {
+            this(start, atMs, ms, source, file, -1);
+        }
+
+        ClipRef(long start, long atMs, long ms, File source, String file, long off) {
             this.start = start;
             this.atMs = atMs;
             this.ms = ms;
             this.source = source;
             this.file = file;
+            this.off = off;
         }
     }
 
@@ -136,6 +146,7 @@ final class TripExportSite implements TripLink.Site {
                 b.append(",\"file\":");
                 quote(b, c.file);
             }
+            if (c.off >= 0) b.append(",\"off\":").append(c.off);
             b.append(",\"tlm\":");
             quote(b, text(RecordingGroups.sidecar(c.source)));
             b.append('}');
@@ -180,6 +191,11 @@ final class TripExportSite implements TripLink.Site {
 
         long signature() {
             return plan.signature();
+        }
+
+        /** Its clips, each at its place in this file. */
+        List<TripMp4.Clip> clips() {
+            return plan.clips;
         }
 
         @Override

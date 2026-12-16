@@ -304,6 +304,10 @@ Phone, after the car:
       `drive.clientId` and `drive.clientSecret` (a "Web application" client) set, both providers use
       it instead (a QR code; nothing typed in the car). Not published, since it is a service to keep
       running (owner, 2026-12-15). An access is renewed by the client that got it.
+    - **The trip viewer beside the videos** (owner, 2026-12-16): once the queue is empty the car
+      keeps the viewer's page, `viagens.js` and a data file per trip in the same folder
+      (`CloudSite`, [trip viewer](trip-viewer.md)), so the folder synced to a PC opens with a
+      double click. Files of ours only, as above; a trip deleted to make room loses its data file on the next run.
     - Tested against fake servers (`CloudStoreTest`, `CloudPruneTest`, `scripts/test-login-relay.mjs`), not yet with a
       real account or in the car. Dropbox, on the emulator (2026-12-15): signed in with Google,
       connected, and read the space; Dropbox's page on the car's WebView 91 is not yet seen.
