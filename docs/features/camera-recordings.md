@@ -1,6 +1,6 @@
 # Camera recordings
 
-The picture is encoded on the car, one minute at a time, into `cam-YYYYMMDD-HHMMSS.mp4` plus a `.tlm` sidecar. Starred clips live in `salvos/` and are kept. Everything else is pruned by age (1, 3, 7, 14 or 30 days, or Sem limite: no age rule), by size (0,5, 1 or 2 GB, or Sem limite: until 1 GB of the disk is left), and always when the disk runs low. The encoder writes to the car's memory or, when the driver picks it, to the app folder on a USB stick.
+The picture is encoded on the car, one minute at a time, into `cam-YYYYMMDD-HHMMSS.mp4` plus a `.tlm` sidecar. Starred clips live in `salvos/` and are kept. Everything else is pruned by age (1, 3, 7, 14 or 30 days, or Sem limite: no age rule), by size (0,5, 1 or 2 GB, or Sem limite: until 1 GB of the disk is left), and always when the disk runs low. The encoder writes to the car's memory or, when the driver picks it, to the app folder on a USB stick. With a stick in, the trip viewer and the trips are written beside the clips: [trip-viewer](trip-viewer.md).
 
 ## Cloud copy
 

@@ -46,6 +46,7 @@ Hard-won facts about this hardware. Everything here was measured on the car, not
 | [city-and-road-consumption](features/city-and-road-consumption.md) | City / road detection from the speed pattern, consumption and share per class |
 | [trips-and-recordings](features/trips-and-recordings.md) | The plan for one trip player joining camera recordings and trip consumption |
 | [camera-recordings](features/camera-recordings.md) | Where clips are written, and the copy into the driver's Drive or Dropbox |
+| [trip-viewer](features/trip-viewer.md) | The trips, their consumption and their video on a PC: one page on the USB stick or beside the cloud copies |
 | [power-flow](features/power-flow.md) | The chassis overlay: data contract, SOC modules, flow and motion |
 
 ## Vehicle data

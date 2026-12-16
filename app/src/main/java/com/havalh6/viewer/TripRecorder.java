@@ -537,6 +537,23 @@ final class TripRecorder implements TripEngine.Listener {
         return t;
     }
 
+    /** Every trip as one export (EXPORTAR's .json), for the trip viewer on the stick (UsbTripSite). */
+    void exportAll(java.io.Writer json) throws java.io.IOException {
+        TripStore s = store;
+        if (s == null) throw new java.io.IOException("not ready");
+        // The CSV half of the export is not wanted here.
+        s.exportTrips(json, new java.io.Writer() {
+            @Override
+            public void write(char[] buf, int off, int len) {}
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        }, now(), null);
+    }
+
     /** ENVIAR: of these trips, the ones with video go to the driver's cloud (CloudCopy.send). */
     String sendToCloud(java.util.Set<Long> chosen) {
         List<Long> starts = new ArrayList<>();
@@ -632,6 +649,7 @@ final class TripRecorder implements TripEngine.Listener {
     private void tripSaved(TripSummary summary) {
         TripMapWorker m = maps;
         if (m != null) m.sweepSoon(5_000L);
+        if (CameraRecorder.get(app).usbDir() != null) UsbTripSite.soon(app);
         Log.w(TAG, String.format(Locale.US,
                 "trip closed %d: %.1f km (int %.2f, odo jumps %d) fuel %.2f L out %.2f kWh in %.2f kWh ev %.0f%% raw=%s",
                 summary.startMs, summary.km, summary.kmIntegrated, summary.odoJumps, summary.fuelL,

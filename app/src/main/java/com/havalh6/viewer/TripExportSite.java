@@ -88,27 +88,60 @@ final class TripExportSite implements TripLink.Site {
     }
 
     private static byte[] trailer(Trip t, List<TripMp4.Clip> clips, int part, int parts) throws IOException {
-        StringBuilder b = new StringBuilder("{\"format\":\"impulse-trip-video\",\"version\":").append(VIDEO_FORMAT_VERSION)
-                .append(",\"part\":").append(part).append(",\"parts\":").append(parts).append(",\"clips\":[");
-        for (int i = 0; i < clips.size(); i++) {
-            TripMp4.Clip c = clips.get(i);
-            b.append(i == 0 ? "" : ",").append("{\"start\":").append(c.source.startMs).append(",\"atMs\":").append(c.atMs)
-                    .append(",\"ms\":").append(c.lengthMs).append(",\"tlm\":");
-            quote(b, text(RecordingGroups.sidecar(c.source.file)));
-            b.append('}');
-        }
+        List<ClipRef> refs = new ArrayList<>();
+        for (TripMp4.Clip c : clips) refs.add(new ClipRef(c.source.startMs, c.atMs, c.lengthMs, c.source.file, null));
         String data = null;
         try {
             if (t.data != null) data = t.data.json();
         } catch (IOException | RuntimeException e) {
             // The video is still worth having without it.
         }
-        b.append("],\"trip\":").append(data == null || data.isEmpty() ? "null" : data).append('}');
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (GZIPOutputStream z = new GZIPOutputStream(out)) {
-            z.write(b.toString().getBytes(StandardCharsets.UTF_8));
+            z.write(videoJson(refs, part, parts, 0, data).getBytes(StandardCharsets.UTF_8));
         }
         return out.toByteArray();
+    }
+
+    /** One clip as a trip's video data lists it; {@code file}: its path beside the trip viewer (UsbTripSite), null in an MP4. */
+    static final class ClipRef {
+        final long start, atMs, ms;
+        final File source;
+        final String file;
+
+        ClipRef(long start, long atMs, long ms, File source, String file) {
+            this.start = start;
+            this.atMs = atMs;
+            this.ms = ms;
+            this.source = source;
+            this.file = file;
+        }
+    }
+
+    /**
+     * The trip's video data, as the MP4's box holds it and the trip viewer reads it (UsbTripSite
+     * writes the same, unzipped, beside the clips). {@code tripStart} 0 and a null {@code file}
+     * leave those fields out, so an MP4 laid out again has the same bytes.
+     */
+    static String videoJson(List<ClipRef> clips, int part, int parts, long tripStart, String trip) {
+        StringBuilder b = new StringBuilder("{\"format\":\"impulse-trip-video\",\"version\":").append(VIDEO_FORMAT_VERSION)
+                .append(",\"part\":").append(part).append(",\"parts\":").append(parts);
+        if (tripStart != 0) b.append(",\"tripStart\":").append(tripStart);
+        b.append(",\"clips\":[");
+        for (int i = 0; i < clips.size(); i++) {
+            ClipRef c = clips.get(i);
+            b.append(i == 0 ? "" : ",").append("{\"start\":").append(c.start).append(",\"atMs\":").append(c.atMs)
+                    .append(",\"ms\":").append(c.ms);
+            if (c.file != null) {
+                b.append(",\"file\":");
+                quote(b, c.file);
+            }
+            b.append(",\"tlm\":");
+            quote(b, text(RecordingGroups.sidecar(c.source)));
+            b.append('}');
+        }
+        b.append("],\"trip\":").append(trip == null || trip.isEmpty() ? "null" : trip).append('}');
+        return b.toString();
     }
 
     /** A small file's text; "" when it is not there (a clip recorded before telemetry was kept). */

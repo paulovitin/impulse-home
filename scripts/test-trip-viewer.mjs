@@ -1,0 +1,195 @@
+/*
+ * The trip viewer (docs/features/trip-viewer.md): the telemetry readers it shares with the car
+ * through tripKit.js, the car's player reading the same helpers, the trip figures (VIAGENS → DADOS)
+ * and their icons shared the same way, the one-file build, and the trip
+ * box of a trip's MP4 read back the way the page reads it. Each check is negative-controlled.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { buildTripViewer } from './build-trip-viewer.mjs';
+
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const KIT_SRC = readFileSync(resolve(root, 'tripKit.js'), 'utf8');
+const HTML = readFileSync(resolve(root, 'index.html'), 'utf8');
+const PAGE = readFileSync(resolve(root, 'trip-viewer', 'viagens.html'), 'utf8');
+// eslint-disable-next-line no-new-func
+const loadKit = (src) => { const w = {}; new Function('window', 'module', 'self', src)(w, undefined, undefined); return w.TripKit; };
+
+const T0 = 1796730185000;
+const TLM = [
+  'H6TLM 1 ' + (T0 + 445) + ' cam-20261208-084305.mp4',
+  '#k spd car.basic.car_speed',
+  '0 spd 10',
+  '0 nav {"v":1}',
+  '0 L.fuel_low 1',
+  '500 spd 10',
+  '500 spd 20',
+  '1000 gear 2',
+  '58000 spd 30',
+  '5000 spd 99',
+].join('\n');
+
+const CHECKS = {
+  'a clip log lands on the timeline as the car reads it': (K) => {
+    const d = K.addTlm({}, TLM, 60000, T0, 60000);
+    // Shifted by the header's 445 ms, repeated values and skipped ids dropped, nothing after the end.
+    assert.deepEqual(d.spd, { t: [60445, 61445, 120445], v: ['10', '20', '30'] });
+    assert.deepEqual(d.gear, { t: [62445], v: ['2'] });
+    assert.equal(d.nav, undefined);
+    assert.equal(d['L.fuel_low'], undefined);
+    assert.deepEqual(K.addTlm({}, 'not telemetry\n0 spd 1', 0, T0, 1000), {});
+  },
+  'the trip samples fill the gaps between clips only': (K) => {
+    const pts = [[T0, -22.9, -43.1, 5, 40, 3.2, 1, 6.5, 0, 1], [T0 + 30000, -22.91, -43.11, 5, 50, -1, 4, 0.8, 0, 2], [T0 + 64000, -22.95, -43.15, 5, 88, 9, 1, 9, 0, 2.5], [T0 + 70000, -22.92, -43.12, 5, 60, 2, 1, 7, 0, 3]];
+    const d = K.addTripPoints({ spd: { t: [65000], v: ['77'] } }, pts, T0, 100000, [[60000, 69000]]);
+    // 64 s is inside the clip's video: the clip's own 77 stays, the sample's 88 does not.
+    assert.deepEqual(d.spd, { t: [0, 30000, 65000, 70000], v: ['40', '50', '77', '60'] });
+    assert.deepEqual(d.fuelI.v, ['{1,6.5}', '{4,0.8}', '{1,7}']);
+    assert.equal(d.lat.v[0], '-22.900000');
+  },
+  'the panel reads gear, mode, lamps and battery power as the car does': (K) => {
+    assert.deepEqual(['2', '3', '4', '1', null].map(K.gearLabel), ['D', 'P', 'R', 'N', '']);
+    assert.equal(K.flowLabel('x|regen'), 'Regenerando');
+    assert.equal(K.flowLabel(null), 'Potência');
+    assert.deepEqual([K.lampOn('1'), K.lampOn('0'), K.lampOn(''), K.lampOn(null)], [true, false, false, false]);
+    const kw = K.playerKw({ hvA: { t: [10, 20], v: ['10', '-5'] }, hvV: { t: [0], v: ['400'] }, kw: { t: [15], v: [7] } });
+    assert.deepEqual(kw, { t: [10, 15, 20], v: [4, 7, -2] });
+  },
+  'a trip\'s figures come out in the car\'s groups, with its icons': (K) => {
+    const fmt = {
+      km: (v) => v + ' km', duration: (ms) => ms / 60000 + ' min', fuel: () => '14 km/L', ev: () => '4 kWh/100', pct: (v) => Math.round(v * 100) + '%',
+      fixed: (v, d) => Number(v).toFixed(d).replace('.', ','),
+      settings: (segs) => K.settingRows(segs, { km: (v) => v + ' km', fuel: (v) => v + ' km/L', ev: (v) => v + ' kWh' }),
+    };
+    const t = { km: 10, driveMs: 1200000, maxKmh: 69, climbM: NaN, stops: 6, harshAccel: 3, harshBrake: 0, fuelL: 0.684, kwhOut: 1.84, kwhIn: 1.45, evShare: 0.43 };
+    const detail = { stops: [{ kind: 'refuel', amount: 30 }, { kind: 'charge', amount: 40 }, { kind: 'charge', amount: 2 }], settingSegments: [{ label: 'Normal · EV', km: 8 }, { label: 'Sport', km: 0.01 }] };
+    const rows = K.tripStats(t, detail, fmt);
+    const v = (g, k) => (rows.find((r) => r.g === g && r.k === k) || {}).v;
+    assert.equal(v('trip', 'VELOC. MÉDIA'), '30 km/h');
+    assert.equal(v('trip', 'SUBIDA'), '—');
+    assert.equal(v('trip', 'PARADAS'), '6');
+    assert.equal(K.tripStats(Object.assign({}, t, { stops: [] }), detail, fmt).find((r) => r.k === 'PARADAS').v, '—', 'a list is not a count');
+    assert.equal(v('fuel', 'USADO'), '0,68 L');
+    assert.equal(v('fuel', 'ABASTECIDO'), '30,0 L');
+    assert.equal(v('ev', 'RECARREGADO'), '+42% de bateria');
+    assert.equal(K.tripStats(t, null, fmt).some((r) => r.k === 'ABASTECIDO' || r.k === 'RECARREGADO'), false);
+    const groups = K.statGroups(rows);
+    assert.deepEqual(groups.map((g) => g.label), ['VIAGEM', 'COMBUSTÍVEL', 'ELÉTRICO', 'AJUSTES']);
+    assert.deepEqual(groups[3].rows.map((r) => r.k), ['Normal · EV'], 'a stretch under 50 m is left out');
+    const used = (g) => groups.find((x) => x.cls === g).rows.find((r) => r.k === 'USADO');
+    assert.equal(used('fuel').i, K.STAT_ICONS.fuel);
+    assert.equal(used('ev').i, K.STAT_ICONS.battery);
+    assert.equal(groups[0].rows[0].s, 'Distância');
+  },
+  'city against road needs 2 km a side and says which way the fuel went': (K) => {
+    const f = { kmPerL: (b) => b.km / b.fuelL, fuel: (v) => v.toFixed(1), ev: (v) => v.toFixed(1) };
+    const s = K.citySplit({ km: 4, evKm: 3, iceKm: 1, fuelL: 0.2 }, { km: 6, evKm: 0, iceKm: 6, fuelL: 0.5 }, f);
+    assert.equal(s.city.pct, 40);
+    assert.equal(s.city.evPct, 75);
+    assert.equal(s.city.fuel, '20.0');
+    assert.match(s.insight, /^Combustível por km: 67% maior na estrada/);
+    assert.equal(K.citySplit({ km: 1.5, fuelL: 0.1 }, { km: 6, fuelL: 0.5 }, f).city.fuel, 'poucos dados');
+    assert.equal(K.citySplit(null, { km: 6 }, f), null);
+  },
+};
+
+const MUTANTS = [
+  ['Math.abs(epoch - clipStart) < 10000 ? epoch - clipStart : 0', '0'],
+  ["if (n && s.v[n - 1] === value) continue;", ''],
+  ['if (t > end) break;', ''],
+  ['if (!(at >= 0 && at <= total) || inside(at)) return;', 'if (!(at >= 0 && at <= total)) return;'],
+  ["return g === 2 ? 'D' : g === 3 ? 'P'", "return g === 3 ? 'D' : g === 2 ? 'P'"],
+  ['for (var k = 0; k < gap.t.length; k++) all.push([gap.t[k], gap.v[k]]);', ''],
+  ["if (refuelL > 0) rows.push({ g: 'fuel', k: 'ABASTECIDO'", "if (refuelL >= 0) rows.push({ g: 'fuel', k: 'ABASTECIDO'"],
+  ["return (sp.kind === 'charge') === charge;", "return sp.kind === 'charge';"],
+  ["var fixed = f.fixed || function (v, d) { return Number(v).toFixed(d); };", "var fixed = function (v, d) { return Number(v).toFixed(d); };"],
+  ['return Number(g.km) >= 0.05;', 'return true;'],
+  ["var hit = STAT_LABELS[group + ':' + k] || STAT_LABELS[k]", 'var hit = STAT_LABELS[k]'],
+  ['if (!last || last.g !== g) {', 'if (!last) {'],
+  ['var enough = km >= 2;', 'var enough = km >= 1;'],
+  ["insight = 'Combustível por km: ' + Math.round(Math.abs(diff) * 100) + '% ' + (diff < 0 ? 'menor' : 'maior')", "insight = 'Combustível por km: ' + Math.round(Math.abs(diff) * 100) + '% ' + (diff > 0 ? 'menor' : 'maior')"],
+];
+
+const take = (name) => {
+  const start = PAGE.indexOf(name);
+  assert.ok(start >= 0, 'page has ' + name);
+  const brace = PAGE.indexOf('{', start);
+  let depth = 0;
+  for (let i = brace; i < PAGE.length; i++) {
+    if (PAGE[i] === '{') depth++;
+    if (PAGE[i] === '}' && --depth === 0) return PAGE.slice(start, i + 1);
+  }
+  throw new Error('unterminated ' + name);
+};
+
+const K = loadKit(KIT_SRC);
+let ran = 0;
+for (const [name, fn] of Object.entries(CHECKS)) { fn(K); ran++; console.log('ok -', name); }
+for (const [from, to] of MUTANTS) {
+  assert.ok(KIT_SRC.includes(from), `mutant anchor present: ${from}`);
+  const M = loadKit(KIT_SRC.replace(from, to));
+  const caught = Object.values(CHECKS).some((fn) => { try { fn(M); return false; } catch (e) { return true; } });
+  assert.ok(caught, `mutant survived: ${to || '(removed) ' + from}`);
+}
+console.log(`ok - ${MUTANTS.length} mutants caught`);
+
+// The car's player reads the same helpers: one copy of each rule.
+const playerKw = HTML.includes('const kw = TripKit.playerKw(p.data);') && !HTML.includes("+this._recAt(p, 'hvV', a.t[i])");
+const gear = HTML.includes("set(r.gear, TripKit.gearLabel(at('gear')));") && !HTML.includes("g === 2 ? 'D' : g === 3 ? 'P'");
+assert.ok(playerKw && gear && HTML.includes('const on = (id) => TripKit.lampOn(at(id));'), 'the car player reads TripKit for kW, gear and lamps');
+// The lamp and gauge icons: one list in the kit, none drawn inline on either side.
+assert.ok(HTML.includes('TripKit.PLAYER_LAMPS.map(') && HTML.includes('TripKit.PLAYER_ICONS.soc') && !HTML.includes('M10 6 4 12l6 6'), 'the car player draws the kit\'s icons');
+assert.ok(PAGE.includes('K.PLAYER_LAMPS.map(') && PAGE.includes('K.PLAYER_ICONS[id]') && !PAGE.includes('M10 6 4 12l6 6'), 'the viewer draws the kit\'s icons');
+assert.deepEqual(K.PLAYER_LAMPS.map((l) => l.id), ['turnL', 'bsdL', 'lowB', 'highB', 'hazard', 'doors', 'fog', 'bsdR', 'turnR']);
+for (const id of K.PLAYER_LAMPS.map((l) => l.id)) assert.ok(HTML.includes("r." + id + ".classList.toggle('on'"), 'the car lights ' + id);
+// A car data file's clip plays from its off: 0 for a stick's own clip file, the box's atMs inside a cloud MP4.
+assert.ok(PAGE.includes('off: Number(c.off) || 0 }));') && !PAGE.includes(': null, off: 0 }));'), 'a data file\'s clip keeps its place in the file');
+assert.ok(PAGE.includes('K.playerKw(d)') && PAGE.includes('K.addTlm(d, c.tlm') && PAGE.includes('K.gearLabel(at('), 'the viewer reads TripKit for the same');
+ran++;
+console.log('ok - the car player and the viewer share the panel rules');
+
+// VIAGENS → DADOS: the car's screen and the viewer's trip page draw the kit's rows, groups and icons.
+const carStats = ['TripKit.tripStats(t, detail, {', 'return TripKit.statIcon(group, r);', 'return TripKit.statGroups(rows);', 'return TripKit.citySplit(city, road, {', 'return TripKit.settingRows(segments, {'];
+for (const call of carStats) assert.ok(HTML.includes(call), 'the car reads ' + call);
+assert.ok(!HTML.includes('const ICONS = { bars:') && !HTML.includes("{ g: 'trip', k: 'DISTÂNCIA'"), 'the rows and icons are not also in index.html');
+assert.ok(PAGE.includes('K.statGroups(K.tripStats(') && PAGE.includes('K.statIcon(g.cls, row)'), 'the viewer draws the same');
+// The history page adds trips up itself: electric km never above the total, refuels and charges counted.
+// eslint-disable-next-line no-new-func
+const sumTrips = new Function('K', 'return ' + take('function sumTrips'))(K);
+const sum = sumTrips([{ km: 4, evKm: 4.2, fuelL: 0, stops: [{ kind: 'charge', amount: 30 }] }, { km: 6, evKm: 1, fuelL: 0.5, stops: [{ kind: 'refuel', amount: 20 }] }]);
+assert.deepEqual([sum.km, sum.evKm, sum.refuels, sum.refuelL, sum.charges, sum.chargePct], [10, 5, 1, 20, 1, 30]);
+ran++;
+console.log('ok - the car\'s trip figures and the viewer\'s are one copy');
+
+// One file: every marked tag inlined, the car's data file left as a plain script beside it.
+const built = buildTripViewer();
+assert.ok(!/ data-inline>/.test(built), 'nothing left to inline');
+assert.ok(built.includes('<script src="viagens.js"></script>'), 'the car data file stays a reference');
+assert.ok(built.includes('window.TripKit') || built.includes('root.TripKit = kit'), 'tripKit.js is inside');
+assert.ok(built.includes('maplibregl'), 'MapLibre is inside');
+const pageScript = built.slice(built.lastIndexOf("<script>\n'use strict';") + 8, built.lastIndexOf('</script>'));
+// eslint-disable-next-line no-new-func
+new Function(pageScript);
+ran++;
+console.log('ok - the build is one file and its script parses');
+
+// The trip box, as TripMp4 lays it out: [ftyp][mdat][uuid: TRIP_UUID + gzip(JSON)], read by the page's own code.
+const uuid = Buffer.from([0x49, 0x6d, 0x70, 0x54, 0x72, 0x69, 0x70, 0x56, 0x9c, 0x41, 0x7e, 0x02, 0xb5, 0x33, 0x0d, 0x68]);
+const box = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32BE(8 + body.length); h.write(type, 4, 'latin1'); return Buffer.concat([h, body]); };
+const doc = { format: 'impulse-trip-video', version: 1, part: 1, parts: 1, clips: [{ start: T0, atMs: 0, ms: 60000, tlm: TLM }], trip: null };
+const mp4 = Buffer.concat([box('ftyp', Buffer.from('isom0000')), box('mdat', Buffer.alloc(1000)), box('uuid', Buffer.concat([uuid, gzipSync(JSON.stringify(doc))]))]);
+const uuidLine = PAGE.split('\n').find((l) => l.startsWith('const TRIP_UUID'));
+// eslint-disable-next-line no-new-func
+const readTripBox = new Function(uuidLine + '\nreturn ' + take('async function readTripBox'))();
+const read = await readTripBox(new Blob([mp4]));
+assert.deepEqual(read, doc);
+assert.equal(await readTripBox(new Blob([box('ftyp', Buffer.from('isom0000')), box('mdat', Buffer.alloc(10))])), null);
+const wrong = Buffer.from(mp4);
+wrong[mp4.length - (gzipSync(JSON.stringify(doc)).length + 16) + 3] ^= 1;
+assert.equal(await readTripBox(new Blob([wrong])), null, 'another uuid box is not ours');
+ran++;
+console.log('ok - the page reads a trip MP4\'s box');
+console.log(`${ran} checks passed`);

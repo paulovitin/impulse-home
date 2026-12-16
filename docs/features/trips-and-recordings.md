@@ -103,7 +103,8 @@ Today the work is done twice:
   parts, a car marker with heading, follow, and tap-to-seek.
 - **KPIs** (km, EV share, litres, kWh, L/100, kWh/100, cost, duration) are summed in ENERGIA
   (`_energyTripStats`, `_energyTripCost`, `_energyTripKmPerL`). The plan would have added them
-  again in the player, the Gravações headers and the phone.
+  again in the player, the Gravações headers and the phone. The DADOS rows have since moved to
+  `TripKit.tripStats`, shared with the [PC trip viewer](trip-viewer.md).
 - **Charts.** ENERGIA's graph over distance (`_energyGraph`, `_energySeries`) and the player's
   rolling charts (`_recChart`) each read their own data. The wide chart would have been a third.
 

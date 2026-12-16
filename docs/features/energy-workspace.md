@@ -216,6 +216,9 @@ quantity, applied to every surface — rail, widget and popup never disagree.
    shows the snapshot via `TripBridge.getTripMap` as an `<img>`, the outline as
    fallback, and "Riverside → Downtown" titles. Schema v2 adds `map_attempts`
    (`ALTER TABLE`, never a drop). Empty string = "tried, nothing to draw".
+   Schema v9 keeps each end's town too (`start_city`, `end_city`; the export's
+   `startCity` / `endCity`), from the same lookup: NULL until named, so trips named
+   before v9 are looked up again by the same sweep. The PC trip viewer shows it.
    **Interactive map** — *implemented, desktop-checked.* EXPLORE MAP in a closed
    trip's detail opens a pan / zoom view on live OSM tiles
    (`_energyMapCreate`): drag to pan, + / − / fit buttons (44 px, touch), wheel

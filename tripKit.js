@@ -428,6 +428,295 @@
     return { kind: 'ev', value: kw / kmh * 100 };
   }
 
+  /** Not kept from a clip's log: big (nav, tpms), not shown (the accelerometer), or warning lamps. As RecordingTelemetry.SKIP. */
+  var TLM_SKIP = { nav: 1, tpms: 1, ax: 1, ay: 1, az: 1, alt: 1 };
+
+  /**
+   * One clip's telemetry log (TelemetryEncoder's text: "H6TLM 1 <epoch> <name>", then "<dt> <id>
+   * <value>" lines) added to {@code out} ({id: {t, v}}, values as text), each record at the clip's
+   * place on the timeline: {@code offset} plus its own time. The web twin of
+   * RecordingTelemetry.addClip, which the car's player uses: the same shift, end and skips.
+   */
+  function addTlm(out, text, offset, clipStart, lengthMs) {
+    var lines = String(text || '').split('\n');
+    var head = lines[0] || '';
+    if (head.indexOf('H6TLM ') !== 0) return out;
+    var h = head.split(' ');
+    var epoch = Number(h[2]);
+    // The header's epoch and the clip's may differ by the time it took to open the file.
+    var t = isFinite(epoch) && Math.abs(epoch - clipStart) < 10000 ? epoch - clipStart : 0;
+    var end = lengthMs + 1000;
+    for (var i = 1; i < lines.length; i++) {
+      var line = lines[i];
+      if (!line || line.charAt(0) === '#') continue;
+      var a = line.indexOf(' ');
+      var b = a < 0 ? -1 : line.indexOf(' ', a + 1);
+      if (b < 0) continue;
+      var dt = Number(line.substring(0, a));
+      if (!isFinite(dt)) continue;
+      t += dt;
+      if (t > end) break;
+      var id = line.substring(a + 1, b);
+      if (TLM_SKIP[id] || id.indexOf('L.') === 0) continue;
+      var s = out[id] || (out[id] = series());
+      var at = offset + Math.max(0, t);
+      var value = line.substring(b + 1);
+      var n = s.t.length;
+      // The file opens every clip with a snapshot: the same value again is not a change.
+      if (n && s.v[n - 1] === value) continue;
+      // A clip's records can start a little before the previous clip's last one ended.
+      s.t.push(n && at < s.t[n - 1] ? s.t[n - 1] : at);
+      s.v.push(value);
+    }
+    return out;
+  }
+
+  /**
+   * The trip's own samples where no clip has video, so the panel, map and chart go on between
+   * recordings: point rows [t, lat, lon, alt, kmh, kw, fuelMode, fuelRate, ice, km] onto the
+   * series as spd, kw, lat, lon and fuelI ("{mode,rate}"), times from {@code tripStart}. The web
+   * twin of RecordingTelemetry.addTripPoints; {@code video}: [[from, to]] on the same timeline.
+   */
+  function addTripPoints(out, points, tripStart, total, video) {
+    var cols = { spd: 4, kw: 5, lat: 1, lon: 2 };
+    var inside = function (at) {
+      for (var k = 0; k < video.length; k++) if (at >= video[k][0] && at < video[k][1]) return true;
+      return false;
+    };
+    ['spd', 'kw', 'lat', 'lon', 'fuelI'].forEach(function (id) {
+      var add = [];
+      (points || []).forEach(function (p) {
+        var at = Number(p[0]) - tripStart;
+        if (!(at >= 0 && at <= total) || inside(at)) return;
+        var value;
+        if (id === 'fuelI') {
+          if (p[6] == null || p[7] == null || !isFinite(num(p[6])) || !isFinite(num(p[7]))) return;
+          value = '{' + Math.round(num(p[6])) + ',' + Math.round(num(p[7]) * 10) / 10 + '}';
+        } else {
+          var v = num(p[cols[id]]);
+          if (!isFinite(v)) return;
+          value = id === 'lat' || id === 'lon' ? v.toFixed(6) : String(Math.round(v * 10) / 10);
+        }
+        add.push([at, value]);
+      });
+      if (!add.length) return;
+      var old = out[id] || series();
+      for (var i = 0; i < old.t.length; i++) add.push([old.t[i], old.v[i]]);
+      add.sort(function (x, y) { return x[0] - y[0]; });
+      out[id] = { t: add.map(function (q) { return q[0]; }), v: add.map(function (q) { return q[1]; }) };
+    });
+    return out;
+  }
+
+  /** gear_status: 2 D, 3 P, 4 R, any other number N (Impulse's InstrumentProjector2.getGearLabel); '' unknown. */
+  function gearLabel(raw) {
+    var g = num(raw);
+    return g === 2 ? 'D' : g === 3 ? 'P' : g === 4 ? 'R' : isFinite(g) ? 'N' : '';
+  }
+
+  /** The power flow's mode ("...|ev") as the panel names it; 'Potência' when there is none. */
+  function flowLabel(raw) {
+    var mode = String(raw || '').split('|')[1] || '';
+    return { ev: 'Elétrico', regen: 'Regenerando', ice: 'Motor', hev: 'Híbrido', hybrid: 'Híbrido' }[mode] || 'Potência';
+  }
+
+  /**
+   * The player's icons, one source for the car's player and the PC viewer (24x24 strokes, drawn
+   * round-capped at width 2). Lamps in the order shown; on, each in its colour, off, faint.
+   */
+  var PLAYER_LAMPS = [
+    { id: 'turnL', label: 'Seta esquerda', color: '#5DCAA5', path: '<path d="M10 6 4 12l6 6M4 12h16"/>' },
+    // Blind spot, by side (bsdL / bsdR): the car seen from above with the waves on that side.
+    { id: 'bsdL', label: 'Ponto cego esquerdo', color: '#EF9F27', path: '<path d="M15 4h1a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM8 8a5 5 0 0 0 0 8M5 6a8 8 0 0 0 0 12"/>' },
+    { id: 'lowB', label: 'Farol', color: '#5DCAA5', path: '<path d="M9 7h3a5 5 0 0 1 0 10H9zM3 9h3M3 12h3M3 15h3"/>' },
+    { id: 'highB', label: 'Farol alto', color: '#378ADD', path: '<path d="M9 7h3a5 5 0 0 1 0 10H9zM2 8h4M2 12h4M2 16h4"/>' },
+    { id: 'hazard', label: 'Pisca-alerta', color: '#E24B4A', path: '<path d="M12 4 21 19H3zM12 10v4M12 17v.5"/>' },
+    { id: 'doors', label: 'Porta aberta', color: '#EF9F27', path: '<path d="M5 3h10l4 6v12H5zM15 13h-2"/>' },
+    { id: 'fog', label: 'Neblina', color: '#5DCAA5', path: '<path d="M10 7h3a5 5 0 0 1 0 10h-3zM3 9h4M3 12h4M3 15h4M5 6v12"/>' },
+    { id: 'bsdR', label: 'Ponto cego direito', color: '#EF9F27', path: '<path d="M8 4h1a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM16 8a5 5 0 0 1 0 8M19 6a8 8 0 0 1 0 12"/>' },
+    { id: 'turnR', label: 'Seta direita', color: '#5DCAA5', path: '<path d="M14 6l6 6-6 6M20 12H4"/>' },
+  ];
+  /** The gauges' icons: the battery and the tank. */
+  var PLAYER_ICONS = {
+    soc: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2M7 10v4M11 10v4"/>',
+    fuel: '<path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M4 10h10M14 8h2l3 3v6a1.5 1.5 0 0 1-3 0v-3h-2"/>',
+  };
+
+  // ── A trip's figures (VIAGENS → DADOS), shared with the PC trip viewer ─────────────────────
+
+  /**
+   * The rows of one trip, grouped (owner, 2026-09-19): trip, then fuel | electric, then cost,
+   * Android Auto, settings, city and road. The order is the group order: the car's live repaint
+   * walks the rows by position. Values come out formatted by the caller's {@code f}:
+   * km(v), duration(ms), fuel(t) and ev(t) (the trip's consumption with its unit, or '—'),
+   * pct(share), and optionally money(v), cost(t) (TripKit.cost at the prices then, or null),
+   * settings(segments) (AJUSTES rows), split(city, road) ({bar, city, road} or null) and
+   * fixed(v, digits) for the decimals (toFixed's point when not given, as the car shows them).
+   */
+  function tripStats(t, detail, f) {
+    if (!t) return [];
+    var fixed = f.fixed || function (v, d) { return Number(v).toFixed(d); };
+    var dist = t.kmIntegrated != null ? t.kmIntegrated : t.km;
+    var avg = t.driveMs > 0 ? dist / (t.driveMs / 3600000) : NaN;
+    var allStops = detail ? detail.stops || [] : [];
+    var sumOf = function (charge) {
+      return allStops.filter(function (sp) { return (sp.kind === 'charge') === charge; })
+        .reduce(function (a, sp) { return a + (Number(sp.amount) || 0); }, 0);
+    };
+    var refuelL = sumOf(false);
+    var chargePct = sumOf(true);
+    var cost = f.cost ? f.cost(t) : null;
+    var rows = [
+      { g: 'trip', k: 'DISTÂNCIA', v: f.km(t.km) },
+      { g: 'trip', k: 'TEMPO DIRIGINDO', v: f.duration(t.driveMs) },
+      { g: 'trip', k: 'VELOC. MÉDIA', v: isFinite(avg) && avg > 0 ? Math.round(avg) + ' km/h' : '—' },
+      { g: 'trip', k: 'VELOC. MÁXIMA', v: t.maxKmh > 0 ? Math.round(t.maxKmh) + ' km/h' : '—' },
+      { g: 'trip', k: 'SUBIDA', v: isFinite(t.climbM) ? Math.round(t.climbM) + ' m' : '—' },
+      // An export's trip carries its refuels and charges under 'stops' (a list), not the count of halts.
+      { g: 'trip', k: 'PARADAS', v: t.stops != null && !(t.stops instanceof Array) ? String(t.stops) : '—' },
+      { g: 'trip', k: 'ACEL. / FREN. BRUSCAS', v: (t.harshAccel || 0) + ' / ' + (t.harshBrake || 0) },
+      { g: 'fuel', k: 'CONSUMO', v: f.fuel(t) },
+      { g: 'fuel', k: 'USADO', v: (!isFinite(t.fuelL) || t.fuelL < 0.05) ? '0 L' : fixed(t.fuelL, 2) + ' L' },
+    ];
+    if (refuelL > 0) rows.push({ g: 'fuel', k: 'ABASTECIDO', v: fixed(refuelL, 1) + ' L' });
+    rows.push(
+      { g: 'ev', k: 'CONSUMO', v: f.ev(t) },
+      { g: 'ev', k: 'USADO', v: isFinite(t.kwhOut) ? fixed(t.kwhOut, 2) + ' kWh' : '0 kWh' },
+      { g: 'ev', k: '% ELÉTRICO', v: f.pct(t.evShare) },
+      { g: 'ev', k: 'RECUPERADO', v: isFinite(t.kwhIn) ? fixed(t.kwhIn, 2) + ' kWh' : '—' });
+    if (chargePct > 0) rows.push({ g: 'ev', k: 'RECARREGADO', v: '+' + Math.round(chargePct) + '% de bateria' });
+    if (cost) {
+      rows.push(
+        { g: 'cost', k: 'COMBUSTÍVEL', v: f.money(cost.fuel) },
+        { g: 'cost', k: 'ENERGIA', v: f.money(cost.ev) },
+        { g: 'cost', k: 'TOTAL', v: f.money(cost.total) },
+        { g: 'cost', k: 'POR KM', v: isFinite(cost.perKm) ? f.money(cost.perKm) + '/km' : '—' });
+    }
+    if (t.guided) {
+      rows.push(
+        { g: 'guide', k: 'ANDROID AUTO', v: t.arrived ? 'Chegou ao destino' : 'Navegação encerrada antes' },
+        { g: 'guide', k: 'PLANEJADO', v: f.km(t.plannedKm) + ' · ' + f.duration((t.plannedS || 0) * 1000) },
+        { g: 'guide', k: 'GUIADO', v: f.km(t.guidedKm) + ' · ' + f.duration((t.guidedS || 0) * 1000) });
+    }
+    if (f.settings) rows = rows.concat(f.settings(detail ? detail.settingSegments : null));
+    // City and road last: a trip's own buckets live, the stored ones once saved.
+    var split = f.split ? f.split((detail && detail.city) || t.city, (detail && detail.road) || t.road) : null;
+    if (split) {
+      [split.city, split.road].forEach(function (c) {
+        rows.push({ g: 'split', bar: split.bar, k: c.name + (isFinite(c.pct) ? ' · ' + c.pct + '%' : ''), v: f.km(c.km) + ' · ' + c.fuel });
+        rows.push({ g: 'split', bar: split.bar, k: c.name + ' ELÉTRICO', v: c.ev + (isFinite(c.evPct) ? ' · ' + c.evPct + '% EV' : '') });
+      });
+    }
+    return rows;
+  }
+
+  /**
+   * AJUSTES: one row per stretch of the trip under one combination of drive mode, energy mode
+   * and HEV reserve (TripSetting): its distance and what it used, so a result can be put down to
+   * a setting. Nothing for a trip recorded before settings were. f: km(v), fuel(kmPerL), ev(kWh/100).
+   */
+  function settingRows(segments, f) {
+    return (segments || []).filter(function (g) { return Number(g.km) >= 0.05; }).map(function (g) {
+      var fuel = Number(g.fuelL) >= 0.05 && g.kmPerL != null && isFinite(g.kmPerL) ? f.fuel(Number(g.kmPerL)) : '';
+      var ev = g.kwhPer100Km != null && isFinite(g.kwhPer100Km) ? f.ev(Number(g.kwhPer100Km)) : '';
+      return { g: 'settings', k: g.label, v: [f.km(Number(g.km)), fuel, ev].filter(Boolean).join(' · ') };
+    });
+  }
+
+  /**
+   * City against road, from the recorder's two buckets (RoadClassifier decides; no screen
+   * classifies). Economy needs 2 km in a class to mean anything. Null without buckets: a trip or
+   * period recorded before they were. f: kmPerL({km, evKm, fuelL}), fuel(kmPerL) and ev(kWh/100)
+   * as text with their units.
+   */
+  function citySplit(city, road, f) {
+    if (!city || !road) return null;
+    var total = (Number(city.km) || 0) + (Number(road.km) || 0);
+    var figures = function (name, b) {
+      var km = Number(b.km) || 0;
+      var enough = km >= 2;
+      var evKm = Number(b.evKm) || 0;
+      var known = evKm + (Number(b.iceKm) || 0);
+      var fuelL = Number(b.fuelL) || 0;
+      var kmPerL = enough ? f.kmPerL({ km: km, evKm: evKm, fuelL: fuelL }) : NaN;
+      var kwh100 = enough ? ((Number(b.kwhOut) || 0) - (Number(b.kwhIn) || 0)) * 100 / km : NaN;
+      return {
+        name: name, km: km, fuelL: fuelL,
+        pct: total >= 0.1 ? Math.round(km * 100 / total) : NaN,
+        evPct: known >= 0.1 ? Math.round(evKm * 100 / known) : NaN,
+        enough: enough,
+        fuel: !enough ? 'poucos dados' : (isFinite(kmPerL) ? f.fuel(kmPerL) : '—'),
+        ev: !enough ? 'poucos dados' : (isFinite(kwh100) ? f.ev(kwh100) : '—'),
+      };
+    };
+    var c = figures('CIDADE', city);
+    var r = figures('ESTRADA', road);
+    var cut = isFinite(c.pct) ? c.pct : 0;
+    var insight = '';
+    if (c.enough && r.enough && c.fuelL >= 0.05 && r.fuelL >= 0.05) {
+      var diff = (r.fuelL / r.km) / (c.fuelL / c.km) - 1;
+      if (Math.abs(diff) >= 0.08) {
+        insight = 'Combustível por km: ' + Math.round(Math.abs(diff) * 100) + '% ' + (diff < 0 ? 'menor' : 'maior') + ' na estrada que na cidade.';
+      }
+    }
+    return {
+      total: total, city: c, road: r, insight: insight,
+      bar: total >= 0.1 ? 'background:linear-gradient(90deg,#9ccc3d 0 ' + cut + '%,#f2994a ' + cut + '% 100%)' : 'background:rgba(255,255,255,.12)',
+    };
+  }
+
+  /** A stat row's icon and short caption, by its long label (or group:label where two groups share one). */
+  var STAT_LABELS = { 'DISTÂNCIA': ['dist', 'Distância'], 'dist:TOTAL': ['dist', 'Total'], 'cost:TOTAL': ['money', 'Total'], 'TEMPO DIRIGINDO': ['time', 'Tempo'], 'VELOC. MÉDIA': ['speed', 'Média'], 'VELOC. MÁXIMA': ['speed', 'Máxima'], 'SUBIDA': ['climb', 'Subida'], 'PARADAS': ['stops', 'Paradas'], 'ACEL. / FREN. BRUSCAS': ['warn', 'Bruscas'], 'CONSUMO': ['bars', 'Consumo'], 'CONSUMO MÉDIO': ['bars', 'Média'], 'fuel:USADO': ['fuel', 'Usado'], 'ev:USADO': ['battery', 'Usado'], 'CONSUMIDO': ['fuel', 'Usado'], 'DA BATERIA': ['battery', 'Bateria'], 'ABASTECIDO': ['fuel', 'Abastecido'], '% ELÉTRICO': ['pie', 'Elétrico'], 'RECUPERADO': ['regen', 'Recuperado'], 'RECARREGADO': ['plug', 'Recarga'], 'ELÉTRICO': ['bolt', 'Elétrico'], 'COMBUSTÃO': ['fuel', 'Combustão'], 'COMBUSTÍVEL': ['fuel', 'Combustível'], 'ENERGIA': ['bolt', 'Energia'], 'POR KM': ['money', 'Por km'], 'POR TANQUE': ['fuel', 'Por tanque'], 'NO TANQUE': ['fuel', 'No tanque'], 'NO PAINEL': ['speed', 'No painel'], 'POR CARGA': ['plug', 'Por carga'], 'DESDE': ['day', 'Desde'], 'TANQUE CIDADE': ['fuel', 'Tanq. cidade'], 'TANQUE ESTRADA': ['fuel', 'Tanq. estrada'], 'CARGA CIDADE': ['plug', 'Carga cidade'], 'CARGA ESTRADA': ['plug', 'Carga estrada'] };
+  var STAT_ICONS = { bars: 'M3 13h3v8H3zm5-6h3v14H8zm5 9h3v5h-3zm5-13h3v18h-3z', battery: 'M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.34C7 21.4 7.6 22 8.33 22h7.34c.73 0 1.33-.6 1.33-1.33V5.33C17 4.6 16.4 4 15.67 4z', bolt: 'M7 2v11h3v9l7-12h-4l4-8z', climb: 'M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z', day: 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14z', dist: 'M19 15.18V7c0-2.21-1.79-4-4-4s-4 1.79-4 4v10c0 1.1-.9 2-2 2s-2-.9-2-2V8.82C8.16 8.4 9 7.3 9 6c0-1.66-1.34-3-3-3S3 4.34 3 6c0 1.3.84 2.4 2 2.82V17c0 2.21 1.79 4 4 4s4-1.79 4-4V7c0-1.1.9-2 2-2s2 .9 2 2v8.18A3 3 0 0 0 15 18c0 1.66 1.34 3 3 3s3-1.34 3-3c0-1.3-.84-2.4-2-2.82z', fuel: 'M19.77 7.23l.01-.01-3.72-3.72L15 4.56l2.11 2.11c-.94.36-1.61 1.26-1.61 2.33 0 1.38 1.12 2.5 2.5 2.5.36 0 .69-.08 1-.21v7.21c0 .55-.45 1-1 1s-1-.45-1-1V14c0-1.1-.9-2-2-2h-1V5c0-1.1-.9-2-2-2H6c-1.1 0-2 .9-2 2v16h10v-7.5h1.5v5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V9c0-.69-.28-1.32-.73-1.77zM12 10H6V5h6v5z', money: 'M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z', pie: 'M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2 0v9h9c-.47-4.74-4.26-8.53-9-9zm0 11v9c4.74-.47 8.53-4.26 9-9z', plug: 'M16 7V3h-2v4h-4V3H8v4c-1.1 0-2 .9-2 2v5.5L9.5 18v3h5v-3l3.5-3.5V9c0-1.1-.9-2-2-2z', regen: 'M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z', speed: 'M12 4a10 10 0 0 0-8.7 15h17.4A10 10 0 0 0 12 4zm0 2.2a7.8 7.8 0 0 1 7.5 10.3h-15A7.8 7.8 0 0 1 12 6.2zm4.5 2.5-5.4 3.9a1.8 1.8 0 1 0 2.3 2.3z', stops: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 14H9V8h2zm4 0h-2V8h2z', time: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 11H8v-2h3V6h2z', warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2zm0-4h-2v-4h2z' };
+  var STAT_GROUPS = { trip: ['VIAGEM', 'trip'], fuel: ['COMBUSTÍVEL', 'fuel'], ev: ['ELÉTRICO', 'ev'], cost: ['CUSTO', 'cost'], guide: ['ANDROID AUTO', 'guide'], settings: ['AJUSTES', 'settings'], split: ['CIDADE E ESTRADA', 'split'] };
+
+  /** A stat row as drawn: an icon path ({@code i}) and a short caption ({@code s}) in place of the long label. */
+  function statIcon(group, r) {
+    var k = String(r.k);
+    var hit = STAT_LABELS[group + ':' + k] || STAT_LABELS[k] || (k.indexOf('VS WLTP') === 0 ? ['pie', 'WLTP'] : null);
+    var out = {};
+    for (var key in r) if (Object.prototype.hasOwnProperty.call(r, key)) out[key] = r[key];
+    out.i = hit ? STAT_ICONS[hit[0]] : '';
+    out.s = hit ? hit[1] : k;
+    return out;
+  }
+
+  /** The rows in display groups, in the order the flat list already has. */
+  function statGroups(rows) {
+    var out = [];
+    (rows || []).forEach(function (r) {
+      var g = STAT_GROUPS[r.g] ? r.g : 'trip';
+      var last = out[out.length - 1];
+      if (!last || last.g !== g) {
+        last = { g: g, label: STAT_GROUPS[g][0], cls: STAT_GROUPS[g][1], bar: r.bar || '', rows: [] };
+        out.push(last);
+      }
+      last.rows.push(statIcon(last.cls, r));
+    });
+    return out;
+  }
+
+  /** A lamp or signal is on: any value but empty and zero. */
+  function lampOn(raw) {
+    return raw != null && raw !== '' && Number(raw) !== 0 && raw !== '0';
+  }
+
+  /**
+   * The player's battery kW: pack power from the clips (clipKw) with the trip's own kW in the
+   * gaps between them (the {@code kw} the series already hold), in time order.
+   */
+  function playerKw(s) {
+    var kw = clipKw(s);
+    if (!kw) return s.kw || null;
+    var gap = s.kw;
+    if (!gap || !gap.t || !gap.t.length) return kw;
+    var all = [];
+    for (var i = 0; i < kw.t.length; i++) all.push([kw.t[i], kw.v[i]]);
+    for (var k = 0; k < gap.t.length; k++) all.push([gap.t[k], gap.v[k]]);
+    all.sort(function (x, y) { return x[0] - y[0]; });
+    return { t: all.map(function (q) { return q[0]; }), v: all.map(function (q) { return q[1]; }) };
+  }
+
   /** A remaining range in km as the car reports it; NaN for its sentinels. */
   function rangeKm(raw) {
     var v = raw === '' ? NaN : num(raw);
@@ -658,6 +947,21 @@
     odometer: odometer,
     consumptionNow: consumptionNow,
     rangeKm: rangeKm,
+    addTlm: addTlm,
+    addTripPoints: addTripPoints,
+    gearLabel: gearLabel,
+    flowLabel: flowLabel,
+    lampOn: lampOn,
+    tripStats: tripStats,
+    citySplit: citySplit,
+    settingRows: settingRows,
+    statIcon: statIcon,
+    statGroups: statGroups,
+    STAT_ICONS: STAT_ICONS,
+    PLAYER_LAMPS: PLAYER_LAMPS,
+    PLAYER_ICONS: PLAYER_ICONS,
+    clipKw: clipKw,
+    playerKw: playerKw,
     rampColor: rampColor,
     routeColors: routeColors,
     drawChart: drawChart,

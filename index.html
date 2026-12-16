@@ -44768,25 +44768,9 @@ class Component extends DCLogic {
     // Battery power, kW, one point per current record. The "charge current" key is the pack
     // current, + out and - in: measured, it follows energy_output_percentage and goes negative
     // while regenerating.
-    const a = p.data.hvA;
-    if (a && a.t.length && p.data.hvV) {
-      const kw = { t: [], v: [] };
-      for (let i = 0; i < a.t.length; i++) {
-        const v = +this._recAt(p, 'hvV', a.t[i]) * +a.v[i] / 1000;
-        if (isFinite(v)) { kw.t.push(a.t[i]); kw.v.push(Math.round(v * 10) / 10); }
-      }
-      // A trip's gaps already carry the trip's own kW (RecordingTelemetry.addTripPoints): keep them.
-      const gapKw = p.data.kw;
-      if (gapKw && gapKw.t && gapKw.t.length) {
-        const all = [];
-        for (let i = 0; i < kw.t.length; i++) all.push([kw.t[i], kw.v[i]]);
-        for (let i = 0; i < gapKw.t.length; i++) all.push([gapKw.t[i], gapKw.v[i]]);
-        all.sort((x, y) => x[0] - y[0]);
-        p.data.kw = { t: all.map((q) => q[0]), v: all.map((q) => q[1]) };
-      } else {
-        p.data.kw = kw;
-      }
-    }
+    // A trip's gaps already carry the trip's own kW (RecordingTelemetry.addTripPoints): kept (TripKit.playerKw).
+    const kw = TripKit.playerKw(p.data);
+    if (kw) p.data.kw = kw;
     p.route = this._recRoute(p.data);
     p.routeT = p.route.map((q) => q.t);
     this._recChartData(p);
@@ -44899,19 +44883,10 @@ class Component extends DCLogic {
       + '<div class="hv-rec-ch"><span data-r="mode"></span><canvas data-r="kwCh"></canvas></div>'
       + '<div class="hv-rec-g hv-rec-now" aria-label="Consumo agora"><svg viewBox="0 0 24 24" fill="none" stroke="#b8c2cc" stroke-width="2" '
       + 'stroke-linecap="round" stroke-linejoin="round"><path data-r="nowIcon" d=""/></svg><label>Consumo</label><b data-r="now">–</b></div>'
-      + gauge('soc', '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2M7 10v4M11 10v4"/>', 'Bateria')
-      + gauge('fuel', '<path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M4 10h10M14 8h2l3 3v6a1.5 1.5 0 0 1-3 0v-3h-2"/>', 'Combustível')
-      + '<div class="hv-rec-ic">'
-      + lamp('turnL', '<path d="M10 6 4 12l6 6M4 12h16"/>', '#5DCAA5')
-      // Blind spot, by side (bsdL / bsdR): the car seen from above with the waves on that side.
-      + lamp('bsdL', '<path d="M15 4h1a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM8 8a5 5 0 0 0 0 8M5 6a8 8 0 0 0 0 12"/>', '#EF9F27')
-      + lamp('lowB', '<path d="M9 7h3a5 5 0 0 1 0 10H9zM3 9h3M3 12h3M3 15h3"/>', '#5DCAA5')
-      + lamp('highB', '<path d="M9 7h3a5 5 0 0 1 0 10H9zM2 8h4M2 12h4M2 16h4"/>', '#378ADD')
-      + lamp('hazard', '<path d="M12 4 21 19H3zM12 10v4M12 17v.5"/>', '#E24B4A')
-      + lamp('doors', '<path d="M5 3h10l4 6v12H5zM15 13h-2"/>', '#EF9F27')
-      + lamp('fog', '<path d="M10 7h3a5 5 0 0 1 0 10h-3zM3 9h4M3 12h4M3 15h4M5 6v12"/>', '#5DCAA5')
-      + lamp('bsdR', '<path d="M8 4h1a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM16 8a5 5 0 0 1 0 8M19 6a8 8 0 0 1 0 12"/>', '#EF9F27')
-      + lamp('turnR', '<path d="M14 6l6 6-6 6M20 12H4"/>', '#5DCAA5')
+      + gauge('soc', TripKit.PLAYER_ICONS.soc, 'Bateria')
+      + gauge('fuel', TripKit.PLAYER_ICONS.fuel, 'Combustível')
+      // The lamps and their icons: TripKit.PLAYER_LAMPS, shared with the PC trip viewer.
+      + '<div class="hv-rec-ic">' + TripKit.PLAYER_LAMPS.map((l) => lamp(l.id, l.path, l.color)).join('')
       + '</div></div>'
       + '<div class="hv-rec-r"><div class="hv-rec-map"><div class="hv-rec-gl" data-r="gl"></div><div class="hv-rec-note" data-r="mapNote">Carregando…</div>'
       + '<div class="hv-rec-leg" data-r="leg"></div>'
@@ -44944,13 +44919,10 @@ class Component extends DCLogic {
     const set = (n, text) => { if (n && n.textContent !== text) n.textContent = text; };
     const spd = num('spd');
     set(r.spd, isFinite(spd) ? String(Math.round(spd)) : '–');
-    // gear_status: 2 D, 3 P, 4 R, anything else N (Impulse's InstrumentProjector2.getGearLabel).
-    const g = num('gear');
-    set(r.gear, g === 2 ? 'D' : g === 3 ? 'P' : g === 4 ? 'R' : isFinite(g) ? 'N' : '');
+    set(r.gear, TripKit.gearLabel(at('gear')));
     const kw = num('kw');
-    const flow = String(at('flow') || '').split('|')[1] || '';
     const rpm = num('rpm');
-    let mode = { ev: 'Elétrico', regen: 'Regenerando', ice: 'Motor', hev: 'Híbrido', hybrid: 'Híbrido' }[flow] || 'Potência';
+    let mode = TripKit.flowLabel(at('flow'));
     if (isFinite(kw)) mode += ' · ' + (kw < 0 ? '−' : '') + Math.abs(kw).toFixed(Math.abs(kw) < 10 ? 1 : 0).replace('.', ',') + ' kW';
     if (rpm > 0) mode += ' · ' + Math.round(rpm).toLocaleString('pt-BR') + ' rpm';
     set(r.mode, mode);
@@ -44969,7 +44941,7 @@ class Component extends DCLogic {
     gaugeSet('fuel', num('fuel'), '#EF9F27');
     this._recNowPaint(p, at, set);
     this._recTilesPaint(p, num, set);
-    const on = (id) => { const v = at(id); return v != null && v !== '' && +v !== 0 && v !== '0'; };
+    const on = (id) => TripKit.lampOn(at(id));
     r.turnL.classList.toggle('on', on('turnL'));
     r.turnR.classList.toggle('on', on('turnR'));
     r.lowB.classList.toggle('on', on('lowB'));
@@ -49281,29 +49253,14 @@ class Component extends DCLogic {
     return TripKit.cost(t, this._energyPriceAt('fuel', ms), this._energyPriceAt('kwh', ms));
   }
 
-  /** DADOS rows grouped for display, in the order the flat list already has. */
-  /** A stat row as drawn in the popup: an icon and a short caption in place of the long label. */
+  /** A stat row as drawn in the popup: an icon and a short caption (TripKit.statIcon, shared with the PC viewer). */
   _energyIconRow(group, r) {
-    const MAP = { 'DISTÂNCIA': ['dist', 'Distância'], 'dist:TOTAL': ['dist', 'Total'], 'cost:TOTAL': ['money', 'Total'], 'TEMPO DIRIGINDO': ['time', 'Tempo'], 'VELOC. MÉDIA': ['speed', 'Média'], 'VELOC. MÁXIMA': ['speed', 'Máxima'], 'SUBIDA': ['climb', 'Subida'], 'PARADAS': ['stops', 'Paradas'], 'ACEL. / FREN. BRUSCAS': ['warn', 'Bruscas'], 'CONSUMO': ['bars', 'Consumo'], 'CONSUMO MÉDIO': ['bars', 'Média'], 'fuel:USADO': ['fuel', 'Usado'], 'ev:USADO': ['battery', 'Usado'], 'CONSUMIDO': ['fuel', 'Usado'], 'DA BATERIA': ['battery', 'Bateria'], 'ABASTECIDO': ['fuel', 'Abastecido'], '% ELÉTRICO': ['pie', 'Elétrico'], 'RECUPERADO': ['regen', 'Recuperado'], 'RECARREGADO': ['plug', 'Recarga'], 'ELÉTRICO': ['bolt', 'Elétrico'], 'COMBUSTÃO': ['fuel', 'Combustão'], 'COMBUSTÍVEL': ['fuel', 'Combustível'], 'ENERGIA': ['bolt', 'Energia'], 'POR KM': ['money', 'Por km'], 'POR TANQUE': ['fuel', 'Por tanque'], 'NO TANQUE': ['fuel', 'No tanque'], 'NO PAINEL': ['speed', 'No painel'], 'POR CARGA': ['plug', 'Por carga'], 'DESDE': ['day', 'Desde'], 'TANQUE CIDADE': ['fuel', 'Tanq. cidade'], 'TANQUE ESTRADA': ['fuel', 'Tanq. estrada'], 'CARGA CIDADE': ['plug', 'Carga cidade'], 'CARGA ESTRADA': ['plug', 'Carga estrada'] };
-    const ICONS = { bars: 'M3 13h3v8H3zm5-6h3v14H8zm5 9h3v5h-3zm5-13h3v18h-3z', battery: 'M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.34C7 21.4 7.6 22 8.33 22h7.34c.73 0 1.33-.6 1.33-1.33V5.33C17 4.6 16.4 4 15.67 4z', bolt: 'M7 2v11h3v9l7-12h-4l4-8z', climb: 'M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z', day: 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14z', dist: 'M19 15.18V7c0-2.21-1.79-4-4-4s-4 1.79-4 4v10c0 1.1-.9 2-2 2s-2-.9-2-2V8.82C8.16 8.4 9 7.3 9 6c0-1.66-1.34-3-3-3S3 4.34 3 6c0 1.3.84 2.4 2 2.82V17c0 2.21 1.79 4 4 4s4-1.79 4-4V7c0-1.1.9-2 2-2s2 .9 2 2v8.18A3 3 0 0 0 15 18c0 1.66 1.34 3 3 3s3-1.34 3-3c0-1.3-.84-2.4-2-2.82z', fuel: 'M19.77 7.23l.01-.01-3.72-3.72L15 4.56l2.11 2.11c-.94.36-1.61 1.26-1.61 2.33 0 1.38 1.12 2.5 2.5 2.5.36 0 .69-.08 1-.21v7.21c0 .55-.45 1-1 1s-1-.45-1-1V14c0-1.1-.9-2-2-2h-1V5c0-1.1-.9-2-2-2H6c-1.1 0-2 .9-2 2v16h10v-7.5h1.5v5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V9c0-.69-.28-1.32-.73-1.77zM12 10H6V5h6v5z', money: 'M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z', pie: 'M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2 0v9h9c-.47-4.74-4.26-8.53-9-9zm0 11v9c4.74-.47 8.53-4.26 9-9z', plug: 'M16 7V3h-2v4h-4V3H8v4c-1.1 0-2 .9-2 2v5.5L9.5 18v3h5v-3l3.5-3.5V9c0-1.1-.9-2-2-2z', regen: 'M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z', speed: 'M12 4a10 10 0 0 0-8.7 15h17.4A10 10 0 0 0 12 4zm0 2.2a7.8 7.8 0 0 1 7.5 10.3h-15A7.8 7.8 0 0 1 12 6.2zm4.5 2.5-5.4 3.9a1.8 1.8 0 1 0 2.3 2.3z', stops: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 14H9V8h2zm4 0h-2V8h2z', time: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 11H8v-2h3V6h2z', warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2zm0-4h-2v-4h2z' };
-    const k = String(r.k);
-    const hit = MAP[group + ':' + k] || MAP[k] || (k.indexOf('VS WLTP') === 0 ? ['pie', 'WLTP'] : null);
-    return Object.assign({}, r, { i: hit ? ICONS[hit[0]] : '', s: hit ? hit[1] : k });
+    return TripKit.statIcon(group, r);
   }
 
+  /** DADOS rows grouped for display (TripKit.statGroups). */
   _energyStatGroups(rows) {
-    const names = { trip: ['VIAGEM', 'trip'], fuel: ['COMBUSTÍVEL', 'fuel'], ev: ['ELÉTRICO', 'ev'], cost: ['CUSTO', 'cost'], guide: ['ANDROID AUTO', 'guide'], settings: ['AJUSTES', 'settings'], split: ['CIDADE E ESTRADA', 'split'] };
-    const out = [];
-    (rows || []).forEach((r) => {
-      const g = names[r.g] ? r.g : 'trip';
-      let last = out[out.length - 1];
-      if (!last || last.g !== g) {
-        last = { g: g, label: names[g][0], cls: names[g][1], bar: r.bar || '', rows: [] };
-        out.push(last);
-      }
-      last.rows.push(this._energyIconRow(last.cls, r));
-    });
-    return out;
+    return TripKit.statGroups(rows);
   }
 
   /**
@@ -49312,39 +49269,12 @@ class Component extends DCLogic {
    * Null without buckets: a trip or period recorded before they were.
    */
   _energySplit(city, road, units) {
-    if (!city || !road) return null;
-    const total = (Number(city.km) || 0) + (Number(road.km) || 0);
-    const figures = (name, b) => {
-      const km = Number(b.km) || 0;
-      const enough = km >= 2;
-      const evKm = Number(b.evKm) || 0;
-      const known = evKm + (Number(b.iceKm) || 0);
-      const fuelL = Number(b.fuelL) || 0;
-      const kmPerL = enough ? this._energyTripKmPerL({ km: km, evKm: evKm, fuelL: fuelL }) : NaN;
-      const kwh100 = enough ? ((Number(b.kwhOut) || 0) - (Number(b.kwhIn) || 0)) * 100 / km : NaN;
-      return {
-        name: name, km: km, fuelL: fuelL,
-        pct: total >= 0.1 ? Math.round(km * 100 / total) : NaN,
-        evPct: known >= 0.1 ? Math.round(evKm * 100 / known) : NaN,
-        enough: enough,
-        fuel: !enough ? 'poucos dados' : (isFinite(kmPerL) ? this._energyFuelText(kmPerL, units) + ' ' + this._energyFuelUnitLabel(units, true) : '—'),
-        ev: !enough ? 'poucos dados' : (isFinite(kwh100) ? this._energyEvText(kwh100, units) + ' ' + this._energyEvUnitLabel(units, true) : '—'),
-      };
-    };
-    const c = figures('CIDADE', city);
-    const r = figures('ESTRADA', road);
-    const cut = isFinite(c.pct) ? c.pct : 0;
-    let insight = '';
-    if (c.enough && r.enough && c.fuelL >= 0.05 && r.fuelL >= 0.05) {
-      const diff = (r.fuelL / r.km) / (c.fuelL / c.km) - 1;
-      if (Math.abs(diff) >= 0.08) {
-        insight = 'Combustível por km: ' + Math.round(Math.abs(diff) * 100) + '% ' + (diff < 0 ? 'menor' : 'maior') + ' na estrada que na cidade.';
-      }
-    }
-    return {
-      total: total, city: c, road: r, insight: insight,
-      bar: total >= 0.1 ? 'background:linear-gradient(90deg,#9ccc3d 0 ' + cut + '%,#f2994a ' + cut + '% 100%)' : 'background:rgba(255,255,255,.12)',
-    };
+    // The figures are TripKit.citySplit's, shared with the PC viewer; the units are this screen's.
+    return TripKit.citySplit(city, road, {
+      kmPerL: (x) => this._energyTripKmPerL(x),
+      fuel: (v) => this._energyFuelText(v, units) + ' ' + this._energyFuelUnitLabel(units, true),
+      ev: (v) => this._energyEvText(v, units) + ' ' + this._energyEvUnitLabel(units, true),
+    });
   }
 
   /** The shown trip's city / road share, and where the car is driving now (the recorder's call). */
@@ -50111,56 +50041,20 @@ class Component extends DCLogic {
     return view;
   }
 
-  /** VIAGENS → DADOS for one trip; repainted each second for the trip being recorded. */
+  /** VIAGENS → DADOS for one trip; repainted each second for the trip being recorded. The rows are TripKit.tripStats', shared with the PC viewer. */
   _energyTripStats(t, detail, units) {
-    if (!t) return [];
-    const dist = t.kmIntegrated != null ? t.kmIntegrated : t.km;
-    const avg = t.driveMs > 0 ? dist / (t.driveMs / 3600000) : NaN;
     const withUnit = (text, label) => (text === '—' ? '—' : text + ' ' + label);
-    const allStops = detail ? detail.stops || [] : [];
-    const refuelL = allStops.filter((sp) => sp.kind !== 'charge').reduce((a, sp) => a + (Number(sp.amount) || 0), 0);
-    const chargePct = allStops.filter((sp) => sp.kind === 'charge').reduce((a, sp) => a + (Number(sp.amount) || 0), 0);
-    // Grouped (owner, 2026-09-19): trip, then fuel | electric, then cost. The live
-    // repaint walks the rows by position, so the flat order IS the group order.
-    const cost = this._energyTripCost(t);
-    const money = (v) => this._energyMoney(v);
-    const rows = [
-      { g: 'trip', k: 'DISTÂNCIA', v: this._energyKm(t.km) },
-      { g: 'trip', k: 'TEMPO DIRIGINDO', v: this._energyDuration(t.driveMs) },
-      { g: 'trip', k: 'VELOC. MÉDIA', v: isFinite(avg) && avg > 0 ? Math.round(avg) + ' km/h' : '—' },
-      { g: 'trip', k: 'VELOC. MÁXIMA', v: t.maxKmh > 0 ? Math.round(t.maxKmh) + ' km/h' : '—' },
-      { g: 'trip', k: 'SUBIDA', v: isFinite(t.climbM) ? Math.round(t.climbM) + ' m' : '—' },
-      { g: 'trip', k: 'PARADAS', v: t.stops != null ? String(t.stops) : '—' },
-      { g: 'trip', k: 'ACEL. / FREN. BRUSCAS', v: (t.harshAccel || 0) + ' / ' + (t.harshBrake || 0) },
-      { g: 'fuel', k: 'CONSUMO', v: withUnit(this._energyFuelText(this._energyTripKmPerL(t), units), this._energyFuelUnitLabel(units, true)) },
-      { g: 'fuel', k: 'USADO', v: (!isFinite(t.fuelL) || t.fuelL < 0.05) ? '0 L' : t.fuelL.toFixed(2) + ' L' },
-    ].concat(refuelL > 0 ? [{ g: 'fuel', k: 'ABASTECIDO', v: refuelL.toFixed(1) + ' L' }] : []).concat([
-      { g: 'ev', k: 'CONSUMO', v: withUnit(this._energyEvText(t.kwhPer100Km, units), this._energyEvUnitLabel(units, true)) },
-      { g: 'ev', k: 'USADO', v: isFinite(t.kwhOut) ? Number(t.kwhOut).toFixed(2) + ' kWh' : '0 kWh' },
-      { g: 'ev', k: '% ELÉTRICO', v: this._energyPct(t.evShare) },
-      { g: 'ev', k: 'RECUPERADO', v: isFinite(t.kwhIn) ? Number(t.kwhIn).toFixed(2) + ' kWh' : '—' },
-    ]).concat(chargePct > 0 ? [{ g: 'ev', k: 'RECARREGADO', v: '+' + Math.round(chargePct) + '% de bateria' }] : [])
-      .concat(cost ? [
-        { g: 'cost', k: 'COMBUSTÍVEL', v: money(cost.fuel) },
-        { g: 'cost', k: 'ENERGIA', v: money(cost.ev) },
-        { g: 'cost', k: 'TOTAL', v: money(cost.total) },
-        { g: 'cost', k: 'POR KM', v: isFinite(cost.perKm) ? money(cost.perKm) + '/km' : '—' },
-      ] : [])
-      .concat(t.guided ? [
-        { g: 'guide', k: 'ANDROID AUTO', v: t.arrived ? 'Chegou ao destino' : 'Navegação encerrada antes' },
-        { g: 'guide', k: 'PLANEJADO', v: this._energyKm(t.plannedKm) + ' · ' + this._energyDuration((t.plannedS || 0) * 1000) },
-        { g: 'guide', k: 'GUIADO', v: this._energyKm(t.guidedKm) + ' · ' + this._energyDuration((t.guidedS || 0) * 1000) },
-      ] : [])
-      .concat(this._energySettingRows(detail ? detail.settingSegments : null, units));
-    // City and road last: a trip's own buckets live, the stored ones once saved.
-    const split = this._energySplit((detail && detail.city) || t.city, (detail && detail.road) || t.road, units);
-    if (split) {
-      [split.city, split.road].forEach((c) => {
-        rows.push({ g: 'split', bar: split.bar, k: c.name + (isFinite(c.pct) ? ' · ' + c.pct + '%' : ''), v: this._energyKm(c.km) + ' · ' + c.fuel });
-        rows.push({ g: 'split', bar: split.bar, k: c.name + ' ELÉTRICO', v: c.ev + (isFinite(c.evPct) ? ' · ' + c.evPct + '% EV' : '') });
-      });
-    }
-    return rows;
+    return TripKit.tripStats(t, detail, {
+      km: (v) => this._energyKm(v),
+      duration: (ms) => this._energyDuration(ms),
+      fuel: (x) => withUnit(this._energyFuelText(this._energyTripKmPerL(x), units), this._energyFuelUnitLabel(units, true)),
+      ev: (x) => withUnit(this._energyEvText(x.kwhPer100Km, units), this._energyEvUnitLabel(units, true)),
+      pct: (v) => this._energyPct(v),
+      money: (v) => this._energyMoney(v),
+      cost: (x) => this._energyTripCost(x),
+      settings: (segments) => this._energySettingRows(segments, units),
+      split: (city, road) => this._energySplit(city, road, units),
+    });
   }
 
   /**
@@ -50170,12 +50064,11 @@ class Component extends DCLogic {
    * recorded before settings were.
    */
   _energySettingRows(segments, units) {
-    return (segments || []).filter((g) => Number(g.km) >= 0.05).map((g) => {
-      const fuel = Number(g.fuelL) >= 0.05 && g.kmPerL != null && isFinite(g.kmPerL)
-        ? this._energyFuelText(Number(g.kmPerL), units) + ' ' + this._energyFuelUnitLabel(units, true) : '';
-      const ev = g.kwhPer100Km != null && isFinite(g.kwhPer100Km)
-        ? this._energyEvText(Number(g.kwhPer100Km), units) + ' ' + this._energyEvUnitLabel(units, true) : '';
-      return { g: 'settings', k: g.label, v: [this._energyKm(Number(g.km)), fuel, ev].filter(Boolean).join(' · ') };
+    // TripKit.settingRows, shared with the PC viewer; the units are this screen's.
+    return TripKit.settingRows(segments, {
+      km: (v) => this._energyKm(v),
+      fuel: (v) => this._energyFuelText(v, units) + ' ' + this._energyFuelUnitLabel(units, true),
+      ev: (v) => this._energyEvText(v, units) + ' ' + this._energyEvUnitLabel(units, true),
     });
   }
 

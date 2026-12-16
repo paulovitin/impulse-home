@@ -337,6 +337,8 @@ final class CameraRecorder {
                 break;
             }
         }
+        // A stick just in gets the trip viewer and the trips (UsbTripSite).
+        if (found != null && usb == null) UsbTripSite.soon(app);
         usb = found;
         usbLabel = label;
         if (found != null && prefs != null && !prefs.getBoolean(PREF_USB_SEEN, false)) {
@@ -656,20 +658,48 @@ final class CameraRecorder {
      */
     List<RecordingGroups.Clip> tripClips(long tripStart, long[] span) {
         List<RecordingGroups.Clip> out = new ArrayList<>();
-        List<RecordingGroups.Group> all = groups();
-        if (all.isEmpty()) return out;
-        long from = Long.MAX_VALUE;
-        for (RecordingGroups.Group g : all) from = Math.min(from, g.start());
-        List<TripMedia.Trip> spans = TripRecorder.get(app).tripSpans(Math.min(from, tripStart));
-        for (RecordingGroups.Group g : all) {
-            TripMedia.Trip t = TripMedia.tripFor(g.start(), g.end(), spans);
-            if (t == null || t.start != tripStart) continue;
+        join(tripStart, (t, g) -> {
+            if (t.start != tripStart) return;
             out.addAll(g.clips);
             span[0] = t.start;
             span[1] = t.end;
-        }
+        });
         out.sort((a, b) -> Long.compare(a.start, b.start));
         return out;
+    }
+
+    /** Every trip's clips, by trip start, oldest first: {@link #tripClips} for all trips at once (UsbTripSite). */
+    java.util.Map<Long, List<RecordingGroups.Clip>> clipsByTrip() {
+        java.util.Map<Long, List<RecordingGroups.Clip>> out = new java.util.TreeMap<>();
+        join(Long.MAX_VALUE, (t, g) -> {
+            List<RecordingGroups.Clip> clips = out.get(t.start);
+            if (clips == null) out.put(t.start, clips = new ArrayList<>());
+            clips.addAll(g.clips);
+        });
+        for (List<RecordingGroups.Clip> clips : out.values()) clips.sort((a, b) -> Long.compare(a.start, b.start));
+        return out;
+    }
+
+    private interface Joined {
+        void add(TripMedia.Trip trip, RecordingGroups.Group group);
+    }
+
+    /** Each recording with the trip it overlaps most (TripMedia); trips read from the oldest recording, or {@code fromMs} if older. */
+    private void join(long fromMs, Joined each) {
+        List<RecordingGroups.Group> all = groups();
+        if (all.isEmpty()) return;
+        long from = fromMs;
+        for (RecordingGroups.Group g : all) from = Math.min(from, g.start());
+        List<TripMedia.Trip> spans = TripRecorder.get(app).tripSpans(from);
+        for (RecordingGroups.Group g : all) {
+            TripMedia.Trip t = TripMedia.tripFor(g.start(), g.end(), spans);
+            if (t != null) each.add(t, g);
+        }
+    }
+
+    /** The recordings' folder on the USB stick, or null with no stick in. */
+    File usbDir() {
+        return usb;
     }
 
     boolean recording() {

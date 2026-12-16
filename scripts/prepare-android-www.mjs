@@ -9,6 +9,7 @@ import esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildTripViewer } from './build-trip-viewer.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(root, 'app', 'build', 'generated', 'viewerSource');
@@ -57,6 +58,9 @@ const transformed = await esbuild.transform(originalScript, {
 });
 html = html.slice(0, scriptStart) + '\n' + transformed.code + html.slice(end);
 fs.writeFileSync(path.join(outDir, 'index.html'), html);
+
+// The trip viewer the car writes to a USB stick (UsbTripSite): one file, for a PC's browser, not downleveled.
+fs.writeFileSync(path.join(outDir, 'trip-viewer.html'), buildTripViewer());
 
 for (const name of ['telemetryClient.js', 'appLauncherClient.js', 'tripKit.js']) {
   fs.copyFileSync(path.join(root, name), path.join(outDir, name));

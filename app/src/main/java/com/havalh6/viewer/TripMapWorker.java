@@ -107,15 +107,15 @@ final class TripMapWorker {
             }
             if (trip.needPlaces) {
                 if (Double.isNaN(trip.startLat) || Double.isNaN(trip.endLat)) {
-                    store.setTripPlaces(trip.startMs, "", "");
+                    store.setTripPlaces(trip.startMs, "", "", "", "");
                     continue;
                 }
                 ReverseGeocoder.Place start = ReverseGeocoder.lookup(trip.startLat, trip.startLon);
                 if (start == null) return;
                 ReverseGeocoder.Place end = ReverseGeocoder.lookup(trip.endLat, trip.endLon);
                 if (end == null) return;
-                store.setTripPlaces(trip.startMs, start.label(), end.label());
-                Log.w(TAG, "trip places " + trip.startMs + ": " + start.label() + " -> " + end.label());
+                store.setTripPlaces(trip.startMs, start.label(), end.label(), start.city, end.city);
+                Log.w(TAG, "trip places " + trip.startMs + ": " + start.label() + " -> " + end.label() + " (" + start.city + ")");
             }
         }
     }

@@ -32,7 +32,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
     static final int DETAIL_TRIPS = 30;
     private static final String DB_NAME = "trips.db";
     static final int ROUTE_POINTS = 300;
-    private static final int DB_VERSION = 8;
+    private static final int DB_VERSION = 9;
 
     TripStore(Context context) {
         this(context, DB_NAME);
@@ -58,7 +58,8 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 + "map_attempts INTEGER NOT NULL DEFAULT 0,"
                 + "guided INTEGER NOT NULL DEFAULT 0, arrived INTEGER NOT NULL DEFAULT 0,"
                 + "planned_km REAL, planned_s INTEGER, guided_km REAL, guided_s INTEGER,"
-                + "route TEXT, snapshot_view TEXT, soc_start REAL, soc_end REAL)");
+                + "route TEXT, snapshot_view TEXT, soc_start REAL, soc_end REAL,"
+                + "start_city TEXT, end_city TEXT)");
         db.execSQL("CREATE INDEX trips_day ON trips(day)");
         db.execSQL("CREATE TABLE trip_points ("
                 + "start_ms INTEGER NOT NULL, t INTEGER NOT NULL,"
@@ -225,6 +226,12 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         }
         if (oldVersion < 8) {
             createVideo(db);
+        }
+        if (oldVersion < 9) {
+            // The town of each end, beside its neighbourhood: NULL until TripMapWorker names it
+            // again, so trips named before this get theirs too.
+            db.execSQL("ALTER TABLE trips ADD COLUMN start_city TEXT");
+            db.execSQL("ALTER TABLE trips ADD COLUMN end_city TEXT");
         }
     }
 
@@ -520,7 +527,10 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
 
     // ── Map snapshot and place names (TripMapWorker) ─────────────────────────
 
-    /** A closed trip still missing its map snapshot (NULL path) or its place names (NULL start_place). */
+    /**
+     * A closed trip still missing its map snapshot (NULL path) or its place names: none yet (NULL
+     * start_place), or named before the town was kept (NULL start_city; "" means tried, nothing).
+     */
     static final class PendingMap {
         final long startMs;
         final boolean needMap;
@@ -542,11 +552,13 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         }
     }
 
+    private static final String NEED_PLACES = "(start_place IS NULL OR (start_city IS NULL AND start_place != ''))";
+
     List<PendingMap> pendingMaps(int maxAttempts, int limit) {
         java.util.ArrayList<PendingMap> out = new java.util.ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT start_ms, snapshot_path IS NULL, start_place IS NULL, start_lat, start_lon, end_lat, end_lon"
-                        + " FROM trips WHERE (snapshot_path IS NULL OR start_place IS NULL) AND map_attempts < ?"
+                "SELECT start_ms, snapshot_path IS NULL, " + NEED_PLACES + ", start_lat, start_lon, end_lat, end_lon"
+                        + " FROM trips WHERE (snapshot_path IS NULL OR " + NEED_PLACES + ") AND map_attempts < ?"
                         + " ORDER BY start_ms DESC LIMIT ?",
                 new String[]{String.valueOf(maxAttempts), String.valueOf(limit)})) {
             while (c.moveToNext()) {
@@ -586,10 +598,13 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         getWritableDatabase().update("trips", v, "start_ms = ?", new String[]{String.valueOf(startMs)});
     }
 
-    void setTripPlaces(long startMs, String start, String end) {
+    /** Each end's name (the neighbourhood, else the town) and its town; "" for none. */
+    void setTripPlaces(long startMs, String start, String end, String startCity, String endCity) {
         ContentValues v = new ContentValues();
         v.put("start_place", start);
         v.put("end_place", end);
+        v.put("start_city", startCity);
+        v.put("end_city", endCity);
         getWritableDatabase().update("trips", v, "start_ms = ?", new String[]{String.valueOf(startMs)});
     }
 
@@ -1055,6 +1070,8 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 JSONObject trip = tripWithRoute(startMs, true);
                 if (trip == null) continue;
                 putSettings(trip);
+                // "stops" becomes the refuels and charges; the count of halts keeps its own name.
+                trip.put("stopCount", trip.optLong("stops", 0));
                 JSONArray stops = stopsArray(startMs);
                 trip.put("stops", stops);
                 String head = trip.toString();
@@ -1313,7 +1330,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 "harsh_brake", "detail_kept", "guided", "arrived", "planned_s", "guided_s"}) {
             o.put(camel(col), c.getLong(c.getColumnIndexOrThrow(col)));
         }
-        for (String col : new String[]{"start_place", "end_place", "snapshot_path", "snapshot_view"}) {
+        for (String col : new String[]{"start_place", "end_place", "start_city", "end_city", "snapshot_path", "snapshot_view"}) {
             String v = c.getString(c.getColumnIndexOrThrow(col));
             o.put(camel(col), v == null ? JSONObject.NULL : v);
         }

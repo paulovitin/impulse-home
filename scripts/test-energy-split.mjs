@@ -1,8 +1,8 @@
 /*
  * Behavioural test for the city / road screens' pure logic (index.html):
- * _energySplit, _energySpeedBars, and the "road" mode of _energyRouteSegments
- * and _energyGraph. Lift the methods out, run fixtures, then prove every mutant
- * is caught. The class itself is the recorder's (RoadClassifier, JVM-tested).
+ * _energySplit (its figures are TripKit.citySplit, shared with the PC trip viewer),
+ * _energySpeedBars, and the "road" mode of _energyRouteSegments and _energyGraph.
+ * Lift the methods out, run fixtures, then prove every mutant, in either file, is caught. The class itself is the recorder's (RoadClassifier, JVM-tested).
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const SOURCE = readFileSync(resolve(root, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+const KIT = readFileSync(resolve(root, 'tripKit.js'), 'utf8').replace(/\r\n/g, '\n');
 
 function methodText(html, name) {
   const start = html.indexOf(`  ${name}(`);
@@ -24,7 +25,10 @@ function methodText(html, name) {
   throw new Error(`unterminated ${name}()`);
 }
 
-function load(html) {
+function load(html, kit = KIT) {
+  const w = {};
+  // eslint-disable-next-line no-new-func
+  new Function('window', 'module', 'self', kit)(w);
   const self = {
     _energyTripKmPerL: (t) => (t.fuelL >= 0.05 ? t.km / t.fuelL : NaN),
     _energyFuelText: (v) => v.toFixed(1),
@@ -34,7 +38,7 @@ function load(html) {
   };
   for (const name of ['_energySplit', '_energySpeedBars', '_energyRouteSegments', '_energyGraph', '_energyViaFields']) {
     // eslint-disable-next-line no-new-func
-    self[name] = new Function(`return function ${methodText(html, name)}`)();
+    self[name] = new Function('TripKit', `return function ${methodText(html, name)}`)(w.TripKit);
   }
   return self;
 }
@@ -109,15 +113,15 @@ const MUTANTS = {
   'chip while standing': ["roadChipClass: now === 'road' || now === 'city' ? '' : 'off',", "roadChipClass: '',"],
   'a missing split reads as all road': ['splitCityPct: has ? split.city.pct : -1,', 'splitCityPct: has ? split.city.pct : 0,'],
   'share of the wrong class': ["background:linear-gradient(90deg,#9ccc3d 0 ' + cut", "background:linear-gradient(90deg,#9ccc3d 0 ' + 50"],
-  'economy from any distance': ['const enough = km >= 2;', 'const enough = km > 0;'],
+  'economy from any distance': ['var enough = km >= 2;', 'var enough = km > 0;'],
   'insight for any difference': ['Math.abs(diff) >= 0.08', 'Math.abs(diff) >= 0'],
   'speed bars from any distance': ['if (km < 2) return NaN;', 'if (km <= 0) return NaN;'],
   'unknown class painted as city': ["band = (p) => (p[8] == null ? 'none'", "band = (p) => (p[8] == null ? 'b1'"],
   'whole graph shaded': ["if (metric !== 'road') area += under(run);", 'area += under(run);'],
 };
 
-const failures = (html) => Object.entries(SCENARIOS).filter(([, run]) => {
-  try { run(load(html)); return false; } catch { return true; }
+const failures = (html, kit) => Object.entries(SCENARIOS).filter(([, run]) => {
+  try { run(load(html, kit)); return false; } catch { return true; }
 });
 
 for (const [name, run] of Object.entries(SCENARIOS)) {
@@ -125,7 +129,9 @@ for (const [name, run] of Object.entries(SCENARIOS)) {
   console.log(`ok  ${name}`);
 }
 for (const [name, [from, to]] of Object.entries(MUTANTS)) {
-  assert.ok(SOURCE.includes(from), `mutant "${name}" no longer applies`);
-  assert.ok(failures(SOURCE.replace(from, to)).length > 0, `mutant "${name}" survived`);
+  const inKit = KIT.includes(from);
+  assert.ok(inKit || SOURCE.includes(from), `mutant "${name}" no longer applies`);
+  const left = failures(inKit ? SOURCE : SOURCE.replace(from, to), inKit ? KIT.replace(from, to) : KIT);
+  assert.ok(left.length > 0, `mutant "${name}" survived`);
   console.log(`ok  caught: ${name}`);
 }

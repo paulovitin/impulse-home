@@ -1,0 +1,151 @@
+# Trip viewer (PC)
+
+Status: **built, first version (owner, 2026-12-15; DADOS, Histórico and on-video controls 2026-12-16).** Tested in Chrome on Windows with trip videos
+from the cloud copy and a USB layout written by hand. The car side is tested by JVM tests only:
+not yet written by the car to a real stick.
+
+One HTML file that shows, on a PC, what the car's trip manager shows: the trip list, a trip's
+consumption page with the car's DADOS, HISTÓRICO, and the trip player with its video, chart,
+panel and map. It needs no server and
+no account: it opens from the disk, and nothing it reads leaves the browser.
+
+## Where it runs
+
+| From | How | Works |
+|---|---|---|
+| USB stick | Double click `Impulse Viagens.html` in `Android/data/com.havalh6.viewer/files/recordings/` | Everything, offline (the map's streets need the internet) |
+| Drive or Dropbox, synced to the PC by the provider's desktop app | Open the page, then **Abrir pasta** on the Impulse folder, or drag the videos in | Everything the videos carry |
+| The provider's website, or a phone | | No: neither runs a page from a file. Phones need the hosted page of the plan (trips-and-recordings, step 12) |
+
+A page opened from the disk may load scripts beside it but may not read files, so everything the
+car writes for it is a script. Files the driver picks or drops are read in the browser.
+
+Video plays where the browser can decode it. The car records HEVC (H.265) by default: Chrome and Edge
+play it with hardware decoding (most PCs since about 2016), Firefox does not. The page says so when a
+video does not open.
+
+## What it reads
+
+- **`viagens.js`** (the car, on the stick): `window.IMPULSE_TRIPS` is the whole `impulse-trips`
+  export (EXPORTAR's `.json`: every trip, its route, the samples of the last 30, its stops);
+  `window.IMPULSE_VIDEOS` maps a trip's start to its data file.
+- **`dados/viagem-<start>.js`** (the car, one per trip with video on the stick): calls
+  `window.IMPULSE_TRIP_VIDEO(doc)` with the same document as an MP4's trip box (below), unzipped,
+  with `tripStart` and each clip's `file` (its path beside the page) added. Beside a cloud folder's
+  MP4s a clip's `file` is the MP4 and its `off` (ms) where the clip starts in it (the box's `atMs`);
+  a stick's clip is a file of its own and has none. Tried by hand: the page, `viagens.js` and the
+  data files written beside a synced Drive folder's MP4s open and play from there with nothing picked.
+- **A trip's MP4** (the cloud copy, `viagem-*.mp4`): its trailing `uuid` box (TripMp4,
+  TripExportSite), gzipped JSON `{format: "impulse-trip-video", version, part, parts, clips: [{start,
+  atMs, ms, tlm}], trip}`, where `trip` is that trip's export. The page reads only the box headers
+  and the box, so a 700 MB file opens at once.
+- **An export's `.json`**: trips without video.
+
+The same trip from several sources is one trip: the copy with the most samples wins.
+
+## The pages
+
+- **Viagens**: totals (trips, km, time, litres, electric share, how many with video), Todas or Com
+  vídeo, and the trips by day (Hoje, Ontem, then the date; each day with its trips and km). A row
+  has the route as a small drawing (an SVG from the route itself, no tiles, so a long list costs
+  nothing: open dot the start, filled dot the end), the times, the places (one place and "ida e
+  volta" when the trip came back), km, time, consumption (km/L, or kWh/100 km for an electric
+  trip), electric share and a video mark. Rows are links: they open in a new tab too. The
+  drawing carries the town (`startCity`, or "A → B" when the trip changed towns), kept by the
+  car since TripStore v9: older trips get theirs when the car looks them up again, so a video
+  sent to the cloud before that has none.
+- **A trip**: the town, day, times and odometer under the title; four figures (distance, time with the
+  time moving, fuel with km/L and L/100 km, electric share with kWh and kWh/100 km) from
+  `TripKit.kpis`; the route on the map coloured by Velocidade, Elétrico, Combustível or Altitude
+  (`TripKit.routeSegments`, ENERGIA's bands); the chart over time (`TripKit.energyChart`, ENERGIA's
+  lines, with Estrada as a shade), whose cursor shows the time and the values there and moves the
+  car on the map; refuels and charges. Below, **Dados da viagem**: the car's VIAGENS → DADOS
+  (VIAGEM, COMBUSTÍVEL, ELÉTRICO, ANDROID AUTO, AJUSTES, CIDADE E ESTRADA), the same rows, groups
+  and icons, with pt-BR decimals. No CUSTO: the export carries no prices. PARADAS needs the
+  export's `stopCount` (below), so a video sent before it shows "—".
+- **Histórico**: the car's HISTÓRICO over the trips opened here. 7 dias, 30 dias (a bar a day), 12
+  meses, Tudo (a bar a month), each bar electric km over combustion km; the change against the
+  period before (distance, km/L, kWh/100 km); then DISTÂNCIA (total, electric with its share,
+  combustion, time, a day or a month, average speed, or since when), COMBUSTÍVEL (average,
+  used, refuelled from the stops) and ELÉTRICO (average, from the battery, recovered with its
+  share, recharged). Not what only the car knows: the tank and panel readings, prices, WLTP.
+  Electric km is capped at each trip's km, as the integration can edge past the odometer.
+- **The player**: the trip on one timeline, as on the car. The clips play back to back (a cloud
+  MP4's clips are one file, a stick's are one file each); between them the trip's samples go on
+  without video. The panel (speed, gear, power mode, consumption now, battery and tank, lamps, blind
+  spot, temperatures, 12 V), the chart with the car's chips (`TripKit.CHART_LINES`, the scrubber
+  too), and the map with the route coloured by the first chip and the car on it (a click goes to
+  that moment). The controls are on the picture, as in a video player: a big play button while
+  paused, a scrubber with the video stretches marked, then −10 s, play, +10 s, the time, 1× to
+  8× and fullscreen; they hide 2.5 s into playback and come back on the mouse or a key. A click
+  on the picture plays or pauses, a double click goes fullscreen. Keys: Space, the arrows (10 s), F.
+
+## Layout
+
+One spacing (`--gap`, `--pad`) for every page, so cards, map, chart and video share their edges,
+and the pages take the window's width (up to 2400 px; the list 1800 px).
+
+| Width | List | Trip | Player |
+|---|---|---|---|
+| 1280 px and up | Totals and filters in a sticky column beside the trips | Title, figures, map and chart fill the first screen, map and chart side by side and the same height; the cards below on 4 columns (2 under 1400 px), VIAGEM and CIDADE E ESTRADA across two | From 1100 px: video and panel on top, chart and map below, fitting the window; the panel takes the video's height (the trip's totals at its foot) and scrolls inside if need be; on a very wide window the video stops at a height that leaves the chart 240 px |
+| Under 1200 px | Totals across the top | One column: map, then chart | Under 1100 px: one column, video, panel, chart, map |
+| Phone (under 600 px) | A trip on two lines: time and km, then the places and the video mark | Figures 2 by 2, cards in one column | Smaller controls on the picture |
+
+Checked headless at 390×844, 820×1180, 1280×720, 1366×768, 1920×1080 and 2560×1080: on the
+desktop sizes the player's and the trip page's edges meet to the pixel and the player has no scroll.
+
+## Shared with the car
+
+The page is built on `tripKit.js`, as the car's screens are: the trip model, KPIs, route bands,
+the chart and its lines, and the player's panel rules. Moved there for this page, and read by the
+car's player too: `PLAYER_LAMPS` and `PLAYER_ICONS` (the panel's lamp and gauge icons, one SVG
+source), `gearLabel`, `flowLabel`, `lampOn` and `playerKw` (battery kW from the pack's
+current and voltage, with the trip's own kW between clips). `addTlm` and `addTripPoints` are the
+web twins of `RecordingTelemetry.addClip` and `addTripPoints`: same shift, end, skips and gaps.
+
+VIAGENS → DADOS moved there as well: `tripStats` (the rows, in the car's group order, formatted by
+the caller: the car passes its units, the page pt-BR decimals through `fixed`), `settingRows`
+(AJUSTES), `citySplit` (CIDADE E ESTRADA), `statGroups`, `statIcon` and `STAT_ICONS` (the
+captions and icons). The car's `_energyTripStats`, `_energySettingRows`, `_energySplit`,
+`_energyIconRow` and `_energyStatGroups` call them, so a row changed for one changes for both.
+
+The export (`TripStore.exportTrips`) replaces a trip's `stops` count with its refuels and charges;
+since this page it also keeps the count as `stopCount`.
+
+The map is MapLibre with OpenFreeMap's streets under the route, as the car's player; the plain
+background shows first and stays offline. Its setup is the page's own: the car's lives in
+`index.html` (`_tripMapNew`).
+
+## On the car (`UsbTripSite`)
+
+- With a stick in, a minute after each trip is saved and when a stick comes in, on its own
+  low-priority thread: the page (from the APK, `www/trip-viewer.html`, rewritten only when it
+  changed), `viagens.js` (the whole export, a few MB with the last 30 trips' samples), and the data
+  file of each trip whose clips are on the stick (written once; again only when a clip changed).
+  Clips left in the car's memory cannot play from the stick, so they do not count.
+- Each file is written aside and then put in place: a car switched off midway leaves the last one.
+  A trip whose video is gone loses its data file.
+- Not measured on the car yet: the export of every trip runs for each saved trip. It is the same work
+  as EXPORTAR, at the lowest priority, while the car is parked.
+
+## Build
+
+`trip-viewer/viagens.html` is the source; opened from the repository it loads MapLibre and
+`tripKit.js` from there. `scripts/build-trip-viewer.mjs` inlines the tags marked `data-inline` into
+one file (about 0.9 MB, mostly MapLibre): `build/trip-viewer/Impulse Viagens.html` by hand, and
+`prepare-android-www.mjs` puts it in the APK. Not downleveled: it runs on a PC's browser.
+
+Tests: `scripts/test-trip-viewer.mjs` (the telemetry readers, the shared panel rules, the trip
+figures and their icons and that the car reads them, the history sums, the build, the MP4 box read
+by the page's own code), `scripts/test-energy-split.mjs` (the city and road split, now in the kit),
+`UsbTripSiteTest` (the files on the stick, and an MP4's box keeping its bytes) and
+`TripPlacesTest` (the towns, and `stopCount` beside the stops in the export).
+
+## Not yet
+
+- The cloud folder gets the videos only: the page is not copied there yet, so it is opened from the
+  stick or a downloaded copy. Next: `CloudCopy` puts the page, `viagens.js` and the data files
+  beside the videos, the stick's layout with each clip's `file` the MP4's name, so a double click in
+  the synced folder opens everything.
+- Phones: the hosted page (trips-and-recordings, step 12).
+- Brake and turn marks on the player's chart (`RecordingTelemetry.events` has no web twin yet).
