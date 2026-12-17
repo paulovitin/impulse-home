@@ -1,29 +1,16 @@
 package com.havalh6.viewer;
 
-import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
-import android.graphics.Canvas;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
-import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Rect;
-import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** The range instruments shared by the compact and expanded focused surfaces. */
+/** Autonomia focused: the board widget's instruments at popup scale, the forecast beside them when expanded. */
 final class NativePanelRangePopup {
     private NativePanelRangePopup() {}
 
@@ -60,32 +47,31 @@ final class NativePanelRangePopup {
         unitSize.leftMargin = ui.dp(8);
         main.addView(unit, unitSize);
 
-        LinearLayout aux = new LinearLayout(ui.context);
-        aux.setGravity(Gravity.CENTER_VERTICAL);
-        aux.setPadding(ui.dp(10), 0, ui.dp(10), 0);
-        LinearLayout.LayoutParams auxSize = new LinearLayout.LayoutParams(-2, ui.dp(24));
-        auxSize.bottomMargin = ui.dp(6);
-        head.addView(aux, auxSize);
-        BatteryIcon icon = new BatteryIcon(ui);
-        aux.addView(icon, new LinearLayout.LayoutParams(ui.dp(21), ui.dp(13)));
-        TextView auxiliary = p.text("", 11, false);
-        auxiliary.setPadding(ui.dp(6), 0, 0, 0);
-        aux.addView(auxiliary);
+        // The pill, the split bar and the blocks are the board widget's, at the popup's scale.
+        NativePanelRangeWidget.Spec spec = NativePanelRangeWidget.Spec.popup();
+        NativePanelRangeWidget.Aux aux = new NativePanelRangeWidget.Aux(p, spec);
+        aux.root.setTag("range:aux");
+        LinearLayout.LayoutParams auxSize = new LinearLayout.LayoutParams(-2, -2);
+        auxSize.bottomMargin = ui.dp(8);
+        head.addView(aux.root, auxSize);
         View firstRule = divider(ui, instruments, 7);
 
-        Band battery = new Band(ui, true);
-        battery.setTag("range:battery");
-        add(instruments, battery, 76, 16, ui);
-        Band fuel = new Band(ui, false);
-        fuel.setTag("range:fuel");
-        add(instruments, fuel, 76, 29, ui);
+        NativePanelRangeWidget.SplitBar split = new NativePanelRangeWidget.SplitBar(ui);
+        split.setTag("range:split");
+        add(instruments, split, 10, 12, ui);
+        LinearLayout plates = new LinearLayout(ui.context);
+        plates.setBaselineAligned(false);
+        add(instruments, plates, 160, 12, ui);
+        NativePanelRangeWidget.Plate battery = new NativePanelRangeWidget.Plate(p, plates, spec, true,
+                NativePanelRangeWidgetLayout.TALL, "range:battery");
+        NativePanelRangeWidget.Plate fuel = new NativePanelRangeWidget.Plate(p, plates, spec, false,
+                NativePanelRangeWidgetLayout.TALL, "range:fuel");
         View secondRule = divider(ui, instruments, 16);
 
         LinearLayout footer = row(ui, instruments, 5);
         footer.setBaselineAligned(false);
         footer.setGravity(Gravity.CENTER_VERTICAL);
-        Distribution distribution = new Distribution(ui);
-        footer.addView(distribution, new LinearLayout.LayoutParams(0, -2, 1));
+        footer.addView(new View(ui.context), new LinearLayout.LayoutParams(0, 1, 1));
         Switch history = new Switch(ui.context);
         history.setText("Histórico de consumo");
         history.setTextSize(11);
@@ -114,7 +100,7 @@ final class NativePanelRangePopup {
         p.body.addView(settings, new LinearLayout.LayoutParams(-1, -2));
 
         p.bind(new Runnable() {
-            private int outline, accent, auxColor;
+            private int outline, accent;
             private NativePanelRange.ForecastSection forecast;
             @Override public void run() {
                 boolean expanded = workspace.syncExpanded();
@@ -138,17 +124,10 @@ final class NativePanelRangePopup {
                         : "AUTONOMIA TOTAL");
                 ui.text(distance, s.distance(s.total));
                 ui.text(unit, Double.isFinite(s.total) ? s.unit : "");
-                ui.text(auxiliary, "12 V  " + s.auxText());
-                int color = auxiliaryColor(ui, s.auxState());
-                if (auxColor != color) {
-                    auxColor = color;
-                    aux.setBackground(ui.box((color & 0x00ffffff) | 0x15000000, color, 12));
-                }
-                if (auxiliary.getCurrentTextColor() != color) auxiliary.setTextColor(color);
-                icon.update(s.auxSoc, color, "charging".equals(s.auxState()));
+                aux.update(s);
+                split.update(s);
                 battery.update(s);
                 fuel.update(s);
-                distribution.update(s);
                 badge(p, s);
                 if (expanded) {
                     if (forecast == null) forecast = new NativePanelRange.ForecastSection(p, forecastRoot);
@@ -188,40 +167,6 @@ final class NativePanelRangePopup {
             case "low": return ui.night() ? 0xfff2994a : 0xff9b4a17;
             case "critical": return ui.night() ? 0xffff8391 : 0xffa72831;
             default: return ui.muted();
-        }
-    }
-
-    /** Styled percentages shared by the tall dashboard widget and the focused card. */
-    static final class Distribution extends TextView {
-        private final NativePanels ui;
-        private double lastElectric, lastFuel;
-
-        Distribution(NativePanels ui) {
-            super(ui.context);
-            this.ui = ui;
-            setTextSize(13.5f);
-            setTypeface(Typeface.DEFAULT_BOLD);
-            setIncludeFontPadding(false);
-            setLetterSpacing(.05f);
-            setAlpha(.92f);
-        }
-
-        void update(NativePanelRange.Snapshot s) {
-            double electric = NativePanelRangeModel.round(NativePanelRangeModel.share(s.ev, s.total));
-            double fuel = Double.isFinite(electric) && Double.isFinite(s.fuel) ? 100 - electric
-                    : NativePanelRangeModel.round(NativePanelRangeModel.share(s.fuel, s.total));
-            if (length() > 0 && Double.compare(lastElectric, electric) == 0 && Double.compare(lastFuel, fuel) == 0
-                    && getCurrentTextColor() == ui.ink()) return;
-            lastElectric = electric;
-            lastFuel = fuel;
-            setTextColor(ui.ink());
-            SpannableStringBuilder line = new SpannableStringBuilder("DISTRIBUIÇÃO: ");
-            line.append(NativePanelData.limit(electric, 0, "%"),
-                    new ForegroundColorSpan(NativePanelRangeWidget.electricInk(ui)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            line.append(" BATERIA · ");
-            line.append(NativePanelData.limit(fuel, 0, "%"),
-                    new ForegroundColorSpan(ui.night() ? 0xfff2994a : 0xffc2410c), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            setText(line.append(" COMBUSTÍVEL"));
         }
     }
 
@@ -323,262 +268,6 @@ final class NativePanelRangePopup {
                 forecastLayout.topMargin = beside ? 0 : ui.dp(12);
             }
             super.onMeasure(widthSpec, heightSpec);
-        }
-    }
-
-    static final class BatteryIcon extends View {
-        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF shell = new RectF(1, 2, 19, 12);
-        private float fill;
-        private int color;
-
-        BatteryIcon(NativePanels ui) {
-            super(ui.context);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-
-        void update(double value, int tint, boolean charging) {
-            float next = NativePanelRangeModel.auxiliaryFill(value, charging);
-            if (color == tint && fill == next) return;
-            color = tint;
-            fill = next;
-            invalidate();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            int save = canvas.save();
-            canvas.scale(getWidth() / 22f, getHeight() / 13f);
-            ink.setColor(color);
-            ink.setStyle(Paint.Style.STROKE);
-            ink.setStrokeWidth(1.3f);
-            canvas.drawRoundRect(shell, 2, 2, ink);
-            ink.setStyle(Paint.Style.FILL);
-            canvas.drawRoundRect(3.5f, .5f, 7, 2, .5f, .5f, ink);
-            canvas.drawRoundRect(13, .5f, 16.5f, 2, .5f, .5f, ink);
-            ink.setAlpha(204);
-            if (fill > 0) canvas.drawRoundRect(3, 4, 3 + 13 * fill, 10, 1, 1, ink);
-            canvas.restoreToCount(save);
-        }
-    }
-
-    static final class Band extends View {
-        private final NativePanels ui;
-        private final boolean electric, popup, showsCapacity;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rect = new RectF();
-        private final RectF arc = new RectF();
-        private final Path clip = new Path();
-        private final Matrix gradient = new Matrix();
-        private final Typeface bold = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-        private final float titleSize, detailSize, percentSize, unitSize, amountSize;
-        private final String name;
-        private String percent = "", capacity = "", average = "", distance = "", unit = "";
-        private Shader tint;
-        private int text, focusColor, outline;
-        private float fill, target = -1;
-        private boolean gauge;
-        private ValueAnimator animator;
-
-        Band(NativePanels ui, boolean electric) {
-            this(ui, electric, true, true);
-        }
-
-        Band(NativePanels ui, boolean electric, boolean popup, boolean showsCapacity) {
-            super(ui.context);
-            this.ui = ui;
-            this.electric = electric;
-            this.popup = popup;
-            this.showsCapacity = showsCapacity;
-            name = electric ? "BATERIA" : "COMBUSTÍVEL";
-            titleSize = sp(popup || showsCapacity ? 16 : 14);
-            detailSize = sp(popup || showsCapacity ? 13 : 11);
-            percentSize = sp(popup || showsCapacity ? 32 : 26);
-            unitSize = sp(popup || showsCapacity ? 14 : 11);
-            amountSize = sp(popup || showsCapacity ? 36 : 29);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-        }
-
-        private float sp(int size) { return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, getResources().getDisplayMetrics()); }
-
-        void update(NativePanelRange.Snapshot s) {
-            double level = electric ? s.soc : s.level;
-            double range = electric ? s.ev : s.fuel;
-            float next = Double.isFinite(level) ? (float) level / 100 : 0;
-            String nextPercent = NativePanelData.limit(level, 0, "%"), nextCapacity = showsCapacity ? s.resource(electric) : "";
-            String nextAverage = popup || showsCapacity && s.history ? "MÉDIA: " + s.efficiency(ui, electric) : "";
-            String nextDistance = s.distance(range);
-            String nextUnit = Double.isFinite(range) ? s.unit : "";
-            int nextText = ui.ink(), nextOutline = ui.outline();
-            int nextFocus = electric ? popup ? ui.accent() : NativePanelRangeWidget.electricInk(ui)
-                    : ui.night() ? 0xfff2994a : 0xffa34515;
-            boolean nextGauge = !popup && s.gauge;
-            boolean changed = !nextPercent.equals(percent) || !nextCapacity.equals(capacity) || !nextAverage.equals(average)
-                    || !nextDistance.equals(distance) || !nextUnit.equals(unit);
-            if (!changed && target == next && text == nextText && outline == nextOutline
-                    && focusColor == nextFocus && gauge == nextGauge) return;
-            percent = nextPercent;
-            capacity = nextCapacity;
-            average = nextAverage;
-            distance = nextDistance;
-            unit = nextUnit;
-            text = nextText;
-            outline = nextOutline;
-            focusColor = nextFocus;
-            gauge = nextGauge;
-            String description = NativePanelGlance.joined(name, percent, capacity, average, s.distanceWithUnit(range, ""), gauge ? "Medidor" : "");
-            if (!description.contentEquals(getContentDescription() == null ? "" : getContentDescription())) setContentDescription(description);
-            if (target != next) setFill(next);
-            invalidate();
-        }
-
-        private void setFill(float next) {
-            if (animator != null) animator.cancel();
-            boolean animate = target >= 0 && isAttachedToWindow() && isShown() && hasWindowFocus()
-                    && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
-            target = next;
-            if (!animate) {
-                fill = next;
-                return;
-            }
-            animator = ValueAnimator.ofFloat(fill, target);
-            animator.setDuration(350);
-            animator.addUpdateListener(frame -> {
-                fill = (float) frame.getAnimatedValue();
-                invalidate();
-            });
-            animator.start();
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            if (animator != null) {
-                animator.cancel();
-                animator = null;
-            }
-            fill = Math.max(0, target);
-            super.onDetachedFromWindow();
-        }
-
-        @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-            float halfStroke = ui.dp(1) / 2f;
-            rect.set(halfStroke, halfStroke, w - halfStroke, h - halfStroke);
-            clip.rewind();
-            clip.addRoundRect(rect, ui.dp(14), ui.dp(14), Path.Direction.CW);
-            tint = new LinearGradient(0, 0, Math.max(1, w), 0, electric ? 0xff016b77 : 0xffb85210,
-                    electric ? 0xff00b4d8 : 0xfff2994a, Shader.TileMode.CLAMP);
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            if (rect.isEmpty()) return;
-            float endOfFill = rect.left + (gauge ? 0 : rect.width() * fill);
-            float right = rect.right - ui.dp(18);
-            float baseline = rect.centerY() + ui.dp(11);
-            paint.setTypeface(bold);
-            paint.setTextSize(unitSize);
-            float unitWidth = paint.measureText(unit);
-            paint.setTextSize(amountSize);
-            float readoutLeft = right - unitWidth - ui.dp(3) - paint.measureText(distance);
-            boolean overlaps = endOfFill > readoutLeft - ui.dp(3) && endOfFill < right + ui.dp(3);
-            float readoutTop = baseline + paint.ascent() - ui.dp(2);
-            float readoutBottom = baseline + paint.descent() + ui.dp(2);
-            int clipped = canvas.save();
-            canvas.clipPath(clip);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(ui.night() ? 0x0cffffff : 0x070d2536);
-            canvas.drawRect(rect, paint);
-            if (gauge) drawArc(canvas);
-            else if (fill > 0) {
-                paint.setColor(0xffffffff);
-                gradient.setScale(fill, 1);
-                gradient.postTranslate(rect.left, 0);
-                tint.setLocalMatrix(gradient);
-                paint.setShader(tint);
-                canvas.drawRect(rect.left, rect.top, endOfFill, rect.bottom, paint);
-                paint.setShader(null);
-                if (fill < 1) {
-                    paint.setColor(0xe6ffffff);
-                    float mark = endOfFill - ui.dp(2);
-                    if (overlaps) {
-                        canvas.drawRect(mark, rect.top, endOfFill, readoutTop, paint);
-                        canvas.drawRect(mark, readoutBottom, endOfFill, rect.bottom, paint);
-                    } else canvas.drawRect(mark, rect.top, endOfFill, rect.bottom, paint);
-                }
-            }
-            int textClip = canvas.save();
-            canvas.clipRect(endOfFill, rect.top, rect.right, rect.bottom);
-            labels(canvas, false);
-            canvas.restoreToCount(textClip);
-            if (!gauge && fill > 0) {
-                int fillLabels = canvas.save();
-                canvas.clipRect(rect.left, rect.top, endOfFill, rect.bottom);
-                labels(canvas, true);
-                canvas.restoreToCount(fillLabels);
-            }
-            drawDistance(canvas, right, baseline, unitWidth, readoutLeft, readoutTop, readoutBottom, endOfFill, overlaps);
-            canvas.restoreToCount(clipped);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(ui.dp(1));
-            paint.setColor(outline);
-            canvas.drawRoundRect(rect, ui.dp(14), ui.dp(14), paint);
-        }
-
-        private void drawArc(Canvas canvas) {
-            float x = rect.left + rect.width() * .55f;
-            float y = rect.centerY() + ui.dp(10);
-            float radius = ui.dp(32);
-            arc.set(x - radius, y - radius, x + radius, y + radius);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(ui.dp(3));
-            paint.setColor(outline);
-            canvas.drawArc(arc, 180, 180, false, paint);
-            if (fill > 0) {
-                paint.setColor(focusColor);
-                canvas.drawArc(arc, 180, 180 * fill, false, paint);
-            }
-            paint.setStyle(Paint.Style.FILL);
-        }
-
-        private void labels(Canvas canvas, boolean onFill) {
-            int ink = onFill ? 0xffffffff : text;
-            int highlighted = onFill ? 0xffffffff : focusColor;
-            float middle = rect.centerY(), left = rect.left + ui.dp(18);
-            float center = rect.left + rect.width() * .55f;
-            paint.setTypeface(bold);
-            if (onFill) paint.setShadowLayer(ui.dp(3), 0, ui.dp(1), 0x82000000);
-            paint.setTextAlign(Paint.Align.LEFT);
-            paint.setColor(highlighted);
-            paint.setTextSize(titleSize);
-            canvas.drawText(name, left, middle + ui.dp(average.isEmpty() ? 5 : -4), paint);
-            paint.setColor(ink);
-            paint.setTextSize(detailSize);
-            int end = paint.breakText(average, true, Math.max(0, rect.width() * .38f - ui.dp(18)), null);
-            canvas.drawText(average, 0, end, left, middle + ui.dp(14), paint);
-
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(percentSize);
-            paint.setColor(highlighted);
-            if (gauge) paint.setTextSize(percentSize * .72f);
-            canvas.drawText(percent, center, middle + ui.dp(!popup && capacity.isEmpty() ? 10 : 2), paint);
-            paint.setColor(ink);
-            paint.setTextSize(detailSize);
-            canvas.drawText(capacity, center, middle + ui.dp(20), paint);
-            if (onFill) paint.clearShadowLayer();
-        }
-
-        private void drawDistance(Canvas canvas, float right, float baseline, float unitWidth, float left,
-                                  float top, float bottom, float endOfFill, boolean overlaps) {
-            if (overlaps && !ui.night()) {
-                paint.setColor(0xeef6f9fc);
-                canvas.drawRoundRect(left - ui.dp(5), top, right + ui.dp(5), bottom, ui.dp(8), ui.dp(8), paint);
-            }
-            boolean onFill = left < endOfFill && (ui.night() || !overlaps);
-            paint.setColor(onFill ? 0xffffffff : text);
-            if (onFill) paint.setShadowLayer(ui.dp(3), 0, ui.dp(1), 0x82000000);
-            paint.setTextAlign(Paint.Align.RIGHT);
-            paint.setTextSize(unitSize);
-            canvas.drawText(unit, right, baseline, paint);
-            paint.setTextSize(amountSize);
-            canvas.drawText(distance, right - unitWidth - ui.dp(3), baseline, paint);
-            if (onFill) paint.clearShadowLayer();
         }
     }
 }

@@ -7,12 +7,8 @@ import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Switch;
-import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -148,96 +144,52 @@ public final class NativePanelRangeWidgetCheck {
                 int w = size[0], h = size[1];
                 NativePanels.Panel view = (NativePanels.Panel) ui.createWidget(new NativeDesktopStore.Widget("test-range-" + w + 'x' + h, "range",
                         0, 0, new NativeDesktopStore.Size(w, h), null));
+                host.unit = "km";
                 view.paint(true);
                 int width = ui.dp(w * 278 - 8), height = ui.dp(h * 238 - 8);
                 view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
                 view.layout(0, 0, width, height);
-                require(view.getContentDescription().toString().contains("552 KM"), "Autonomia total ausente");
-                if (h == 1) verifyLow(view, w == 2);
-                else {
-                    verifyTall(view, w == 3);
-                    TextView footer = (TextView) tagged(view, "distribution");
-                    require(footer.getLineCount() == 1 && footer.getLayout().getEllipsisCount(0) == 0,
-                            "A distribuição deve caber em uma linha");
-                    checkDistribution(view, 0xff126071, 0xffc2410c);
-                    ui.setNight(true);
-                    view.paint(true);
-                    checkDistribution(view, 0xffa4e9ef, 0xfff2994a);
-                    ui.setNight(false);
-                    view.paint(true);
-                }
-                if (w == 3 && h == 2) {
-                    verifyHistory(host, view);
-                } else {
-                    host.card = "";
-                    view.performClick();
-                    require("range".equals(host.card), "O toque deve abrir Autonomia");
-                    require(view.findViewWithTag("range-widget:history") == null, "Atalho exibido no tamanho incorreto");
-                }
+                String label = view.getContentDescription().toString();
+                require(label.contains("552 KM") && label.contains("12 V"), "Autonomia total ou 12 V ausente");
+                verifyLayout(view, w, h);
+                host.card = "";
+                view.performClick();
+                require("range".equals(host.card), "O toque deve abrir Autonomia em " + w + "x" + h);
+                host.unit = "mi";
+                view.paint(false);
+                require(view.getContentDescription().toString().contains(" MI"), "A preferência de unidade deve chegar ao widget");
             }
         } finally {
             ui.release();
         }
     }
 
-    private static void verifyLow(ViewGroup view, boolean inline) {
-        View split = tagged(view, "split"), total = tagged(view, "total");
-        Rect separator = bounds(view, split), value = bounds(view, total);
-        if (inline) require(value.right < separator.left, "O 2×1 deve ter o total à esquerda das placas");
-        else require(value.bottom < separator.top, "O total deve ficar acima das placas");
+    /** The 1.0.3 card: total and 12 V on top (beside the blocks at 2x1), the split bar, two blocks side by side. */
+    private static void verifyLayout(ViewGroup view, int w, int h) {
+        View total = tagged(view, "total"), aux = tagged(view, "aux");
         View electric = tagged(view, "electric-plate"), fuel = tagged(view, "fuel-plate");
-        require(bounds(view, electric).right < bounds(view, fuel).left, "Placas de elétrico e combustão devem ficar lado a lado");
+        Rect value = bounds(view, total), pill = bounds(view, aux), ev = bounds(view, electric), gas = bounds(view, fuel);
+        String size = w + "x" + h + ": ";
+        require(ev.right < gas.left && Math.abs(ev.top - gas.top) <= 1, size + "os blocos devem ficar lado a lado");
+        require(Math.abs(ev.width() - gas.width()) <= 1, size + "os blocos devem ter a mesma largura");
+        if (w == 2 && h == 1) {
+            require(value.right <= ev.left && pill.top >= value.bottom, size + "total e 12 V à esquerda dos blocos");
+        } else {
+            require(value.bottom <= ev.top && pill.left >= value.right && pill.bottom <= ev.top, size + "total e 12 V acima dos blocos");
+        }
+        require(ev.height() > view.getHeight() / 2, size + "os blocos devem ocupar o card");
+        View split = view.findViewWithTag("range-widget:split");
+        require((split != null) == !(w == 1 && h == 1), size + "a barra de distribuição falta ou sobra");
+        if (split == null) return;
         Bitmap frame = Bitmap.createBitmap(split.getWidth(), split.getHeight(), Bitmap.Config.ARGB_8888);
         try {
             split.draw(new Canvas(frame));
             int y = frame.getHeight() / 2;
-            require(frame.getPixel(frame.getWidth() / 25, y) == 0xff126071, "Porção elétrica deve ocupar os primeiros 8% da distribuição");
-            require(frame.getPixel(frame.getWidth() / 5, y) == 0xfff2994a, "A porção de combustível deve compor os 92% restantes");
+            require(frame.getPixel(frame.getWidth() / 25, y) == 0xff126071, size + "porção elétrica deve ocupar os primeiros 8% da distribuição");
+            require(frame.getPixel(frame.getWidth() / 5, y) == 0xfff2994a, size + "a porção de combustível deve compor os 92% restantes");
         } finally {
             frame.recycle();
         }
-    }
-
-    private static void verifyTall(ViewGroup view, boolean full) {
-        View battery = tagged(view, "battery"), fuel = tagged(view, "fuel");
-        require(bounds(view, battery).bottom < bounds(view, fuel).top, "Barras de bateria e combustível devem ficar empilhadas");
-        tagged(view, "aux");
-        String pack = battery.getContentDescription().toString();
-        require(pack.contains("64%") && pack.contains("42 KM"), "Barra da bateria precisa ter nível e distância");
-        require(pack.contains("kWh") == full, "Capacidade deve aparecer apenas no tamanho 3×2");
-        require(!pack.contains("MÉDIA"), "Média não deve aparecer quando a fonte é o veículo");
-    }
-
-    private static void checkDistribution(ViewGroup view, int battery, int fuel) {
-        TextView label = (TextView) tagged(view, "distribution");
-        CharSequence line = label.getText();
-        require(line instanceof Spanned, "Distribuição deve destacar as duas fontes");
-        Spanned text = (Spanned) line;
-        for (String value : new String[]{"8%", "92%"}) {
-            int start = line.toString().indexOf(value);
-            require(start >= 0, "Fração ausente: " + value);
-            ForegroundColorSpan[] spans = text.getSpans(start, start + value.length(), ForegroundColorSpan.class);
-            require(spans.length == 1 && spans[0].getForegroundColor() == ("8%".equals(value) ? battery : fuel),
-                    "Cor incorreta na distribuição: " + value);
-        }
-    }
-
-    private static void verifyHistory(TestHost host, NativePanels.Panel view) {
-        View battery = tagged(view, "battery");
-        Switch history = (Switch) tagged(view, "history");
-        require(history.getVisibility() == View.GONE, "Histórico deve ficar recolhido");
-        host.card = "";
-        view.performClick();
-        require(history.getVisibility() == View.VISIBLE && host.card.isEmpty(), "No 3×2 o toque revela o controle sem trocar de painel");
-        history.performClick();
-        view.paint(false);
-        require("hist".equals(host.source) && battery.getContentDescription().toString().contains("MÉDIA"),
-                "A estimativa por histórico deve revelar a média no 3×2");
-        host.unit = "mi";
-        host.style = "gauge";
-        view.paint(false);
-        String details = battery.getContentDescription().toString();
-        require(details.contains("MI") && details.contains("Medidor"), "A preferência de unidades e de medidor deve chegar ao widget");
     }
 
     private static Rect bounds(ViewGroup root, View view) {

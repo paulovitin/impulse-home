@@ -1,6 +1,6 @@
 package com.havalh6.viewer;
 
-/** The five size presets in the original widget catalogue. */
+/** The five size presets in the widget catalogue: 1x1, 2x1, 3x1, 2x2 and 3x2. */
 enum NativePanelRangeWidgetLayout {
     COMPACT, INLINE, STACKED, TALL, FULL;
 
@@ -11,6 +11,4 @@ enum NativePanelRangeWidgetLayout {
     }
 
     boolean tall() { return this == TALL || this == FULL; }
-    boolean historyShortcut() { return this == FULL; }
-    boolean showsCapacity() { return this == FULL; }
 }

@@ -107,6 +107,14 @@ image and the same sheen as a focused card. The car layer stays live. A press
 scales the widget to 98.7% over 180 ms. Opening a focused panel dims just the
 widgets behind it and closing the panel restores their opacity.
 
+Autonomia's widget and focused panel share one set of views in `NativePanelRangeWidget`: the
+total beside the 12 V battery, the split bar, and an electric and a fuel block. The battery has its
+voltage written on it and its level beside it, both always shown. Each block holds its range, its
+average and a thick level bar with the percentage inside, white over the fill and in the energy's
+colour over the track. The layout is the 1.0.3 card's; the thick bar and the battery replace
+1.0.3's thin bar and alternating pill as the 1.0.4 design. The panel adds the energy left to each
+block and keeps the old bands' height, so Ajustes fits without scrolling.
+
 Drive places battery and fuel distances in two rows with capacities and
 level bars. Lounge uses a compact Range summary, two columns of Consumption
 figures above the graph, and a 2×2 Status diagram with tire readings and

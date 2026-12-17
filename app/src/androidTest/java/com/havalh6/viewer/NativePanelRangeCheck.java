@@ -139,12 +139,18 @@ public final class NativePanelRangeCheck {
         panel.paint(false);
         layout(panel, ui.dp(828), height);
         View battery = panel.findViewWithTag("range:battery"), fuel = panel.findViewWithTag("range:fuel");
-        require(battery != null && fuel != null, "Deve haver uma barra para cada fonte");
-        require(bounds(panel, battery).bottom < bounds(panel, fuel).top, "As barras devem ficar empilhadas no modo compacto");
+        require(battery != null && fuel != null, "Deve haver um bloco para cada fonte");
+        Rect electricBox = bounds(panel, battery), fuelBox = bounds(panel, fuel);
+        require(electricBox.right <= fuelBox.left && electricBox.top == fuelBox.top
+                        && Math.abs(electricBox.width() - fuelBox.width()) <= ui.dp(2),
+                "Os blocos devem ficar lado a lado e com a mesma largura, como no widget");
         require(forecast.getVisibility() == View.GONE, "Previsão visível no modo compacto");
         require(battery.getContentDescription().toString().contains("42 KM") && fuel.getContentDescription().toString().contains("510 KM"),
                 "Cada fonte deve informar sua própria estimativa e unidade");
-        requireText(panel, "DISTRIBUIÇÃO: 8% BATERIA · 92% COMBUSTÍVEL");
+        View split = panel.findViewWithTag("range:split");
+        require(split != null && split.getWidth() > 0 && bounds(panel, split).bottom <= electricBox.top,
+                "A barra de divisão deve ficar acima dos blocos");
+        requireText(panel, "resta 21,8 kWh / 34,0 kWh");
         View settings = panel.findViewWithTag("range:settings");
         require(settings != null && settings.getVisibility() == View.GONE, "Ajustes devem começar recolhidos");
         View button = findText(panel, "Ajustes");

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Autonomia widget's glyph from index.html (hv-range-legend .leg-ico). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4 3h8a2 2 0 0 1 2 2v14H4V3zm10 4h1.5A2.5 2.5 0 0 1 18 9.5V14a2 2 0 1 0 4 0V8.8l-2.4-2.4.9-.9L23 8.1V14a4 4 0 0 1-8 0V7H14v12H2V3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2z" />
+</vector>
