@@ -23,6 +23,7 @@ if (!values.before || !values.after || !values.out) throw new Error('--before, -
 // The plan's parts, in plan order. The first match names a surface's part. The page lists
 // the parts with something on both sides first.
 const PARTS = [
+  ['1.2', 'Viagens (gerenciador)', /^popup-trips-/, 'Ainda não existe no nativo: é a parte 1.2.'],
   ['2.1', 'Widget CÂMERA', /^widget-camera-/, 'Na 1.0.3 o widget sai vazio aqui: a captura roda sem as câmeras do carro.'],
   ['2.3', 'Widget MAPA', /^widget-map-/, 'Na 1.0.3 o widget sai vazio aqui: a captura roda sem o mapa do carro.'],
   ['2.4', 'NAVEGAÇÃO', /^(widget|popup)-navigation-/],
@@ -36,8 +37,8 @@ const PARTS = [
   ['4.6', 'Mídia', /^(widget|popup)-media-/],
   ['4.7', 'Status, teto e ajustes', /^(widget|popup)-(status|roof)-|^settings-/],
 ];
-// Widget types the native launcher does not have yet; anything else missing is just not captured.
-const NOT_NATIVE = /^widget-(camera|map)-/;
+// Surfaces the native launcher does not have yet; anything else missing is just not captured.
+const NOT_NATIVE = /^widget-(camera|map)-|^popup-trips-/;
 
 const list = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4));
 const before = new Set(list(values.before));

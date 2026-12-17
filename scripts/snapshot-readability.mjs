@@ -4,6 +4,7 @@
 //   node scripts/snapshot-readability.mjs --out <dir>            # everything
 //   node scripts/snapshot-readability.mjs --out <dir> --only power,popup-clima
 //   node scripts/snapshot-readability.mjs --list
+//   node scripts/snapshot-readability.mjs --out <dir> --only range --boxes   # also the layout
 //
 // It serves the working tree, opens index.html in headless Chrome as the Android
 // shell (`?android&demo=1`: demo signals, labelled DEMO), hides the model canvas
@@ -38,6 +39,9 @@ const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1
 const ROOT = path.resolve(opt('--root') || path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const OUT = path.resolve(opt('--out') || path.join(os.tmpdir(), 'impulse-readability'));
 const ONLY = (opt('--only') || '').split(',').filter(Boolean);
+// --boxes also writes <name>.boxes.json: each visible element's box, type and colours,
+// the layout a native port is held to.
+const BOXES = argv.includes('--boxes');
 
 const CELL = { w: 342, h: 194, gap: 8 };
 const BOARD = { l: 48, t: 40 };
@@ -109,6 +113,32 @@ H.layout = function (items) {
 };
 H.run = async function (code) { return await (0, eval)('(async()=>{' + code + '})()'); };
 // Visible text and its drawn size inside the element matching sel.
+H.boxes = function (sel) {
+  const root = document.querySelector(sel);
+  if (!root) return [];
+  const base = root.getBoundingClientRect(), out = [];
+  const px = (v) => Math.round(parseFloat(v) || 0);
+  const visit = (el, depth) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.02) return;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(' ').replace(/\s+/g, ' ').trim();
+    const box = { d: depth, tag: el.tagName.toLowerCase() + (el.classList.length ? '.' + Array.from(el.classList).join('.') : ''),
+      x: Math.round(r.left - base.left), y: Math.round(r.top - base.top), w: Math.round(r.width), h: Math.round(r.height) };
+    if (own) Object.assign(box, { t: own.slice(0, 40), fs: px(cs.fontSize), fw: cs.fontWeight, color: cs.color, ls: cs.letterSpacing, lh: cs.lineHeight });
+    if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') box.bg = cs.backgroundColor;
+    if (cs.backgroundImage !== 'none') box.bgi = cs.backgroundImage.slice(0, 120);
+    if (px(cs.borderTopWidth)) box.border = px(cs.borderTopWidth) + ' ' + cs.borderTopColor;
+    if (px(cs.borderTopLeftRadius)) box.radius = px(cs.borderTopLeftRadius);
+    if (el instanceof SVGElement && el.tagName.toLowerCase() === 'svg') { box.fill = cs.fill; box.svgColor = cs.color; }
+    if (cs.opacity !== '1') box.op = cs.opacity;
+    out.push(box);
+    if (el.tagName.toLowerCase() !== 'svg') Array.from(el.children).forEach((c) => visit(c, depth + 1));
+  };
+  visit(root, 0);
+  return out;
+};
 H.metrics = function (sel, banned) {
   const root = document.querySelector(sel);
   if (!root) return { missing: true };
@@ -318,6 +348,7 @@ async function record(page, name, sel, rect) {
   const metrics = JSON.parse(await page.ev(`JSON.stringify(__snapH.metrics(${JSON.stringify(sel)}, ${JSON.stringify(BANNED)}))`));
   results[name] = { minFont: metrics.minFont, below18: metrics.below18, texts: metrics.count, smallTargets: metrics.nSmall, smallTargetList: metrics.smallTargets, lowOpacity: metrics.lowOpacity,
     clipped: metrics.clipped, contrast: metrics.contrast, banned: metrics.banned, strings: metrics.texts.map((t) => `${t.t} [${t.fs}px/${t.fw}${t.op * t.a < 1 ? ' a' + Math.round(t.op * t.a * 100) : ''}] ${t.c}`) };
+  if (BOXES) fs.writeFileSync(path.join(OUT, name + '.boxes.json'), await page.ev(`JSON.stringify(__snapH.boxes(${JSON.stringify(sel)}))`));
   await page.shot(path.join(OUT, name + '.png'), rect);
 }
 
@@ -388,6 +419,10 @@ async function screenRound(port, theme, listOnly) {
     const scenes = [
       { name: 'board-mix', setup: board, sel: '#hv-root', rect: full },
       ...CARD_POPUPS.map((t) => ({ name: 'popup-' + t, setup: board + `__app.setState({focusedCardType:'${t}'});`, sel: '.hv-card-focus' })),
+      // ENERGIA's VIAGENS and HISTÓRICO, and Viagens (the trip manager) over the demo trips. The manager
+      // needs a recorder; an inert bridge stands in for the shell's (only getRecorderState is read here).
+      ...['trips', 'history'].map((t) => ({ name: 'popup-consumption-' + t, setup: board + `__app.setState({focusedCardType:'consumption',energyTab:'${t}'});`, sel: '.hv-card-focus' })),
+      { name: 'popup-trips', setup: board + `window.AppLauncherBridge=new Proxy({getRecorderState(){return '{"state":"idle"}';}},{get:(o,k)=>k in o?o[k]:(()=>/^(list|get)/.test(String(k))?'[]':'')});__app._tripGroup=true;__app._openRecordings();`, sel: '.hv-card-focus' },
       ...STUDIO_TABS.map((t) => ({ name: 'layout-' + t, setup: (t === 'widgets' ? '__snapH.layout([]);' : board) + `__app._openDesktopStudio('${t}', true);`, sel: '.hv-desktop-studio' })),
       { name: 'popup-roof', setup: board + `__app._openRoofLevelPopup();`, sel: '.hv-hs-roof-pop' },
       { name: 'popup-graphs-editor', setup: `__snapH.layout([{id:'g',type:'graphs',x:0,y:0,w:3,h:2}]);__app.setState({graphEditId:'g',graphEditSide:'left'});`, sel: '.hv-graph-editor' },

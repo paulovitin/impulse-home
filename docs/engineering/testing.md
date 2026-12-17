@@ -776,13 +776,17 @@ It does not establish equal brightness under every camera angle or exposure.
 ### Port reference (1.0.3 beside 1.0.4)
 
 While the web launcher's features are ported, review each part against a side-by-side page
-of every widget size and card popup. On the 1.0.3 tree run
-`node scripts/snapshot-readability.mjs --out <web>`. On the native preview run
+of every widget size and card popup, ENERGIA's VIAGENS and HISTÓRICO tabs and the trip manager. On
+the 1.0.3 tree run `node scripts/snapshot-readability.mjs --out <web>` (`--root <tree>` captures
+another checkout; `--boxes` also writes each surface's boxes, font sizes and colours to
+`<name>.boxes.json`, the measurements a port starts from). On the native preview run
 `adb shell am instrument -w -e snapshots true -e scenarios portref com.havalh6.viewer.nativepreview.test/com.havalh6.viewer.NativeBenchmark`
 and pull `files/port-reference` from the preview's external storage to `<native>`. Then
 `node scripts/port-reference.mjs --before <web> --after <native> --out <page>` writes the page,
 grouped by plan part, with the surfaces the native launcher lacks marked. Both sides show demo
-signals: compare layout, content and text, not pixels. Keep the images out of the repository.
+signals: compare layout, content and text, not pixels. A difference that is a 1.0.4 design
+decision is recorded where the surface is described (Autonomia in
+[ui-surfaces](../architecture/ui-surfaces.md)). Keep the images out of the repository.
 The preview must not be the emulator's default Home, or the instrumentation waits forever for
 its own launch; reset it with `adb shell cmd package set-home-activity <stock launcher>`.
 

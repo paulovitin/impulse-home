@@ -52,6 +52,22 @@ final class NativeCatalogSnapshots {
                     runner.runOnMainSync(() -> out.add(popup(activity, home)));
                     try {
                         runner.snapshot(DIR, "popup-" + type + "-" + theme, out.get(0));
+                        // ENERGIA's other tabs, named as snapshot-readability.mjs names the web's.
+                        if ("consumption".equals(type)) {
+                            String[] tabs = {null, "trips", "history"};
+                            for (int i = 1; i < tabs.length; i++) {
+                                int index = i;
+                                runner.runOnMainSync(() -> tab(activity, index));
+                                SystemClock.sleep(900);
+                                List<Bitmap> more = new ArrayList<>(1);
+                                runner.runOnMainSync(() -> more.add(popup(activity, home)));
+                                try {
+                                    runner.snapshot(DIR, "popup-consumption-" + tabs[i] + "-" + theme, more.get(0));
+                                } finally {
+                                    more.get(0).recycle();
+                                }
+                            }
+                        }
                     } finally {
                         out.get(0).recycle();
                         runner.runOnMainSync(home::closePopup);
@@ -61,6 +77,14 @@ final class NativeCatalogSnapshots {
             }
         } finally {
             runner.runOnMainSync(() -> panels.setNight(night));
+        }
+    }
+
+    /** Taps one of ENERGIA's header tabs (Agora, Viagens, Histórico). */
+    private static void tab(Activity activity, int index) {
+        View bar = activity.getWindow().getDecorView().findViewWithTag("energy:tabs");
+        if (bar instanceof android.view.ViewGroup && ((android.view.ViewGroup) bar).getChildCount() > index) {
+            ((android.view.ViewGroup) bar).getChildAt(index).performClick();
         }
     }
 
