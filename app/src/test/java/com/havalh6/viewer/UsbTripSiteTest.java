@@ -74,6 +74,27 @@ public class UsbTripSiteTest {
     }
 
     @Test
+    public void withoutAPageInTheApkTheTripsStillGoAndTheSticksOwnPageStays() throws IOException {
+        // The native APK carries no page (plan 1.6): one put on the stick apart is left as it is.
+        File dir = tmp.newFolder("recordings");
+        File own = new File(dir, UsbTripSite.PAGE);
+        Files.write(own.toPath(), "own page".getBytes(StandardCharsets.UTF_8));
+        Map<Long, List<RecordingGroups.Clip>> clips = new TreeMap<>();
+        clips.put(T, Arrays.asList(clip(dir, "cam-a.mp4", T + 1000, null)));
+
+        assertEquals(1, UsbTripSite.write(dir, null, json -> json.write("{}"), clips));
+
+        assertEquals("own page", text(own));
+        assertTrue(text(new File(dir, UsbTripSite.DATA)).startsWith("window.IMPULSE_TRIPS = {};"));
+        assertTrue(new File(dir, "dados/viagem-" + T + ".js").isFile());
+
+        File bare = tmp.newFolder("bare");
+        UsbTripSite.write(bare, null, json -> json.write("{}"), new TreeMap<>());
+        assertFalse(new File(bare, UsbTripSite.PAGE).exists());
+        assertTrue(new File(bare, UsbTripSite.DATA).isFile());
+    }
+
+    @Test
     public void aTripWhoseVideoIsGoneLosesItsDataFileAndAnUnchangedOneIsLeftAlone() throws IOException {
         File dir = tmp.newFolder("recordings");
         Map<Long, List<RecordingGroups.Clip>> clips = new TreeMap<>();

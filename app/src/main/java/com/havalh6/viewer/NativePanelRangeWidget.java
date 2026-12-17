@@ -176,7 +176,9 @@ final class NativePanelRangeWidget {
 
     private static TextView bold(NativePanels.Panel panel, int size, boolean muted) {
         TextView text = panel.text("", size, muted);
-        text.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setTypeface(NativeFonts.bold());
+        // DM Sans' line box is taller than Roboto's: the stacked figures fit by their glyphs.
+        text.setIncludeFontPadding(false);
         text.setSingleLine(true);
         text.setEllipsize(TextUtils.TruncateAt.END);
         return text;
@@ -260,7 +262,7 @@ final class NativePanelRangeWidget {
             this.ui = ui;
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTypeface(NativeFonts.bold());
         }
 
         void update(float level, String text, int tint) {
@@ -432,7 +434,7 @@ final class NativePanelRangeWidget {
             this.ui = ui;
             this.electric = electric;
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            label.setTypeface(Typeface.DEFAULT_BOLD);
+            label.setTypeface(NativeFonts.bold());
             label.setTextSize(textSize);
             label.setLetterSpacing(.01f);
         }

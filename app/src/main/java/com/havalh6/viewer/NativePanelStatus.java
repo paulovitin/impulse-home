@@ -205,7 +205,7 @@ final class NativePanelStatus {
         p.setPadding(padding, padding, padding, padding);
         TextView summary = p.label("", 24, false);
         summary.setTag("status-widget:summary");
-        summary.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        summary.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         summary.setGravity(Gravity.CENTER);
         summary.setMaxLines(2);
         TextView subtitle = p.label("", 11, true);
@@ -258,7 +258,7 @@ final class NativePanelStatus {
         field(p, glass);
         glass.setPadding(ui.dp(11), ui.dp(11), ui.dp(11), ui.dp(11));
         TextView windowsTitle = section(p, glass, "VIDROS");
-        windowsTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        windowsTitle.setTypeface(NativeFonts.bold());
         p.bind(() -> ui.text(windowsTitle, data.current.windowHeading()));
         for (int i = 0; i < CORNERS.length; i += 2) {
             LinearLayout row = row(ui, glass, i == 0 ? 10 : 7);
@@ -270,7 +270,7 @@ final class NativePanelStatus {
         allWindows(p, all, data, true);
 
         TextView summary = p.text("", 15, false);
-        summary.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        summary.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         summary.setGravity(Gravity.CENTER);
         vehicle.addView(summary, new LinearLayout.LayoutParams(-1, -2));
         TextView source = p.text("", 9, true);
@@ -392,7 +392,7 @@ final class NativePanelStatus {
         button.setMinHeight(height);
         button.setTextSize(textSize);
         button.setAllCaps(true);
-        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setTypeface(NativeFonts.bold());
         button.setLetterSpacing(.07f);
     }
 
@@ -408,7 +408,7 @@ final class NativePanelStatus {
             card.setPadding(ui.dp(2), ui.dp(4), ui.dp(2), ui.dp(4));
             label = p.text(title, 8, true);
             value = p.text("", 13, false);
-            value.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            value.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
             label.setGravity(Gravity.CENTER);
             value.setGravity(Gravity.CENTER);
             card.addView(label);
@@ -711,7 +711,7 @@ final class NativePanelStatus {
     private static void initWidgetButton(NativePanels.Panel p, TextView button) {
         button.setMinHeight(p.ui.dp(58));
         button.setTextSize(15);
-        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         button.setLetterSpacing(.04f);
         button.setLineSpacing(p.ui.dp(4), 1);
     }
@@ -1430,7 +1430,7 @@ final class NativePanelStatus {
         private final RectF bounds = new RectF();
         private final RectF imageBounds = new RectF();
         private final android.graphics.Rect visible = new android.graphics.Rect();
-        private final Typeface readoutFont = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        private final Typeface readoutFont = NativeFonts.of("sans-serif-medium", Typeface.NORMAL);
         private final String[] readouts = new String[4];
         private final String[] temperatures = new String[4];
         private static final int FIXED = 14, GLASS = 15;

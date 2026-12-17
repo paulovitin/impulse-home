@@ -325,7 +325,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         quality = new TextView(c);
         quality.setTextColor(Color.WHITE);
         quality.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        quality.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        quality.setTypeface(NativeFonts.bold());
         quality.setPadding(dp(10), dp(4), dp(10), dp(4));
         GradientDrawable qb = new GradientDrawable();
         qb.setColor(0x8C000000);

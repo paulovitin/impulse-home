@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="BaseAppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:fontFamily">sans</item>
+        <item name="android:fontFamily">@font/dm_sans</item>
         <item name="android:windowActionModeOverlay">true</item>
         <!-- false: the MMI's own status header and left nav bar stay visible. -->
         <item name="android:windowFullscreen">false</item>

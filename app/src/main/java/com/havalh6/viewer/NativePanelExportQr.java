@@ -36,14 +36,17 @@ final class NativePanelExportQr {
 
     static void show(NativePanels.Panel owner, TripBridge bridge, String zip) {
         NativePanels ui = owner.ui;
-        Data data = Data.parse(bridge.startExportLink(zip));
+        // 1.5: with the trips-and-video setting on (1.0.3's h6_trip_group), the trips' camera
+        // video goes along as one MP4 each, on the same link.
+        boolean video = !"0".equals(ui.preference("h6_trip_group", "1"));
+        Data data = Data.parse(video ? bridge.startTripLink(zip) : bridge.startExportLink(zip));
         if (data.links.isEmpty()) {
             if (data.started) bridge.stopExportLink();
             new AlertDialog.Builder(ui.context)
                     .setTitle("QR code indisponível")
                     .setMessage(data.reason.equals("no-wifi")
-                            ? "Conecte a central a uma rede Wi-Fi ou ligue o hotspot do carro."
-                            : "Exporte as viagens novamente para gerar um link.")
+                            ? "Ligue o Wi-Fi do carro e tente de novo."
+                            : "Não foi possível abrir o link. Exporte de novo e tente outra vez.")
                     .setPositiveButton("Fechar", null).show();
             return;
         }
@@ -56,10 +59,14 @@ final class NativePanelExportQr {
         content.addView(qr, new LinearLayout.LayoutParams(-1, ui.dp(200)));
         TextView url = text(content, ui, 13);
         url.setTextIsSelectable(true);
-        TextView instructions = text(content, ui, 12);
-        long minutes = (data.ttlMs - 1) / 60_000 + 1;
-        instructions.setText("Conecte o celular à rede exibida e aponte a câmera. O link expira em "
-                + minutes + (minutes == 1 ? " minuto." : " minutos."));
+        TextView instructions = text(content, ui, 15);
+        instructions.setText("1. Entre no Wi-Fi do carro\n2. Aponte a câmera");
+        State state = new State(ui);
+        content.addView(state.box, new LinearLayout.LayoutParams(-2, ui.dp(40)) {{
+            gravity = Gravity.CENTER_HORIZONTAL;
+            topMargin = ui.dp(12);
+        }});
+        state.show(data.videoBytes, false, 0, 0);
 
         int[] selected = {0};
         NativePanels.Result<Integer> select = index -> {
@@ -99,19 +106,33 @@ final class NativePanelExportQr {
                 .setTitle("Baixar no celular").setView(content)
                 .setNeutralButton("Copiar link", null)
                 .setPositiveButton("Fechar", null).create();
-        Runnable expire = dialog::dismiss;
+        // Once a second while the code shows: how the phone's download goes; the code goes away
+        // with the server (5 minutes after the phone last took something, as 1.0.3).
+        Runnable[] poll = {null};
+        poll[0] = () -> {
+            JSONObject st = NativePanelRange.parse(bridge.exportLinkStatus());
+            if (st.has("on") && !st.optBoolean("on")) {
+                dialog.dismiss();
+                return;
+            }
+            boolean busy = st.optBoolean("sending");
+            state.show(data.videoBytes, busy, st.optInt("percent"), st.optInt("done"));
+            android.widget.Button close = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (close != null) close.setText(busy ? "Parar" : "Fechar");
+            content.postDelayed(poll[0], 1000);
+        };
         View.OnAttachStateChangeListener onDetach = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) {}
             @Override public void onViewDetachedFromWindow(View view) { dialog.dismiss(); }
         };
         dialog.setOnDismissListener(d -> {
-            content.removeCallbacks(expire);
+            content.removeCallbacks(poll[0]);
             owner.removeOnAttachStateChangeListener(onDetach);
             bridge.stopExportLink();
         });
         dialog.show();
         owner.addOnAttachStateChangeListener(onDetach);
-        content.postDelayed(expire, data.ttlMs);
+        content.postDelayed(poll[0], 1000);
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> copy(ui.context, data.links.get(selected[0])));
     }
 
@@ -137,16 +158,77 @@ final class NativePanelExportQr {
         if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Link copiado", Toast.LENGTH_SHORT).show();
     }
 
+    /** 1.0.3's state line under the steps: the video's size, then the phone's download. */
+    static final class State {
+        final LinearLayout box;
+        private final TextView text;
+        private final View bar;
+        private final NativePanels ui;
+
+        State(NativePanels ui) {
+            this.ui = ui;
+            box = new LinearLayout(ui.context);
+            box.setTag("export:qr-state");
+            box.setOrientation(LinearLayout.VERTICAL);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0x2e7f91a0);
+            bg.setCornerRadius(ui.dp(12));
+            box.setBackground(bg);
+            box.setClipToOutline(true);
+            text = new TextView(ui.context);
+            text.setTextSize(17);
+            text.setTypeface(NativeFonts.bold());
+            text.setGravity(Gravity.CENTER_VERTICAL);
+            text.setPadding(ui.dp(14), 0, ui.dp(14), 0);
+            text.setCompoundDrawablePadding(ui.dp(10));
+            box.addView(text, new LinearLayout.LayoutParams(-2, 0, 1));
+            bar = new View(ui.context);
+            bar.setBackgroundColor(0xffb48cff);
+            box.addView(bar, new LinearLayout.LayoutParams(0, ui.dp(4)));
+        }
+
+        void show(long videoBytes, boolean busy, int percent, int done) {
+            String line = line(videoBytes, busy, percent, done);
+            box.setVisibility(line.isEmpty() ? View.GONE : View.VISIBLE);
+            text.setText(line);
+            boolean ok = !busy && done > 0;
+            android.graphics.drawable.Drawable icon = ui.context.getDrawable(ok ? R.drawable.ic_tm_check : R.drawable.ic_tm_cam);
+            if (icon != null) {
+                icon.setTint(ok ? 0xff35c98a : 0xffc9a6ff);
+                icon.setBounds(0, 0, ui.dp(22), ui.dp(22));
+            }
+            text.setCompoundDrawables(icon, null, null, null);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bar.getLayoutParams();
+            int w = busy ? Math.round(box.getWidth() * Math.max(0, Math.min(100, percent)) / 100f) : 0;
+            if (lp.width != w) {
+                lp.width = w;
+                bar.setLayoutParams(lp);
+            }
+        }
+
+        /** Pure: "Vídeo · 512 MB", "Enviando 43%", "Enviado"; "" when there is nothing to say. */
+        static String line(long videoBytes, boolean busy, int percent, int done) {
+            if (busy) return "Enviando " + percent + "%";
+            if (done > 0) return "Enviado";
+            if (videoBytes <= 0) return "";
+            return "Vídeo · " + (videoBytes >= 1e9
+                    ? String.format(java.util.Locale.ROOT, "%.1f", videoBytes / 1e9).replace('.', ',') + " GB"
+                    : Math.max(1, Math.round(videoBytes / 1e6)) + " MB");
+        }
+    }
+
     static final class Data {
         final boolean started;
         final String reason;
         final long ttlMs;
+        final long videoBytes;
         final List<Link> links;
 
-        private Data(boolean started, String reason, long ttlMs, List<Link> links) {
+        private Data(boolean started, String reason, long ttlMs, long videoBytes, List<Link> links) {
             this.started = started;
             this.reason = reason;
             this.ttlMs = ttlMs;
+            this.videoBytes = videoBytes;
             this.links = links;
         }
 
@@ -167,7 +249,8 @@ final class NativePanelExportQr {
                 String label = NativePanelData.first(NativePanelGlance.string(row, "label"), "Rede Wi-Fi");
                 links.add(new Link(label, url, path, size));
             }
-            return new Data(started, NativePanelGlance.string(result, "reason"), ttl, links);
+            return new Data(started, NativePanelGlance.string(result, "reason"), ttl,
+                    started ? result.optLong("videoBytes") : 0, links);
         }
     }
 

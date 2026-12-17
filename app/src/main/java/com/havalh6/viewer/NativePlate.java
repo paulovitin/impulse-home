@@ -33,7 +33,7 @@ final class NativePlate {
         canvas.drawRect(0, 12, 256, 21, paint);
         paint.setColor(Color.WHITE);
         paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        paint.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.BOLD));
         paint.setTextSize(13);
         paint.setLetterSpacing(.06f);
         canvas.drawText("BRASIL", 128, 16, paint);

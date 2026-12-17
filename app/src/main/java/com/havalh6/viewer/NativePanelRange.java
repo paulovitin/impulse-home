@@ -427,7 +427,7 @@ final class NativePanelRange {
         private static final int CHARGE_LINE = 0xff22c55e;
         private static final String CHART_LABEL = "Bateria real versus previsões do início do ciclo";
         final NativePanels ui;
-        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint paint = NativeFonts.paint();
         private final Path samples = new Path();
         private final RectF plot = new RectF();
         private final Path area = new Path();

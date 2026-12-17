@@ -69,7 +69,13 @@ final class UsbTripSite {
         if (dir == null) return;
         try {
             long t0 = System.currentTimeMillis();
-            byte[] page = asset(app);
+            byte[] page = null;
+            try {
+                page = asset(app);
+            } catch (IOException e) {
+                // The native APK carries no page: it reaches the stick apart from the app (plan
+                // 1.6), and the trips and their video data written here still feed it.
+            }
             int n = write(dir, page, json -> TripRecorder.get(app).exportAll(json), CameraRecorder.get(app).clipsByTrip());
             Log.w(TAG, "written: " + n + " trips with video, " + (System.currentTimeMillis() - t0) + " ms");
         } catch (IOException | RuntimeException e) {
@@ -90,12 +96,15 @@ final class UsbTripSite {
     /**
      * Writes the page, the trips and each trip's video data into {@code dir}, the folder of the
      * recordings on the stick. Only clips inside {@code dir} count: video left in the car's memory
-     * cannot play from the stick. Returns how many trips have video here.
+     * cannot play from the stick. Returns how many trips have video here. A null {@code page}
+     * leaves whatever page the stick has alone.
      */
     static int write(File dir, byte[] page, Trips trips, Map<Long, List<RecordingGroups.Clip>> clipsByTrip) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder");
         File pageFile = new File(dir, PAGE);
-        if (!pageFile.isFile() || pageFile.length() != page.length || !Arrays.equals(read(pageFile), page)) put(pageFile, page);
+        if (page != null && (!pageFile.isFile() || pageFile.length() != page.length || !Arrays.equals(read(pageFile), page))) {
+            put(pageFile, page);
+        }
 
         File tripDir = new File(dir, TRIP_DIR);
         Map<Long, String> videos = new TreeMap<>();

@@ -1399,7 +1399,7 @@ final class NativeControls {
         TextView title = home.text(label,21);
         title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         title.setTextColor(ink());
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(NativeFonts.bold());
         group.addView(title,MATCH_PARENT,dp(52));
     }
     private TextView button(String title,Runnable action) {

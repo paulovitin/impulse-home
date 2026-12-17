@@ -500,7 +500,7 @@ final class NativePanelGraphs {
             int accent = ui.accent();
             int ink = selected ? ui.night() ? 0xff0b1016 : 0xfff2f5f8 : ui.ink();
             int fill = selected ? ui.night() ? 0xfff2f5f8 : 0xff334754 : 0x04ffffff;
-            chip.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            chip.setTypeface(selected ? NativeFonts.bold() : NativeFonts.regular());
             chip.setTextColor(ink);
             chip.setBackground(new RippleDrawable(ColorStateList.valueOf((accent & 0xffffff) | 0x40000000),
                     ui.box(fill, selected ? accent : ui.outline(), 7),
@@ -511,7 +511,7 @@ final class NativePanelGraphs {
     }
 
     private static final class LayoutGlyph extends Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint paint = NativeFonts.paint();
         private final int columns, rows;
 
         LayoutGlyph(int size, int columns, int rows, int color) {
@@ -540,7 +540,7 @@ final class NativePanelGraphs {
         final NativePanels ui;
         final Pane pane;
         TextView cycle;
-        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint paint = NativeFonts.paint();
         final Path path = new Path();
         final Path area = new Path();
         final Path negative = new Path();
@@ -556,7 +556,7 @@ final class NativePanelGraphs {
         boolean showingSpectrumPreview;
         final NativePanelGraphsViz.Preset preset;
         final boolean animate = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
-        final Typeface type = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        final Typeface type = NativeFonts.of("sans-serif-medium", Typeface.NORMAL);
         String headline = "", source = "", primary = "", secondary = "";
         boolean playing, capturedAudio, visualAnimating, visualFrameQueued;
         String hueTrack = "";

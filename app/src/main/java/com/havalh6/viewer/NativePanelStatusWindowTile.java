@@ -39,7 +39,7 @@ final class NativePanelStatusWindowTile extends TextView {
         setMaxLines(2);
         setEllipsize(TextUtils.TruncateAt.END);
         setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
-        paint.setTypeface(Typeface.DEFAULT_BOLD);
+        paint.setTypeface(NativeFonts.bold());
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setTextAlign(Paint.Align.CENTER);
     }

@@ -19,7 +19,7 @@ final class NativePanelEnergySegment extends TextView {
         this.ui = ui;
         setText(label);
         setTextSize(12);
-        setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         setGravity(Gravity.CENTER);
         setLetterSpacing(.04f);
         setSingleLine(true);

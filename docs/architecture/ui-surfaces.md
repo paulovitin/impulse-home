@@ -13,6 +13,12 @@ and agent briefs.
 
 ## Native Android implementation
 
+Native text uses DM Sans, the page's font, in the same weights (300, 400, 600, 700). The
+theme sets it on every view, and code that picks a face asks `NativeFonts` (`of`, `semibold`,
+`bold`, `paint` for canvas text) rather than `Typeface.create`. A system family name maps to the
+DM Sans weight that stands for it: medium is 600. The A/C overlay keeps its thin Roboto. DM Sans'
+lines are about 11% taller than Roboto's, so a fixed-height block needs room for that.
+
 `NativeDesktopStore` owns the 6×2 layout, per-desktop destinations, card order and appearance.
 `NativeDesktopView` mounts the visible widgets and stages adjacent pages. It determines the
 free columns for the car and clips the workspace to the actual window. `NativeDesktopEditor`

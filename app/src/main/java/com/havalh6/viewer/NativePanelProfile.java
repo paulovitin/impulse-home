@@ -67,7 +67,7 @@ final class NativePanelProfile extends LinearLayout {
         title.setText(R.string.widget_vehicle_profile);
         addView(title);
         name = label(compact ? 20 : 38);
-        name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        name.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         name.setLetterSpacing(-.035f);
         LayoutParams middle = new LayoutParams(-1, -2);
         middle.topMargin = ui.dp(4);

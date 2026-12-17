@@ -10,7 +10,7 @@ export const checks = {
   media: ['mediasession', 'projectionmedia', 'mediawidget', 'mediarail', 'defaultapps'],
   desktop: ['desktopswipe', 'transitions', 'popupframes', 'desktopcamera', 'driving',
     'navigation', 'wallpaper', 'editorgallery', 'pagination', 'widgets', 'appearance', 'permissions'],
-  energy: ['tripdemo', 'energy', 'energypopup', 'map', 'graphs', 'range', 'rangewidget',
+  energy: ['tripdemo', 'energy', 'energypopup', 'trips', 'player', 'map', 'graphs', 'range', 'rangewidget',
     'powerwidgets', 'powerart', 'power3d', 'powerpacks', 'ghostfallback'],
   vehicle: ['commands', 'status', 'statusconsole', 'statusdemo', 'statuswidget', 'openings',
     'openingtiming', 'openingmotion', 'gthatch', 'climate', 'hotspots', 'engine'],

@@ -49,7 +49,7 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
     private static final int EXPAND = 0x01020404;
     private static final int MAP_CREDITS = 0x01020405;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final Typeface LABEL = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private static final Typeface LABEL = NativeFonts.of("sans-serif-medium", Typeface.NORMAL);
     private static final ThreadPoolExecutor TILE_WORK = new ThreadPoolExecutor(2, 2, 20L, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(32), task -> {
                 Thread thread = new Thread(task, "trip-map-tile");
@@ -129,6 +129,21 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
     private int pinchSecond = MotionEvent.INVALID_POINTER_ID;
     private long downAt;
     private int pressedButton = -1;
+    // The player (1.3): the car at the video's moment, the road ahead dimmed, the camera on the car.
+    private double cursorX = Double.NaN;
+    private double cursorY;
+    private double cursorHeading = Double.NaN;
+    private int aheadFrom = -1;
+    private int aheadAtZoom = -1;
+    private final Path ahead = new Path();
+    private boolean tracking;
+    private int trackZoom = -1;
+    private RouteTap routeTap;
+
+    /** A tap on the route: where along it, 0 at the start and 1 at the end. */
+    interface RouteTap {
+        void at(double fraction);
+    }
 
     NativeRouteMap(Context context, JSONObject trip, Bitmap bitmap, boolean showHalts) {
         super(context);
@@ -216,6 +231,43 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
 
     NativeRouteMapData.Camera camera() { return camera; }
 
+    /**
+     * The player's map: the camera stays on the car (until the map is dragged, ◎ brings it back),
+     * at the zoom that fits the route at first, and a tap on the route says where along it.
+     */
+    void setTracking(RouteTap tap) {
+        tracking = true;
+        routeTap = tap;
+        setExpanded(true);
+    }
+
+    /**
+     * The car at this moment; {@code along}, 0..1, how far into the route it is (the road
+     * after it is dimmed). NaN lat or lon: no car.
+     */
+    void setCursor(double lat, double lon, double heading, double along) {
+        if (data == null || data.route.isEmpty() || !Double.isFinite(lat) || !Double.isFinite(lon)) {
+            if (Double.isNaN(cursorX)) return;
+            cursorX = Double.NaN;
+            aheadFrom = -1;
+            invalidate();
+            return;
+        }
+        double x = TripMapMath.wrapNear(TripMapMath.worldX(lon, 0), data.route.get(0).x);
+        double y = TripMapMath.worldY(lat, 0);
+        int from = Double.isFinite(along)
+                ? (int) Math.round(Math.max(0, Math.min(1, along)) * (data.route.size() - 1)) : -1;
+        if (x == cursorX && y == cursorY && from == aheadFrom
+                && (heading == cursorHeading || Double.isNaN(heading) && Double.isNaN(cursorHeading))) return;
+        cursorX = x;
+        cursorY = y;
+        cursorHeading = heading;
+        if (from != aheadFrom) aheadAtZoom = -1;
+        aheadFrom = from;
+        if (tracking && follow && !moving && !pinching && getWidth() > 0) setCamera(fitted(), false);
+        else invalidate();
+    }
+
     void setExpandAction(Runnable action) {
         expandAction = action;
         invalidate();
@@ -260,7 +312,10 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
                     frame.y + snapshot.getHeight() * .5);
         }
         float limit = Math.min(32 * dp, Math.min(getWidth(), getHeight()) * .22f);
-        return data.fit(getWidth(), getHeight(), limit, live);
+        NativeRouteMapData.Camera fit = data.fit(getWidth(), getHeight(), limit, live);
+        if (!tracking || Double.isNaN(cursorX)) return fit;
+        if (trackZoom < 0) trackZoom = fit.zoom;
+        return new NativeRouteMapData.Camera(trackZoom, Math.scalb(cursorX, trackZoom), Math.scalb(cursorY, trackZoom));
     }
 
     private void reset() {
@@ -391,7 +446,9 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
         if (!data.route.isEmpty()) {
             routeOffset = data.worldOffset(camera);
             drawRoute(canvas, routeOffset);
+            drawAhead(canvas, routeOffset);
             drawMarks(canvas, routeOffset);
+            drawCursor(canvas, routeOffset);
         }
         canvas.restore();
         drawControls(canvas);
@@ -487,6 +544,40 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
         canvas.restore();
     }
 
+    /** 1.0.3's player map: what is still ahead is dimmed over the colours. */
+    private void drawAhead(Canvas canvas, double routeOffset) {
+        if (aheadFrom < 0 || aheadFrom >= data.route.size() - 1) return;
+        if (aheadAtZoom != camera.zoom) {
+            ahead.rewind();
+            int zoom = camera.zoom;
+            for (int i = aheadFrom; i < data.route.size(); i++) {
+                NativeRouteMapData.Fix point = data.route.get(i);
+                float x = (float) Math.scalb(point.x - baseX, zoom);
+                float y = (float) Math.scalb(point.y - baseY, zoom);
+                if (i == aheadFrom) ahead.moveTo(x, y);
+                else ahead.lineTo(x, y);
+            }
+            aheadAtZoom = zoom;
+        }
+        canvas.save();
+        canvas.translate(screenX(baseX, routeOffset), screenY(baseY));
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(7 * dp * (pinching ? 1f / pinchScale : 1f));
+        paint.setColor(0x8c0f141a);
+        canvas.drawPath(ahead, paint);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.restore();
+    }
+
+    private void drawCursor(Canvas canvas, double routeOffset) {
+        if (Double.isNaN(cursorX)) return;
+        float x = screenX(cursorX, routeOffset), y = screenY(cursorY);
+        canvas.save();
+        if (Double.isFinite(cursorHeading)) canvas.rotate((float) cursorHeading, x, y);
+        marker(canvas, x, y, 0xff33bfd1, 0xff092b34, "▲", 11);
+        canvas.restore();
+    }
+
     private float screenX(double x, double routeOffset) { return (float) (Math.scalb(x, camera.zoom) + routeOffset - left()); }
     private float screenY(double y) { return (float) (Math.scalb(y, camera.zoom) - top()); }
 
@@ -527,7 +618,8 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
     }
 
     private void drawControls(Canvas canvas) {
-        float left = 8 * dp;
+        // The player's map keeps 1.0.3's buttons on the right, away from the car's start.
+        float left = tracking ? getWidth() - 8 * dp - Math.min(39 * dp, getHeight() / (expanded ? 5.3f : 3.7f)) : 8 * dp;
         float top = 8 * dp;
         float size = Math.min(39 * dp, getHeight() / (expanded ? 5.3f : 3.7f));
         for (RectF button : buttonBounds) button.setEmpty();
@@ -614,7 +706,7 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
     }
 
     private void drawCredit(Canvas canvas) {
-        paint.setTypeface(Typeface.DEFAULT);
+        paint.setTypeface(NativeFonts.regular());
         paint.setTextSize(10.5f * dp);
         String label = simulated ? "DEMO · trajeto simulado" : TripMapRenderer.ATTRIBUTION;
         float w = paint.measureText(label);
@@ -760,6 +852,13 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
     }
 
     private void tap(float x, float y) {
+        if (routeTap != null && camera != null) {
+            double along = data.alongAt(camera, getWidth(), getHeight(), x, y, 24 * dp);
+            if (Double.isFinite(along)) {
+                routeTap.at(along);
+                return;
+            }
+        }
         NativeRouteMapData.Mark mark = data.markAt(camera, getWidth(), getHeight(), x, y, 18 * dp, expanded, showHalts);
         if (mark != null) {
             boolean same = mark == selectedStop;
@@ -831,6 +930,12 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
         if (camera == null) return;
         int zoom = Math.max(NativeRouteMapData.MIN_ZOOM, Math.min(NativeRouteMapData.MAX_ZOOM, camera.zoom + delta));
         if (zoom == camera.zoom) return;
+        if (tracking && follow && !Double.isNaN(cursorX)) {
+            // The buttons zoom on the car and keep following it, as 1.0.3's map did.
+            trackZoom = zoom;
+            setCamera(fitted(), false);
+            return;
+        }
         follow = false;
         setCamera(limit(camera.anchored(zoom, getWidth(), getHeight(), x, y, x, y)), false);
     }

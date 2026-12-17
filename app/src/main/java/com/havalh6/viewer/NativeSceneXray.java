@@ -17,7 +17,7 @@ final class NativeSceneXray {
     private static final long FADE_MS = 450;
     private static final long SPIN_MS = 850;
     private static final long LOAD_TIMEOUT_MS = 5000;
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint paint = NativeFonts.paint();
     private final Paint image = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final PathInterpolator easing = new PathInterpolator(.25f,.1f,.25f,1f);
     private final float density;

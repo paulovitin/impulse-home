@@ -38,11 +38,11 @@ final class NativePanelRangePopup {
         main.setGravity(Gravity.BOTTOM);
         TextView distance = p.text("", 60, false);
         distance.setTag("range:total");
-        distance.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        distance.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         distance.setLetterSpacing(-.045f);
         main.addView(distance);
         TextView unit = p.text("", 17, false);
-        unit.setTypeface(Typeface.DEFAULT_BOLD);
+        unit.setTypeface(NativeFonts.bold());
         LinearLayout.LayoutParams unitSize = new LinearLayout.LayoutParams(-2, -2);
         unitSize.leftMargin = ui.dp(8);
         main.addView(unit, unitSize);
@@ -61,7 +61,7 @@ final class NativePanelRangePopup {
         add(instruments, split, 10, 12, ui);
         LinearLayout plates = new LinearLayout(ui.context);
         plates.setBaselineAligned(false);
-        add(instruments, plates, 160, 12, ui);
+        add(instruments, plates, 172, 12, ui);
         NativePanelRangeWidget.Plate battery = new NativePanelRangeWidget.Plate(p, plates, spec, true,
                 NativePanelRangeWidgetLayout.TALL, "range:battery");
         NativePanelRangeWidget.Plate fuel = new NativePanelRangeWidget.Plate(p, plates, spec, false,

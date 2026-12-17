@@ -1113,6 +1113,10 @@ final class NativeHome extends FrameLayout implements NativeDesktopView.Host, Na
         return value == null ? "" : value;
     }
     @Override public TripBridge trips() { return tripStore; }
+    @Override public CameraRecorder recorder() { return CameraRecorder.get(activity); }
+    @Override public void playRecording(String id) { activity.openRecordingPlayer(id); }
+    @Override public void playTrip(long start) { activity.openTripPlayer(start); }
+    @Override public void playDemoTrip(String id, String json) { activity.openDemoTrip(id, json); }
     @Override public MediaTrack media() { return activity.currentMedia(); }
     @Override public android.graphics.Bitmap mediaArt() { return activity.currentMediaArt(); }
     @Override public android.graphics.drawable.Drawable sourceIcon(String packageName,String label) {
@@ -1211,6 +1215,8 @@ final class NativeHome extends FrameLayout implements NativeDesktopView.Host, Na
                 catch (android.content.ActivityNotFoundException e) { toast("Seletor de arquivos indisponível."); }
                 return;
             case "closePanel": closePopup(); return;
+            case "openTrips": openTrips(); return;
+            case "placePopup": if (focusPopup != null) focusPopup.position(); return;
             case "fps": showFps(fps == null); return;
             case "unitsChanged": panels.invalidatePanels(); queueRail(0); return;
             case "editGraphs": showPanel("graphs",panels.createPopup("graphs",graphWidget()),false); return;
@@ -1243,6 +1249,16 @@ final class NativeHome extends FrameLayout implements NativeDesktopView.Host, Na
 
     @Override public void onWidgetPanel(String type) {
         openCard(type, false);
+    }
+
+    /** Viagens (the GWM hub): ENERGIA's popup as the trip manager, at full width as in 1.0.3. */
+    private void openTrips() {
+        if (released || !revealed || desktop.isPaging()) return;
+        desktop.setLegacyPreference("h6_energy_popup_wide", "1");
+        panels.energyPopupSelection.openManager = true;
+        // As in 1.0.3 Viagens opens on its first row; only ‹ Viagens keeps the one chosen.
+        panels.energyPopupSelection.managerKey = "";
+        showPanel("consumption", panels.createPopup("consumption", null), false);
     }
 
     private void openCard(String type, boolean useDestination) {

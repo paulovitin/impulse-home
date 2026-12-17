@@ -221,6 +221,10 @@ public final class NativeBenchmark extends Instrumentation {
                 checkAlternateRange();
             } else if (requested.equals("rangewidget")) {
                 NativePanelRangeWidgetCheck.verify(this, home);
+            } else if (requested.equals("trips")) {
+                NativeTripManagerCheck.verify(this, activity, home);
+            } else if (requested.equals("player")) {
+                NativePlayerPanelCheck.verify(this, activity, home);
             } else if (requested.equals("lamps")) {
                 checkFrontLamps();
             } else if (requested.equals("streak")) {
@@ -1330,12 +1334,18 @@ public final class NativeBenchmark extends Instrumentation {
     }
 
     void snapshot(String directory, String name, android.graphics.Bitmap frame) throws java.io.IOException {
-        if (!"true".equals(options.getString("snapshots"))) return;
+        if (!wanted(name)) return;
         java.io.File dir = getTargetContext().getExternalFilesDir(directory);
         check(dir != null, "No preview storage for camera reference");
         try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(dir, name + ".png"))) {
             check(frame.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out), "Cannot save " + name);
         }
+    }
+
+    /** Snapshots are on ({@code -e snapshots true}), and {@code -e only <prefix>} names this one. */
+    boolean wanted(String name) {
+        String only = options.getString("only");
+        return "true".equals(options.getString("snapshots")) && (only == null || name.startsWith(only));
     }
 
     /** Stock PHEV 34 on the reference 1920x720 display, both side presets. */

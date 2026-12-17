@@ -346,7 +346,7 @@ final class NativeVehicleSetup {
         TextView view = home.text(title,size);
         view.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         view.setTextColor(color);
-        view.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        view.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         view.setLetterSpacing(.065f);
         return view;
     }
@@ -393,7 +393,7 @@ final class NativeVehicleSetup {
             setTextColor(confirm ? Color.WHITE : INK);
             setTextSize(confirm ? 12 : 13);
             setGravity(confirm ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
-            setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
             setLetterSpacing(.065f);
             setSingleLine();
         }

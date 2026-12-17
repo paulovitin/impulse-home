@@ -144,7 +144,8 @@ background shows first and stays offline. Its setup is the page's own: the car's
 
 - With a stick in, a minute after each trip is saved and when a stick comes in, on its own
   low-priority thread: the page (from the APK, `www/trip-viewer.html`, rewritten only when it
-  changed), `viagens.js` (the whole export, a few MB with the last 30 trips' samples), and the data
+  changed; the native APK carries no page, which reaches the stick apart from the app, so a page
+  already there is left alone), `viagens.js` (the whole export, a few MB with the last 30 trips' samples), and the data
   file of each trip whose clips are on the stick (written once; again only when a clip changed).
   Clips left in the car's memory cannot play from the stick, so they do not count.
 - Each file is written aside and then put in place: a car switched off midway leaves the last one.

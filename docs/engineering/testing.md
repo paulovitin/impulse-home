@@ -343,6 +343,13 @@ another poll after a signature mismatch.
 and reopens the popup. Each trip has an identity tag. The shared button style
 cache uses a keyed tag so that changing the highlight preserves the identity.
 
+`trips` opens Viagens on the debug demo trips: the trip being recorded first, the marks of video,
+expired video and LOCAL, the timelapse's first still and that it moves on, ★ with the Salvas
+filter, delete on the second tap, CONSUMO into ENERGIA with VOLTAR in the close button's place and
+back, and ENERGIA's own open without it. `player` opens a trip with video with ABRIR: the panel and
+the strip in the player's holes, the speed, the route, the figures following a seek, a tap on the
+chart seeking the video, a chip remembered, and nothing left after closing.
+
 `widgets` renders all five Profile sizes, checks the active trim, colour
 contrast and shortcut, and optionally saves the cards in `files/widget-check`.
 It also holds the driving widget's energy control until the editor opens
@@ -781,7 +788,9 @@ the 1.0.3 tree run `node scripts/snapshot-readability.mjs --out <web>` (`--root 
 another checkout; `--boxes` also writes each surface's boxes, font sizes and colours to
 `<name>.boxes.json`, the measurements a port starts from). On the native preview run
 `adb shell am instrument -w -e snapshots true -e scenarios portref com.havalh6.viewer.nativepreview.test/com.havalh6.viewer.NativeBenchmark`
-and pull `files/port-reference` from the preview's external storage to `<native>`. Then
+and pull `files/port-reference` from the preview's external storage to `<native>` (`-e only
+<prefix>` captures only the surfaces whose names start with it, such as `popup-trips`, which also
+writes the trip's video box, the screen as composed, the player and the CONSUMO jump). Then
 `node scripts/port-reference.mjs --before <web> --after <native> --out <page>` writes the page,
 grouped by plan part, with the surfaces the native launcher lacks marked. Both sides show demo
 signals: compare layout, content and text, not pixels. A difference that is a 1.0.4 design

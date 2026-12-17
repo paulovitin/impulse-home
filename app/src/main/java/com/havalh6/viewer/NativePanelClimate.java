@@ -65,7 +65,7 @@ final class NativePanelClimate {
         heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.getLayoutParams().height = ui.dp(20);
         TextView title = p.text("CLIMA", 11, false);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         title.setLetterSpacing(.14f);
         title.setSingleLine(true);
         heading.addView(title, new LinearLayout.LayoutParams(-2, -2));
@@ -644,7 +644,7 @@ final class NativePanelClimate {
             warmer = number(p, near, false);
             cooler = number(p, near, false);
             center = number(p, popup ? 70 : 46, false);
-            Typeface regular = Typeface.create("sans-serif", Typeface.NORMAL);
+            Typeface regular = NativeFonts.of("sans-serif", Typeface.NORMAL);
             center.setTypeface(regular);
             warmer.setTypeface(regular);
             cooler.setTypeface(regular);

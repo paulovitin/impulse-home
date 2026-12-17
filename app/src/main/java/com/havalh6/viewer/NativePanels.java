@@ -45,6 +45,12 @@ final class NativePanels {
         default void onWidgetPanel(String type) { onCard(type); }
         String read(String key);
         default TripBridge trips() { return null; }
+        /** The camera's recordings, for the trip manager; null where there is no recorder. */
+        default CameraRecorder recorder() { return null; }
+        default void playRecording(String id) {}
+        default void playTrip(long start) {}
+        /** Debug builds: a demo recording as a trip, with the demo trip's points ({"points": [...]}). */
+        default void playDemoTrip(String id, String json) {}
         default MediaTrack media() { return null; }
         default Bitmap mediaArt() { return null; }
         default Drawable sourceIcon(String packageName, String label) { return null; }
@@ -1039,8 +1045,8 @@ final class NativePanels {
     }
 
     static final class Panel extends LinearLayout {
-        private static final Typeface REGULAR = Typeface.create("sans-serif", Typeface.NORMAL);
-        private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        private static final Typeface REGULAR = NativeFonts.of("sans-serif", Typeface.NORMAL);
+        private static final Typeface MEDIUM = NativeFonts.of("sans-serif-medium", Typeface.NORMAL);
 
         final NativePanels ui;
         final String type;
@@ -1051,6 +1057,7 @@ final class NativePanels {
         final LinearLayout header;
         final TextView badge;
         private final TextView close;
+        private TextView back;
         final boolean compact;
         private final ArrayList<Runnable> updates = new ArrayList<>();
         private final ArrayList<TextView> inks = new ArrayList<>();
@@ -1060,6 +1067,8 @@ final class NativePanels {
         boolean dirty;
         boolean themeDirty;
         boolean mediaLyrics;
+        /** The trip manager: the popup reaches down to the workspace's bottom, as 1.0.3's tall popup. */
+        boolean tall;
         Runnable mediaTick;
         String[] watch = new String[0];
 
@@ -1099,7 +1108,7 @@ final class NativePanels {
                 badge = new TextView(ui.context);
                 badge.setGravity(Gravity.CENTER);
                 badge.setTextSize(9);
-                badge.setTypeface(Typeface.DEFAULT_BOLD);
+                badge.setTypeface(NativeFonts.bold());
                 badge.setLetterSpacing(.07f);
                 badge.setSingleLine();
                 badge.setEllipsize(TextUtils.TruncateAt.END);
@@ -1145,6 +1154,32 @@ final class NativePanels {
             return false;
         }
 
+        /**
+         * VOLTAR in the close button's place (1.0.3's hv-pop-back): from a view another one opened,
+         * the way back to it. Made once, beside the close button; {@link #showBack} swaps the two.
+         */
+        TextView back(Runnable onBack) {
+            if (back != null || close == null) return back;
+            back = text("VOLTAR", 15, false);
+            back.setTypeface(NativeFonts.bold());
+            back.setTag("popup:back");
+            back.setGravity(Gravity.CENTER_VERTICAL);
+            back.setPadding(ui.dp(12), 0, ui.dp(16), 0);
+            back.setCompoundDrawablePadding(ui.dp(6));
+            back.setLetterSpacing(.02f);
+            back.setOnClickListener(v -> onBack.run());
+            back.setVisibility(GONE);
+            header.addView(back, header.indexOfChild(close) + 1, new LinearLayout.LayoutParams(-2, ui.dp(44)));
+            themeDirty = true;
+            return back;
+        }
+
+        void showBack(boolean on) {
+            if (back == null) return;
+            NativePanelGlance.show(back, on);
+            NativePanelGlance.show(close, !on);
+        }
+
         void watch(String... keys) { watch = keys; }
         void bind(Runnable update) { updates.add(update); }
 
@@ -1153,6 +1188,15 @@ final class NativePanels {
             if (force || themeDirty) {
                 themeDirty = false;
                 if (close != null) close.setBackground(ui.box(ui.night() ? 0x12ffffff : 0x120e141b, 0, 12));
+                if (back != null) {
+                    back.setBackground(ui.box(ui.night() ? 0x12ffffff : 0x120e141b, 0, 14));
+                    android.graphics.drawable.Drawable arrow = ui.context.getDrawable(R.drawable.ic_tm_back);
+                    if (arrow != null) {
+                        arrow.setTint(ui.ink());
+                        arrow.setBounds(0, 0, ui.dp(18), ui.dp(18));
+                    }
+                    back.setCompoundDrawables(arrow, null, null, null);
+                }
                 applyTextColor(inks, ui.ink());
                 applyTextColor(mutes, ui.muted());
                 for (TextView button : staticButtons) ui.styleButton(button, false, true);

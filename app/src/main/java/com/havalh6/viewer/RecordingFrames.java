@@ -85,18 +85,42 @@ final class RecordingFrames {
         return out;
     }
 
+    /** What {@link #json} returns, without the JSON: the native trip manager reads it. */
+    static final class Page {
+        final boolean done;
+        /** How many stills the trip gets, once known (0 before). */
+        final int n;
+        final List<String> urls;
+        final List<Integer> at;
+
+        Page(boolean done, int n, List<String> urls, List<Integer> at) {
+            this.done = done;
+            this.n = n;
+            this.urls = urls;
+            this.at = at;
+        }
+    }
+
     /**
      * {"state":"busy"|"done","at":[0],"frames":["data:…"]}: the frames read so far and their places, leaving out the first
      * {@code have}, which the page already holds. {@code ids}: recordings, comma separated.
      */
     static String json(Context app, String ids, int have) {
+        Page p = frames(app, ids, have);
+        return page(p.done, p.n, p.urls, p.at, 0);
+    }
+
+    /** The frames read so far after the first {@code have}; the first call starts reading them. */
+    static Page frames(Context app, String ids, int have) {
         Frames set;
         synchronized (SETS) {
             newest = ids;
             set = SETS.get(ids);
             if (set != null) {
                 set.polled = SystemClock.elapsedRealtime();
-                return page(set.done, set.n, set.urls, set.at, have);
+                int from = Math.max(0, Math.min(have, set.urls.size()));
+                return new Page(set.done, set.n, new ArrayList<>(set.urls.subList(from, set.urls.size())),
+                        new ArrayList<>(set.at.subList(from, set.at.size())));
             }
             set = new Frames();
             SETS.put(ids, set);
@@ -113,7 +137,7 @@ final class RecordingFrames {
                 }
             }
         });
-        return "{\"state\":\"busy\",\"at\":[],\"frames\":[]}";
+        return new Page(false, 0, new ArrayList<>(), new ArrayList<>());
     }
 
     /** Pure. The frames are base64 data URLs, so they need no escaping. {@code n}: the trip's stills, read or not. */

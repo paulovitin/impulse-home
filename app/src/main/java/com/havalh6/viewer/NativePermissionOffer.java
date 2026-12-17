@@ -45,7 +45,7 @@ final class NativePermissionOffer extends FrameLayout {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(home.dp(22),home.dp(22),home.dp(22),home.dp(18));
         TextView title = line("Permissões necessárias",16);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(NativeFonts.bold());
         title.setLetterSpacing(.04f);
         title.setPaddingRelative(0,0,home.dp(44),0);
         CharSequence app = getContext().getApplicationInfo().loadLabel(getContext().getPackageManager());
@@ -67,7 +67,7 @@ final class NativePermissionOffer extends FrameLayout {
                 .setTextColor(0xb8edf5fa);
         TextView allow = line("Permitir",14);
         allow.setGravity(Gravity.CENTER);
-        allow.setTypeface(Typeface.DEFAULT_BOLD);
+        allow.setTypeface(NativeFonts.bold());
         allow.setMinHeight(home.dp(46));
         allow.setTextColor(0xff08131a);
         allow.setBackground(home.box(home.desktop.accentColor(),12));

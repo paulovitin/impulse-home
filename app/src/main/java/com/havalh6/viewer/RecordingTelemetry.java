@@ -78,6 +78,20 @@ final class RecordingTelemetry {
         return series.get(id);
     }
 
+    /** Every series by id, for the native player panel (read-only). */
+    Map<String, Series> all() {
+        return java.util.Collections.unmodifiableMap(series);
+    }
+
+    long total() {
+        return total;
+    }
+
+    /** [from, to] ms where the timeline has video. */
+    List<long[]> video() {
+        return video == null ? new ArrayList<>() : video;
+    }
+
     boolean isEmpty() {
         return series.isEmpty();
     }

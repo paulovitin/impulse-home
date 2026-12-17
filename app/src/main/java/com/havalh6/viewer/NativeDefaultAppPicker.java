@@ -33,14 +33,14 @@ final class NativeDefaultAppPicker extends LinearLayout {
         title = home.text(navigation ? "APP PADRÃO · NAVEGAÇÃO" : "APP PADRÃO · MÍDIA", 16);
         title.setLetterSpacing(.02f);
         title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPadding(home.dp(12), 0, home.dp(12), 0);
         head.addView(title, new LayoutParams(0, -1, 1));
         if (!selected.isEmpty()) {
             clear = home.text("LIMPAR", 13);
-            clear.setTypeface(Typeface.DEFAULT_BOLD);
+            clear.setTypeface(NativeFonts.bold());
             clear.setBackground(home.box(0x12ffffff, 14));
             clear.setPadding(home.dp(14), 0, home.dp(14), 0);
             clear.setOnClickListener(v -> choose.accept(null));

@@ -150,6 +150,27 @@ writes `scripts/fixtures/trip-kit-vectors.json` from the JS (run it with `--writ
 deliberate change), `test-trip-kit.mjs` checks the file is current, and `TripKitTest` checks the
 Java gives the same and that the route map's bands (`NativeRouteMapData.band`) agree.
 
+The native screens keep 1.0.3's layout, sizes and colours:
+
+- **Viagens** (`NativePanelTripManager`, a mode of the ENERGIA popup opened wide): the list from
+  `TripManagerRows` (the trip being recorded first, the marks of video, expired video, consumption
+  and LOCAL or USB), and the chosen trip's map, video box and figures, with ABRIR, CONSUMO, ★ and
+  APAGAR? on the second tap. The video box plays the trip's timelapse from `RecordingFrames.frames`
+  (a still every 5 s, up to 720, read on the worker and crossfaded on the main thread; it stops
+  when the box changes trip or the popup closes).
+- **CONSUMO** opens the same trip in ENERGIA › VIAGENS, the shared map and chart, and VOLTAR takes
+  the close button's place to go back to Viagens on that trip (`Panel.back`).
+- **The player's panel** (`NativeRecordingPanel`, part 1.3) fills the two holes `RecordingPlayer`
+  leaves: speed and gear, the speed and power charts, consumption, the battery and fuel gauges,
+  the lamps, the route map following the car (a tap on the route seeks there) and six figures on
+  the trip's clock; under it the chips and the wide chart (a tap or drag seeks, throttled to one
+  seek per 140 ms). The chips and the events toggle are kept in `h6_trip_chips` and
+  `h6_trip_events`, as 1.0.3. The panel is always dark, as in 1.0.3.
+- **Baixar no celular** (`NativePanelExportQr`): with trips and video together (`h6_trip_group`,
+  on by default) the link carries each trip's MP4 (`startTripLink`), and the dialog shows 1.0.3's
+  line under the steps, the video's size and then the phone's download, polled once a second; the
+  code goes away with the server, five minutes after the phone last took something.
+
 ## Screens: car (1920×720)
 
 ### Gravações

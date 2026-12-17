@@ -378,7 +378,7 @@ final class NativeSceneGeometry {
         try {
             Canvas canvas = new Canvas(bitmap);
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.BOLD));
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(height * 0.78f);
             if (paint.measureText(text) > width * 0.88f) {

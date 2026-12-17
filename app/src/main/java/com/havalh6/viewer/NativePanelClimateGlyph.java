@@ -47,7 +47,7 @@ final class NativePanelClimateGlyph extends Drawable {
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        paint.setTypeface(NativeFonts.bold());
     }
 
     static Kind toggle(String key) {

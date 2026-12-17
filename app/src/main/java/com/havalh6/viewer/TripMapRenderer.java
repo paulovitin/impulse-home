@@ -105,7 +105,7 @@ final class TripMapRenderer {
             }
         }
 
-        Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint text = NativeFonts.paint();
         text.setTextSize(12f);
         text.setColor(0xFF333333);
         float tw = text.measureText(ATTRIBUTION);

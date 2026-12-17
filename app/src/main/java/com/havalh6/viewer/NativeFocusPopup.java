@@ -132,7 +132,7 @@ final class NativeFocusPopup {
     private void styleResize() {
         resize.setText(expanded ? "‹  COMPACTO" : "›");
         resize.setTextSize(expanded ? 11 : 26);
-        resize.setTypeface(expanded ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        resize.setTypeface(expanded ? NativeFonts.bold() : NativeFonts.regular());
         resize.setLetterSpacing(expanded ? .1f : 0);
         resize.setTextColor(light ? 0xff182a38 : 0xffedf5fa);
         resize.setPadding(expanded ? 0 : home.dp(22), 0, 0, 0);
@@ -150,9 +150,16 @@ final class NativeFocusPopup {
         Rect area = home.desktop.popupBounds(expanded);
         Rect workspace = home.activity.popupWorkspaceBounds();
         if (!workspace.isEmpty() && !area.intersect(workspace)) area.set(workspace);
+        View content = frame.getChildAt(0);
+        if (content instanceof NativePanels.Panel && ((NativePanels.Panel) content).tall && !workspace.isEmpty())
+            area.bottom = Math.max(area.bottom, workspace.bottom);
         if (area.isEmpty()) return;
         place(frame, area.left, area.top, area.width(), area.height());
         if (resize == null) return;
+        // The tall trip manager has no width to toggle, and its bottom edge is the workspace's.
+        boolean tall = content instanceof NativePanels.Panel && ((NativePanels.Panel) content).tall;
+        resize.setVisibility(tall ? View.GONE : View.VISIBLE);
+        if (tall) return;
         if (expanded) {
             int w = Math.min(home.dp(128), area.width()), h = home.dp(36);
             // The handle straddles the frame and extends into the clear gap above the dock.

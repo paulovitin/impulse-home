@@ -100,7 +100,7 @@ final class NativePanelMediaView extends FrameLayout {
         metadata = new LinearLayout(ui.context);
         metadata.setOrientation(LinearLayout.VERTICAL);
         title = line(layout.title, false);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         title.setLetterSpacing(.01f);
         title.setTag("media:access");
         title.setOnClickListener(v -> {
@@ -126,7 +126,7 @@ final class NativePanelMediaView extends FrameLayout {
         if (!layout.compact) {
             for (int i = 0; i < words.length; i++) {
                 words[i] = line(i == 2 ? layout.currentLyric : layout.lyric, i != 2);
-                words[i].setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                words[i].setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
                 words[i].setGravity(Gravity.CENTER);
                 synchronizedLyrics.addView(words[i], new LinearLayout.LayoutParams(MATCH, WRAP));
             }

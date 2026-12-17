@@ -1921,7 +1921,7 @@ public class MainActivity extends Activity {
             float yHero = h * 0.36f;
             paint.setStyle(android.graphics.Paint.Style.FILL);
             paint.setColor(strong);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setTextSize(Math.min(32f * density, h * 0.38f));
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
             c.drawText(totalStr, 0f, yHero, paint);
@@ -1940,7 +1940,7 @@ public class MainActivity extends Activity {
                 else if ("critical".equals(descriptor.battery12vState)) v12Color = 0xFFEB5757;
 
                 paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+                paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.BOLD));
                 paint.setTextSize(11f * density);
                 paint.setColor(v12Color);
                 c.drawText(v12Str, w, yHero, paint);
@@ -1978,7 +1978,7 @@ public class MainActivity extends Activity {
                 }
 
                 // "12V" micro label to left of battery glyph
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+                paint.setTypeface(NativeFonts.of("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(9f * density);
                 paint.setColor(muted);
                 c.drawText("12V", battLeft - 3.5f * density, yHero, paint);
@@ -2031,7 +2031,7 @@ public class MainActivity extends Activity {
 
             // EV Chip on left: EV  <evKm> KM  <evSoc>%
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setColor(accent);
             paint.setTextSize(12f * density);
             c.drawText("EV", 0f, yChips, paint);
@@ -2045,7 +2045,7 @@ public class MainActivity extends Activity {
             c.drawText(unitStr, evLblW + evValW, yChips, paint);
             float evUnitW = paint.measureText(unitStr);
 
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(NativeFonts.of("sans-serif", android.graphics.Typeface.NORMAL));
             paint.setColor(muted);
             paint.setTextSize(12f * density);
             c.drawText(evSoc >= 0 ? evSoc + "%" : "—", evLblW + evValW + evUnitW + gap, yChips, paint);
@@ -2057,10 +2057,10 @@ public class MainActivity extends Activity {
             String gasLblStr = "GAS ";
 
             paint.setTextSize(12f * density);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(NativeFonts.of("sans-serif", android.graphics.Typeface.NORMAL));
             float gasLvlW = paint.measureText(gasLvlStr);
 
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setTextSize(10.5f * density);
             float gasUnitW = paint.measureText(gasUnitStr);
 
@@ -2079,7 +2079,7 @@ public class MainActivity extends Activity {
             paint.setTextSize(10.5f * density);
             c.drawText(gasUnitStr, gasStart + gasLblW + gasValW, yChips, paint);
 
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(NativeFonts.of("sans-serif", android.graphics.Typeface.NORMAL));
             paint.setColor(muted);
             paint.setTextSize(12f * density);
             c.drawText(gasLvlStr, gasStart + gasLblW + gasValW + gasUnitW + gap, yChips, paint);
@@ -2138,7 +2138,7 @@ public class MainActivity extends Activity {
             // Row 1: Primary big number + unit
             float yRow1 = h * 0.38f;
             paint.setColor(strong);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setTextSize(Math.min(28f * density, h * 0.35f));
             c.drawText(totalStr, colLeft, yRow1, paint);
 
@@ -2150,7 +2150,7 @@ public class MainActivity extends Activity {
             // Row 2: Status / Source Detail
             float yRow2 = h * 0.63f;
             paint.setColor(muted);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(NativeFonts.of("sans-serif", android.graphics.Typeface.NORMAL));
             paint.setTextSize(9.5f * density);
             paint.setLetterSpacing(0.06f);
             String st = statusText;
@@ -2166,7 +2166,7 @@ public class MainActivity extends Activity {
 
             // Row 3: Sub line: EV <evKm> · GAS <fuelKm>
             float yRow3 = h * 0.88f;
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setColor(accent);
             paint.setTextSize(11f * density);
             c.drawText("EV ", colLeft, yRow3, paint);
@@ -2176,11 +2176,11 @@ public class MainActivity extends Activity {
             float evValW = paint.measureText(evKm + "  ");
 
             paint.setColor(muted);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(NativeFonts.of("sans-serif", android.graphics.Typeface.NORMAL));
             c.drawText("·  ", colLeft + evLblW + evValW, yRow3, paint);
             float sepW = paint.measureText("·  ");
 
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setColor(0xFFF2994A);
             c.drawText("GAS ", colLeft + evLblW + evValW + sepW, yRow3, paint);
             float gasLblW = paint.measureText("GAS ");
@@ -2288,12 +2288,9 @@ public class MainActivity extends Activity {
             String[] pressureReadings = tireReadings(descriptor);
             String[] temps = descriptor.tireTemperatures.split("\\s*/\\s*", -1);
             String unit = descriptor.tirePressureUnit;
-            android.graphics.Typeface valueFace = android.graphics.Typeface.create("sans-serif-medium",
-                    android.graphics.Typeface.BOLD);
-            android.graphics.Typeface unitFace = android.graphics.Typeface.create("sans-serif",
-                    android.graphics.Typeface.NORMAL);
-            android.graphics.Typeface tempFace = android.graphics.Typeface.create("sans-serif-light",
-                    android.graphics.Typeface.NORMAL);
+            android.graphics.Typeface valueFace = NativeFonts.of("sans-serif-medium", android.graphics.Typeface.BOLD);
+            android.graphics.Typeface unitFace = NativeFonts.of("sans-serif", android.graphics.Typeface.NORMAL);
+            android.graphics.Typeface tempFace = NativeFonts.of("sans-serif-light", android.graphics.Typeface.NORMAL);
             float valueSize = Math.max(16f, Math.min(w, h) * .245f);
             float smallSize = Math.max(9f, valueSize * .5f);
             for (int i = 0; i < 4; i++) {
@@ -2335,7 +2332,7 @@ public class MainActivity extends Activity {
                 }
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(NativeFonts.regular());
         }
 
         private void drawStatusRoof(android.graphics.Canvas c, android.graphics.RectF vehicleRect) {
@@ -2512,8 +2509,7 @@ public class MainActivity extends Activity {
             float tempY = barTop - h * .12f;
 
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
-                    android.graphics.Typeface.NORMAL));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.NORMAL));
             // Off keeps the driver setpoint but muted so it reads as inactive.
             int tempColor = unknown || off ? muted : strong;
             if (!driver.isEmpty()) {
@@ -2534,10 +2530,9 @@ public class MainActivity extends Activity {
 
             // Right: up to three forecast columns (HOJE first when flagged).
             android.graphics.Typeface dayFace = android.os.Build.VERSION.SDK_INT >= 28
-                    ? android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, 200, false)
-                    : android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL);
-            android.graphics.Typeface dayStrong = android.graphics.Typeface.create(
-                    "sans-serif-medium", android.graphics.Typeface.NORMAL);
+                    ? NativeFonts.light()
+                    : NativeFonts.of("sans-serif-light", android.graphics.Typeface.NORMAL);
+            android.graphics.Typeface dayStrong = NativeFonts.of("sans-serif-medium", android.graphics.Typeface.NORMAL);
             float colW = Math.min(w * .15f, h * .50f);
             float dayBaseline = h * .16f;
             float fcTempBaseline = h * .66f;
@@ -2571,7 +2566,7 @@ public class MainActivity extends Activity {
                     paint.setColorFilter(null);
                     paint.setAlpha(255);
                 }
-                paint.setTypeface(today ? dayStrong : android.graphics.Typeface.DEFAULT);
+                paint.setTypeface(today ? dayStrong : NativeFonts.regular());
                 paint.setTextSize(Math.max(today ? 12f : 10f, h * (today ? .185f : .16f)));
                 fill(unknown ? muted : strong);
                 c.drawText(parts[2], cx, fcTempBaseline, paint);
@@ -2581,7 +2576,7 @@ public class MainActivity extends Activity {
             String inside = descriptor.insideText == null ? "" : descriptor.insideText;
             if (!inside.isEmpty()) {
                 paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
-                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTypeface(NativeFonts.regular());
                 float numSize = Math.max(11f, h * .18f);
                 paint.setTextSize(numSize);
                 fill(unknown ? muted : strong);
@@ -2589,8 +2584,7 @@ public class MainActivity extends Activity {
                 c.drawText(inside, tempRight, bottomY, paint);
                 float numW = paint.measureText(inside);
                 android.graphics.Paint.FontMetrics numFm = paint.getFontMetrics();
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-light",
-                        android.graphics.Typeface.NORMAL));
+                paint.setTypeface(NativeFonts.of("sans-serif-light", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(Math.max(8f, h * .11f));
                 android.graphics.Paint.FontMetrics labFm = paint.getFontMetrics();
                 float numMid = bottomY + (numFm.ascent + numFm.descent) / 2f;
@@ -2704,8 +2698,7 @@ public class MainActivity extends Activity {
                 }
                 if (!maneuver.isEmpty()) {
                     paint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                    paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
-                            android.graphics.Typeface.NORMAL));
+                    paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.NORMAL));
                     paint.setTextSize(Math.max(13f, h * .20f));
                     fill(strong);
                     c.drawText(maneuver, col * .5f, h * .88f, paint);
@@ -2733,8 +2726,7 @@ public class MainActivity extends Activity {
             float textMax = w - textX - w * .03f;
             if (textMax > 8f) {
                 paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
-                        android.graphics.Typeface.NORMAL));
+                paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.NORMAL));
                 if (!street.isEmpty()) {
                     paint.setTextSize(Math.max(16f, h * .26f));
                     fill(strong);
@@ -2762,7 +2754,7 @@ public class MainActivity extends Activity {
                 }
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(NativeFonts.regular());
         }
 
         private void drawNavMetricRow(android.graphics.Canvas c, float x, float top,
@@ -2779,8 +2771,7 @@ public class MainActivity extends Activity {
                 items.add(new String[] { eta, "ETA" });
             }
             if (items.isEmpty() || maxW <= 0f) return;
-            android.graphics.Typeface medium = android.graphics.Typeface.create("sans-serif-medium",
-                    android.graphics.Typeface.NORMAL);
+            android.graphics.Typeface medium = NativeFonts.of("sans-serif-medium", android.graphics.Typeface.NORMAL);
             float valueSize = Math.max(15f, h * .28f);
             float labelSize = Math.max(9f, h * .13f);
             float gap = Math.max(10f, h * .08f);
@@ -3043,7 +3034,7 @@ public class MainActivity extends Activity {
             float packCenterY=battery[1]+battery[3]/2;
             float lx=ox-fit*(packCenterY-385f);
             String socText=descriptor.socKnown?Math.round(descriptor.powerSoc)+"%":"—";
-            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);paint.setTextSize(15f*dp);
+            paint.setTypeface(NativeFonts.bold());paint.setTextSize(15f*dp);
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
             android.graphics.Paint.FontMetrics socFm=paint.getFontMetrics();
             float ly=h-2.5f*dp-socFm.descent;
@@ -3058,7 +3049,7 @@ public class MainActivity extends Activity {
                 bp.lineTo(bx+.34f*bs,by+bs);bp.lineTo(bx+.88f*bs,by+.4f*bs);bp.lineTo(bx+.54f*bs,by+.4f*bs);bp.close();
                 fill(withAlpha(0xFF2FB94F,Math.round(255*chargeBreathe)));c.drawPath(bp,paint);
             }
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(NativeFonts.regular());
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
             // Only this small view repaints; no dashboard telemetry or 3D render loop.
             // ~30 fps while something moves, and only while it is actually on screen.
@@ -3312,22 +3303,20 @@ public class MainActivity extends Activity {
                 boolean left = i == 0 || i == 2;
                 paint.setTextAlign(left
                         ? android.graphics.Paint.Align.RIGHT : android.graphics.Paint.Align.LEFT);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
-                        android.graphics.Typeface.BOLD));
+                paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.BOLD));
                 paint.setTextSize(Math.max(15f, Math.min(w, h) * .205f));
                 fill(signalColor);
                 c.drawText(readings[i], xs[i], valueYs[i], paint);
             }
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
-                    android.graphics.Typeface.NORMAL));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.NORMAL));
             paint.setTextSize(Math.max(7f, Math.min(w, h) * .085f));
             fill(withAlpha(muted, 0xC8));
             String unit = descriptor.metricB.isEmpty() ? "" : " · " + descriptor.metricB;
             c.drawText(descriptor.state.toUpperCase(java.util.Locale.US) + unit,
                     w * .5f, h * .98f, paint);
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(NativeFonts.regular());
         }
 
         private int tireSignalColor(String wheelState, int muted) {
@@ -3357,7 +3346,7 @@ public class MainActivity extends Activity {
             String month = new java.text.DateFormatSymbols().getShortMonths()[now.get(java.util.Calendar.MONTH)].toUpperCase(java.util.Locale.US);
             String date = day + " " + month;
             String face = descriptor.clockFace == null ? "panorama" : descriptor.clockFace;
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.NORMAL));
             if ("meridian".equals(face)) {
                 float cx = w * .33f, cy = h * .50f, r = Math.min(w, h) * .38f;
                 stroke(muted, Math.max(2f, w * .018f));
@@ -3382,7 +3371,7 @@ public class MainActivity extends Activity {
                 float gap = w * .045f, boxW = (w - gap) * .5f;
                 fill(withAlpha(muted, 0x22)); c.drawRoundRect(0, h * .12f, boxW, h * .84f, 10f, 10f, paint);
                 c.drawRoundRect(boxW + gap, h * .12f, w, h * .84f, 10f, 10f, paint);
-                paint.setTextAlign(android.graphics.Paint.Align.CENTER); paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER); paint.setTypeface(NativeFonts.of("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(Math.max(28f, h * .48f)); fill(strong); c.drawText(hh, boxW * .5f, h * .62f, paint); c.drawText(mm, boxW + gap + boxW * .5f, h * .62f, paint);
                 paint.setTextSize(Math.max(7f, h * .08f)); fill(muted); c.drawText(date, w * .5f, h * .94f, paint);
             } else if ("date-spine".equals(face)) {
@@ -3399,7 +3388,7 @@ public class MainActivity extends Activity {
                 stroke(accent, Math.max(2f, w * .012f)); c.drawLine(w * .02f, h * .72f, w * .98f, h * .72f, paint);
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(NativeFonts.regular());
         }
 
         /**
@@ -3459,8 +3448,7 @@ public class MainActivity extends Activity {
             // where EV is two, and a fixed size clips one or floats the other.
             paint.setStyle(android.graphics.Paint.Style.FILL);
             paint.setColor(color);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
-                    android.graphics.Typeface.NORMAL));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", android.graphics.Typeface.NORMAL));
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
             paint.setLetterSpacing(.06f);
             float textSize = boxH * .62f;
@@ -3680,7 +3668,7 @@ public class MainActivity extends Activity {
             family = "sans-serif-light";
             style = android.graphics.Typeface.NORMAL;
         }
-        return android.graphics.Typeface.create(family, style);
+        return NativeFonts.of(family, style);
     }
     private ImpulseViewerAccess vehicleAccess = ImpulseViewerAccess.UNAVAILABLE;
     private int vehicleSession;
@@ -6912,6 +6900,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Before any screen: the faces every native text takes (NativeFonts).
+        NativeFonts.load(this);
         readableTextPx = 18f * getResources().getDisplayMetrics().scaledDensity;
         compactTextPx = 14f * getResources().getDisplayMetrics().scaledDensity;
         // LAYOUT_NO_LIMITS / LAYOUT_IN_SCREEN are applied only while a freeform
@@ -12295,8 +12285,7 @@ public class MainActivity extends Activity {
             android.widget.TextView item = new android.widget.TextView(this);
             item.setText(row.label);
             item.setTextSize(18f);
-            item.setTypeface(android.graphics.Typeface.create(
-                    row.selected ? "sans-serif-medium" : "sans-serif", android.graphics.Typeface.NORMAL));
+            item.setTypeface(NativeFonts.of(row.selected ? "sans-serif-medium" : "sans-serif", android.graphics.Typeface.NORMAL));
             item.setTextColor(row.selected ? dockAccentColor
                     : (last ? dockLabelColorMuted() : dockLabelColor()));
             item.setGravity(android.view.Gravity.CENTER);
@@ -13644,7 +13633,7 @@ public class MainActivity extends Activity {
 
     // ── Recordings (CameraRecorder, RecordingPlayer) ─────────────────────────
 
-    private void openRecordingPlayer(String id) {
+    void openRecordingPlayer(String id) {
         if (rootLayout == null || recordingPlayer != null) return;
         if (DemoVideo.isId(id) && !DemoVideo.ready(this)) {
             final android.content.Context app = getApplicationContext();
@@ -13658,7 +13647,7 @@ public class MainActivity extends Activity {
         openPlayer(g.clips, 0, 0, null);
     }
 
-    private void openTripPlayer(long tripStart) {
+    void openTripPlayer(long tripStart) {
         if (rootLayout == null || recordingPlayer != null) return;
         long[] span = new long[2];
         java.util.List<RecordingGroups.Clip> clips = CameraRecorder.get(this).tripClips(tripStart, span);
@@ -13712,7 +13701,7 @@ public class MainActivity extends Activity {
      * Debug builds: a demo trip in the player, as a trip (panel, chart, map). Its samples come from
      * the page ({@code json}: {"points": [...]}, as tripJson gives them), its video from DemoVideo.
      */
-    private void openDemoTrip(String id, String json) {
+    void openDemoTrip(String id, String json) {
         if (rootLayout == null || recordingPlayer != null || !DemoVideo.isId(id)) return;
         final long[] span = DemoVideo.span(id);
         if (span == null) return;
@@ -13745,6 +13734,26 @@ public class MainActivity extends Activity {
         }
         recordingTelemetryJson = "";
         final RecordingPlayer[] self = new RecordingPlayer[1];
+        // 1.3: the telemetry panel and the chart strip, in the holes the player leaves.
+        float panelZ = 65 * getResources().getDisplayMetrics().density;
+        final NativeRecordingPanel panel = recordingPanel = new NativeRecordingPanel(this, rootLayout, panelZ,
+                new NativeRecordingPanel.Host() {
+            @Override public void seek(long ms) {
+                if (recordingPlayer != null) recordingPlayer.seekTo(ms);
+            }
+
+            @Override public void scrub(boolean on) {
+                if (recordingPlayer != null) recordingPlayer.scrub(on);
+            }
+
+            @Override public String preference(String key, String fallback) {
+                return home == null ? fallback : home.desktop.legacyPreference(key, fallback);
+            }
+
+            @Override public void setPreference(String key, String value) {
+                if (home != null) home.desktop.setLegacyPreference(key, value);
+            }
+        });
         recordingPlayer = self[0] = new RecordingPlayer(this, files, starts, lengths, tripStart, tripEnd,
                 pageTopInsetPx(), compensatedBottomMarginPx(launcherBottomGapPx()), new RecordingPlayer.Host() {
             @Override
@@ -13753,6 +13762,7 @@ public class MainActivity extends Activity {
                 // The quick-card rail is a native view above the page: it would show through the
                 // strip's hole, so it steps aside while the strip is up.
                 hideCardRailForPlayer(shown && stripWidth > 0);
+                panel.place(shown, left, top, width, height, stripLeft, stripTop, stripWidth, stripHeight);
                 pushRecordingPanel(shown, left, top, width, height, stripLeft, stripTop, stripWidth, stripHeight);
             }
 
@@ -13773,6 +13783,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPosition(long ms, boolean playing, float speed) {
+                panel.at(ms);
                 emitUi("recordingPosition", uiData("ms", ms, "playing", playing, "speed", (double) speed));
             }
         }, () -> {
@@ -13780,6 +13791,8 @@ public class MainActivity extends Activity {
             recordingPlayer = null;
             recordingTelemetryJson = "";
             hideCardRailForPlayer(false);
+            panel.remove();
+            if (recordingPanel == panel) recordingPanel = null;
             if (p != null) rootLayout.removeView(p);
             // The camera / map widgets come back as the page last placed them.
             applyStreamViews(lastStreamViewsJson);
@@ -13828,6 +13841,13 @@ public class MainActivity extends Activity {
 
     /** The open recording's telemetry for the page (getRecordingTelemetry); "" until read. */
     private volatile String recordingTelemetryJson = "";
+    /** Checks and captures: the open player to this moment (ms on its timeline). */
+    void seekRecordingForTest(long ms) {
+        if (recordingPlayer != null) recordingPlayer.seekTo(ms);
+    }
+
+    /** The open player's native panel (1.3); null when no player is open. */
+    private NativeRecordingPanel recordingPanel;
     /** The page's last stream widget list, re-applied when the player opens and closes. */
     private String lastStreamViewsJson = "[]";
 
@@ -13880,6 +13900,10 @@ public class MainActivity extends Activity {
                 if (recordingPlayer != p) return;
                 recordingTelemetryJson = json;
                 p.setTelemetry(profile, events);
+                if (any && recordingPanel != null) {
+                    boolean demo = !files.isEmpty() && files.get(0).equals(DemoVideo.file(this));
+                    recordingPanel.setData(t, events, demo);
+                }
             });
         }, "rec-telemetry").start();
     }

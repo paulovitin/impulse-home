@@ -302,7 +302,7 @@ final class NativePanelDriving {
             label.setMaxLines(1);
             label.setEllipsize(TextUtils.TruncateAt.END);
             label.setGravity(popup ? Gravity.CENTER_VERTICAL | Gravity.START : Gravity.CENTER);
-            label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            label.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             if (android.os.Build.VERSION.SDK_INT >= 26)
                 label.setAutoSizeTextTypeUniformWithConfiguration(popup ? 12 : 8, popup ? 14 : panel.compact ? 9 : 11, 1,
@@ -316,7 +316,7 @@ final class NativePanelDriving {
             state.setMaxLines(1);
             state.setIncludeFontPadding(false);
             state.setTextSize(popup ? 12 : panel.compact ? 8 : 9);
-            state.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            state.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
             state.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(state, new LayoutParams(-2, -1));
             if (glyph != null && popup) addView(glyph, new LayoutParams(iconSize, iconSize));

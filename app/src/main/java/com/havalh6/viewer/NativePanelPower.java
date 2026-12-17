@@ -271,7 +271,7 @@ final class NativePanelPower {
 
     private static TextView caption(NativePanels.Panel p, String value) {
         TextView caption = p.text(value, 11, true);
-        caption.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        caption.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
         caption.setLetterSpacing(.075f);
         caption.setSingleLine();
         return caption;
@@ -749,7 +749,7 @@ final class NativePanelPower {
                     new float[] {0, .72f, 1}, Shader.TileMode.CLAMP));
             label.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
             label.setTextAlign(Paint.Align.CENTER);
-            caption.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            caption.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
             caption.setTextAlign(Paint.Align.CENTER);
             sweep.setShader(new LinearGradient(0, 0, 0, 1, new int[] {0x007cf571, 0xccd2ffcb, 0x007cf571},
                     new float[] {0, .45f, 1}, Shader.TileMode.CLAMP));

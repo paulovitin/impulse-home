@@ -92,6 +92,21 @@ public class NativePanelDataTest {
         assertEquals("no-wifi", offline.reason);
     }
 
+    @Test
+    public void tripLinkKeepsTheVideoSizeAndSaysHowTheDownloadGoes() throws Exception {
+        JSONObject response = new JSONObject().put("state", "on").put("videoBytes", 512_400_000L)
+                .put("links", new JSONArray().put(wifiLink("Wi-Fi do carro", "http://hotspot.invalid/export/")));
+        assertEquals(512_400_000L, NativePanelExportQr.Data.parse(response.toString()).videoBytes);
+        assertEquals(0, NativePanelExportQr.Data.parse("{\"state\":\"error\",\"videoBytes\":5}").videoBytes);
+        // 1.0.3's state line: the size, then the phone's download.
+        assertEquals("Vídeo · 512 MB", NativePanelExportQr.State.line(512_400_000L, false, 0, 0));
+        assertEquals("Vídeo · 1 MB", NativePanelExportQr.State.line(200_000L, false, 0, 0));
+        assertEquals("Vídeo · 1,5 GB", NativePanelExportQr.State.line(1_500_000_000L, false, 0, 0));
+        assertEquals("Enviando 43%", NativePanelExportQr.State.line(512_400_000L, true, 43, 0));
+        assertEquals("Enviado", NativePanelExportQr.State.line(512_400_000L, false, 0, 1));
+        assertEquals("", NativePanelExportQr.State.line(0, false, 0, 0));
+    }
+
     private static JSONObject wifiLink(String label, String url) throws Exception {
         QrCode code = QrCode.encodeText(url, QrCode.Ecc.MEDIUM);
         return new JSONObject().put("label", label).put("url", url)

@@ -37,10 +37,10 @@ import static com.havalh6.viewer.NativeDesktopClockModel.minuteAt;
 
 /** Native Canvas port of the shipped clock geometry in assets/clock-faces.js. */
 final class NativeDesktopClock extends View {
-    private static final Typeface REGULAR = Typeface.create("sans-serif", Typeface.NORMAL);
-    private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-    private static final Typeface BOLD = Typeface.create("sans-serif", Typeface.BOLD);
-    private static final Typeface HEAVY = Typeface.create("sans-serif-black", Typeface.NORMAL);
+    private static final Typeface REGULAR = NativeFonts.of("sans-serif", Typeface.NORMAL);
+    private static final Typeface MEDIUM = NativeFonts.of("sans-serif-medium", Typeface.NORMAL);
+    private static final Typeface BOLD = NativeFonts.of("sans-serif", Typeface.BOLD);
+    private static final Typeface HEAVY = NativeFonts.of("sans-serif-black", Typeface.NORMAL);
     private static final float[] DIAL_X = new float[60];
     private static final float[] DIAL_Y = new float[60];
 

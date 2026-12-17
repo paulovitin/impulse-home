@@ -2399,7 +2399,7 @@ final class NativeDesktopEditor {
                     + '|' + night + '|' + viewportWidth + 'x' + viewportHeight + '|' + gap[0] + '/' + gap[1]);
             ScenePhoto cached = desktopPhotos.get(desk.id);
             carPhoto = captureAllowed() && cached != null && photoKey.equals(cached.key) ? cached : null;
-            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            paint.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
             paint.setFilterBitmap(true);
             post(() -> {
                 if (!isAttachedToWindow()) return;
@@ -2574,7 +2574,7 @@ final class NativeDesktopEditor {
         text.setTextSize(size);
         text.setTextColor(ink());
         text.setIncludeFontPadding(false);
-        text.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        text.setTypeface(bold ? NativeFonts.semibold() : NativeFonts.regular());
         return text;
     }
 

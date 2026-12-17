@@ -260,6 +260,32 @@ final class NativeRouteMapData {
         return selected;
     }
 
+    /**
+     * How far along the route (0..1, by point) the route passes nearest to a screen point within
+     * {@code radius}; NaN when it passes farther. The segment's own share, not just its points.
+     */
+    double alongAt(Camera camera, int width, int height, float x, float y, float radius) {
+        int n = route.size();
+        if (n < 2) return Double.NaN;
+        double originX = camera.x - width * .5 - worldOffset(camera);
+        double originY = camera.y - height * .5;
+        double best = radius * (double) radius, along = Double.NaN;
+        double ax = Math.scalb(route.get(0).x, camera.zoom) - originX, ay = Math.scalb(route.get(0).y, camera.zoom) - originY;
+        for (int i = 1; i < n; i++) {
+            double bx = Math.scalb(route.get(i).x, camera.zoom) - originX, by = Math.scalb(route.get(i).y, camera.zoom) - originY;
+            double dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+            double k = len > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len)) : 0;
+            double ex = ax + k * dx - x, ey = ay + k * dy - y, d = ex * ex + ey * ey;
+            if (d < best) {
+                best = d;
+                along = (i - 1 + k) / (n - 1);
+            }
+            ax = bx;
+            ay = by;
+        }
+        return along;
+    }
+
     int band(Fix fix, String metric) {
         switch (metric) {
             case "ev":

@@ -97,7 +97,7 @@ final class NativePanelEnergy {
                     heading.setGravity(Gravity.CENTER_VERTICAL);
                     title.setTextSize(10);
                     title.setLetterSpacing(.14f);
-                    title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                    title.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
                 }
                 heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
                 source = panel.text("", 9, true);
@@ -246,7 +246,7 @@ final class NativePanelEnergy {
             if (layout == NativePanelEnergyWidgetLayout.WIDE) {
                 caption.setLetterSpacing(.08f);
                 caption.setSingleLine(true);
-                value.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                value.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
                 value.setFontFeatureSettings("tnum");
                 if (size == 24) value.setGravity(Gravity.CENTER);
             }
@@ -359,7 +359,7 @@ final class NativePanelEnergy {
             if (fuelOff != stopped) {
                 fuelOff = stopped;
                 fuelNow.setTextSize(stopped ? 13 : 24);
-                fuelNow.setTypeface(Typeface.create(stopped ? "sans-serif" : "sans-serif-medium", Typeface.NORMAL));
+                fuelNow.setTypeface(stopped ? NativeFonts.regular() : NativeFonts.semibold());
             }
             String fuel = stopped ? "Motor\ndesligado" : idle ? NativePanelEnergyPresentation.number(s.idleFuelPerHour, 1)
                     : NativePanelEnergyPresentation.fuel(s.fuelKmPerL, litres);
@@ -618,8 +618,8 @@ final class NativePanelEnergy {
                     stopTotals[period.ordinal()] = NativePanelRange.parse(bridge.getStopTotals(
                             Long.toString(period.start(to.getTimeInMillis()))));
                 }
-                return new Object[]{bridge.getTrips(0, 80), arr(bridge.getDays(fmt.format(from.getTime()), fmt.format(to.getTime()))),
-                        arr(bridge.getMonths()), NativePanelRange.parse(bridge.getTotals()), stopTotals};
+                return new Object[]{bridge.getTrips(0, 80), parseArray(bridge.getDays(fmt.format(from.getTime()), fmt.format(to.getTime()))),
+                        parseArray(bridge.getMonths()), NativePanelRange.parse(bridge.getTotals()), stopTotals};
             }, result -> {
                 historyAt = SystemClock.elapsedRealtime();
                 historyDays = span;
@@ -628,7 +628,7 @@ final class NativePanelEnergy {
                 String nextTrips = (String) result[0];
                 if (!java.util.Objects.equals(tripsJson, nextTrips)) {
                     tripsJson = nextTrips;
-                    trips = arr(nextTrips);
+                    trips = parseArray(nextTrips);
                 }
                 this.days = (JSONArray) result[1];
                 railBars = dailyBars(this.days);
@@ -670,13 +670,13 @@ final class NativePanelEnergy {
         }
     }
 
-    private static JSONArray arr(String raw) {
+    static JSONArray parseArray(String raw) {
         if (raw == null) return new JSONArray();
         try { return new JSONArray(raw); }
         catch (org.json.JSONException ignored) { return new JSONArray(); }
     }
 
-    private static final class GestureRegion extends LinearLayout implements NativeDesktopView.ScrollContainer {
+    static final class GestureRegion extends LinearLayout implements NativeDesktopView.ScrollContainer {
         GestureRegion(Context context, String tag) {
             super(context);
             setOrientation(VERTICAL);
@@ -690,6 +690,10 @@ final class NativePanelEnergy {
         boolean dataOnly, useProfile, historyAsList, settingsOpen;
         String mapMetric = "speed";
         NativePanelEnergyHistory.Period historyPeriod = NativePanelEnergyHistory.Period.WEEK;
+        /** Viagens asks for the trip manager on the next open; CONSUMO leaves a way back to it. */
+        boolean openManager, managerBack, keptOnly;
+        String managerKey = "";
+        final TripManagerRows.Demo demoVideo = new TripManagerRows.Demo();
     }
 
     // Match a share action to the specific recorder result that produced it.
@@ -756,7 +760,7 @@ final class NativePanelEnergy {
         }
     }
 
-    private static final class Workspace {
+    static final class Workspace {
         final NativePanels.Panel p;
         final NativePanels ui;
         final LinearLayout body;
@@ -798,6 +802,8 @@ final class NativePanelEnergy {
         NativeRouteMap routeMap;
         NativePanelEnergyMapOverlay mapOverlay;
         RouteGraphic routeGraphic;
+        NativePanelTripManager manager;
+        boolean hasManagerBack;
 
         Workspace(NativePanels.Panel panel) {
             p = panel;
@@ -829,8 +835,11 @@ final class NativePanelEnergy {
                 p.body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
             }
             lastTab = selection.tab;
+            boolean toManager = p.popup && selection.openManager;
+            if (!toManager) selection.managerBack = false;
+            selection.openManager = false;
             // Panel.paint performs the first update when attached or measured offscreen.
-            renderContent(selection.settingsOpen ? 3 : lastTab, false);
+            renderContent(toManager ? NativePanelTripManager.MODE : selection.settingsOpen ? 3 : lastTab, false);
             p.bind(this::update);
             p.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View view) {
@@ -861,6 +870,12 @@ final class NativePanelEnergy {
             if (p.popup) bar.setMarginStart(ui.dp(24));
             int at = p.popup ? host.indexOfChild(p.badge) : host.getChildCount();
             host.addView(tabBar, at, bar);
+            if (p.popup) {
+                // CONSUMO from the trip manager: VOLTAR in the close button's place, as 1.0.3.
+                p.back(() -> render(NativePanelTripManager.MODE)).setContentDescription("Voltar para Viagens");
+                hasManagerBack = true;
+                at++;
+            }
             String[] names = {"Agora", "Viagens", "Histórico"};
             for (int i = 0; i < names.length; i++) {
                 int index = i;
@@ -875,6 +890,12 @@ final class NativePanelEnergy {
             gear.setMarginStart(ui.dp(6));
             host.addView(settings, at + 1, gear);
             if (!p.popup) p.cell(host, p.button("Abrir", () -> ui.open("consumption")));
+        }
+
+        /** CONSUMO in the trip manager: the trip in VIAGENS, with its full map and figures. */
+        void toTrips() {
+            pick.reset(false);
+            render(1);
         }
 
         private void selectTab(int index) {
@@ -941,6 +962,10 @@ final class NativePanelEnergy {
 
         private void renderContent(int value, boolean listOnly) {
             closeMapOverlay();
+            if (manager != null) {
+                manager.leave();
+                manager = null;
+            }
             tripRequest++;
             tab = value;
             selection.settingsOpen = tab == 3;
@@ -960,6 +985,11 @@ final class NativePanelEnergy {
                 case 1: renderTrips(); break;
                 case 2: renderHistory(); break;
                 case 3: renderSettings(); break;
+                case NativePanelTripManager.MODE:
+                    manager = new NativePanelTripManager(this);
+                    manager.attachHead();
+                    manager.render();
+                    break;
                 default: renderNow(); break;
             }
         }
@@ -983,7 +1013,12 @@ final class NativePanelEnergy {
                     && (tab != 1 || !liveDetail || detailId == 0 || exampleDetail);
             ui.text(demoBadge, showDemo ? p.popup ? "DEMO" : NativePanels.DEMO : "");
             if (p.popup && showDemo && demoBadge.getContentDescription() == null) demoBadge.setContentDescription(NativePanels.DEMO);
-            NativePanelGlance.show(demoBadge, showDemo);
+            NativePanelGlance.show(demoBadge, showDemo && manager == null);
+            if (hasManagerBack) p.showBack(selection.managerBack && manager == null);
+            if (manager != null) {
+                manager.update();
+                return;
+            }
             if (now != null) {
                 chartSpan = configuredSpan(ui);
                 chartDensity = configuredDensity(ui);
@@ -1065,7 +1100,7 @@ final class NativePanelEnergy {
             }
         }
 
-        private void updateTripDetail() {
+        void updateTripDetail() {
             if (liveDetail && exampleDetail) {
                 updateDemoTrip();
                 return;
@@ -1180,7 +1215,7 @@ final class NativePanelEnergy {
 
                 chart = tile(right, "energy:chart-zone", 308, 0);
                 windowTitle = caption("", 13);
-                windowTitle.setTypeface(Typeface.DEFAULT_BOLD);
+                windowTitle.setTypeface(NativeFonts.bold());
                 chart.addView(windowTitle);
                 LinearLayout legend = row(chart);
                 legend.setGravity(Gravity.CENTER_VERTICAL);
@@ -1200,7 +1235,7 @@ final class NativePanelEnergy {
                 chart.addView(graph, new LinearLayout.LayoutParams(-1, 0, 1));
                 levels = tile(right, "energy:levels", 62, 10);
                 levelsTitle = caption("NÍVEIS", 13);
-                levelsTitle.setTypeface(Typeface.DEFAULT_BOLD);
+                levelsTitle.setTypeface(NativeFonts.bold());
                 levels.addView(levelsTitle);
                 LinearLayout gauges = row(levels);
                 gauges.setGravity(Gravity.CENTER_VERTICAL);
@@ -1228,7 +1263,7 @@ final class NativePanelEnergy {
 
             private TextView legendItem(LinearLayout row, String text, int color, int second) {
                 View swatch = new View(ui.context) {
-                    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    private final Paint paint = NativeFonts.paint();
                     @Override protected void onDraw(Canvas canvas) {
                         paint.setColor(color);
                         float corner = getHeight() * .5f;
@@ -1332,11 +1367,11 @@ final class NativePanelEnergy {
                     column.setGravity(Gravity.CENTER_HORIZONTAL);
                     row.addView(column, new LinearLayout.LayoutParams(0, instant ? -1 : -2, 1));
                     caption = caption(name, 12);
-                    caption.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                    caption.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
                     caption.setGravity(Gravity.CENTER);
                     column.addView(caption);
                     value = caption("—", size);
-                    value.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                    value.setTypeface(NativeFonts.of("sans-serif-medium", Typeface.NORMAL));
                     value.setLetterSpacing(0f);
                     value.setFontFeatureSettings("tnum");
                     value.setGravity(Gravity.CENTER);
@@ -1374,7 +1409,7 @@ final class NativePanelEnergy {
                     cell.setOrientation(LinearLayout.HORIZONTAL);
                     cell.setGravity(Gravity.CENTER_VERTICAL);
                     percentage = caption("—", 17);
-                    percentage.setTypeface(Typeface.DEFAULT_BOLD);
+                    percentage.setTypeface(NativeFonts.bold());
                     cell.addView(percentage);
                     gauge = new LevelView(ui, electric, true);
                     LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ui.dp(8), 1);
@@ -1563,7 +1598,7 @@ final class NativePanelEnergy {
                     if (t != null && t.optLong("startMs") == id) { row = t; break; }
                 }
                 if (row == null) {
-                    render(1, true);
+                    render(manager != null ? NativePanelTripManager.MODE : 1, true);
                     return;
                 }
                 focusTrip(id, live);
@@ -1587,7 +1622,7 @@ final class NativePanelEnergy {
         }
 
         private boolean waitingFor(long id, long request) {
-            return p.isAttachedToWindow() && tab == 1 && detailId == id && tripRequest == request;
+            return p.isAttachedToWindow() && (tab == 1 || manager != null) && detailId == id && tripRequest == request;
         }
 
         private void loadSaved(TripBridge bridge, long id, long request, int attempt) {
@@ -1612,7 +1647,7 @@ final class NativePanelEnergy {
                         break;
                     case LIST:
                         ui.energyData.refreshAfterFinish();
-                        render(1, true);
+                        render(manager != null ? NativePanelTripManager.MODE : 1, true);
                         break;
                 }
             });
@@ -1678,6 +1713,10 @@ final class NativePanelEnergy {
         }
 
         void drawDetail() {
+            if (manager != null) {
+                manager.drawMap();
+                return;
+            }
             closeMapOverlay();
             LinearLayout target = splitTrips() && tripDetailColumn != null ? tripDetailColumn : body;
             target.removeAllViews();
@@ -2255,7 +2294,7 @@ final class NativePanelEnergy {
     }
 
     private static final class LevelView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint paint = NativeFonts.paint();
         private final NativePanels ui;
         private final boolean battery;
         private final boolean popupPalette;
@@ -2332,7 +2371,7 @@ final class NativePanelEnergy {
         private final NativePanels ui;
         private final boolean footer, widgetPlot;
         private final float pixel;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint paint = NativeFonts.paint();
         private final Path drive = new Path(), regen = new Path(), fuel = new Path();
         private final RectF plot = new RectF();
         private final DashPathEffect dash;
@@ -2479,7 +2518,7 @@ final class NativePanelEnergy {
 
         private void axes(Canvas c) {
             paint.setStyle(Paint.Style.FILL);
-            paint.setTypeface(Typeface.DEFAULT);
+            paint.setTypeface(NativeFonts.regular());
             paint.setTextSize(ui.dp(12));
             paint.setColor(ui.muted());
             paint.setTextAlign(Paint.Align.LEFT);
@@ -2506,7 +2545,7 @@ final class NativePanelEnergy {
             paint.setColor(color);
             paint.setAlpha(242);
             paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTypeface(NativeFonts.bold());
             paint.setTextSize(ui.dp(footer || widgetPlot ? 20 : 16));
             paint.setShadowLayer(ui.dp(3), 0, 0, 0xd9000000);
             float baseline = y + (trough ? ui.dp(18) : -ui.dp(5));
@@ -2577,7 +2616,7 @@ final class NativePanelEnergy {
     private static final class Bars extends View {
         final NativePanels ui;
         final NativePanelEnergyHistory history;
-        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint paint = NativeFonts.paint();
         final String[] readings;
         Bars(NativePanels ui, NativePanelEnergyHistory history) {
             super(ui.context);
@@ -2630,7 +2669,7 @@ final class NativePanelEnergy {
     private static final class RouteGraphic extends View implements NativeDesktopView.ScrollContainer {
         private final NativePanels ui;
         private final Path line = new Path(), area = new Path();
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint paint = NativeFonts.paint();
         private final RectF plot = new RectF();
         private final SimpleDateFormat time = new SimpleDateFormat("HH:mm", Locale.getDefault());
         private final String[] clockLabels = new String[5];
