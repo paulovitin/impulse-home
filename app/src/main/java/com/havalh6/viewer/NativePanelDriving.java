@@ -298,7 +298,8 @@ final class NativePanelDriving {
             label.setText(popup && name.equals("Pedal único") ? name.toUpperCase(java.util.Locale.ROOT) : name);
             label.setTextSize(popup ? 14 : panel.compact ? 9 : 11);
             label.setIncludeFontPadding(false);
-            label.setSingleLine(true);
+            // One line without setSingleLine: its horizontal scrolling draws a centred, autosized label off the tile.
+            label.setMaxLines(1);
             label.setEllipsize(TextUtils.TruncateAt.END);
             label.setGravity(popup ? Gravity.CENTER_VERTICAL | Gravity.START : Gravity.CENTER);
             label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -312,7 +313,7 @@ final class NativePanelDriving {
             addView(label, new LayoutParams(0, -1, 1));
             state = new TextView(ui.context);
             state.setGravity(Gravity.CENTER);
-            state.setSingleLine(true);
+            state.setMaxLines(1);
             state.setIncludeFontPadding(false);
             state.setTextSize(popup ? 12 : panel.compact ? 8 : 9);
             state.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));

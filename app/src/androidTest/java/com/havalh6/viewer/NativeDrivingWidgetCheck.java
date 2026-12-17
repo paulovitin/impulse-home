@@ -93,6 +93,7 @@ final class NativeDrivingWidgetCheck {
             require(chip.isEnabled() && label.getWidth() > 0 && label.getHeight() > 0
                     && label.getLayout() != null && label.getLayout().getLineCount() > 0
                     && label.getLayout().getEllipsisCount(0) < label.length(), context + " ilegível");
+            require(inked(label), context + " rótulo desenhado fora do botão");
             float x = area.exactCenterX(), y = area.exactCenterY();
             require(NativeDesktopView.interactiveChild(panel, x, y, false), context + " interceptado");
             // A detached View queues click callbacks until attachment. Probe hit testing with DOWN/CANCEL,
@@ -126,6 +127,21 @@ final class NativeDrivingWidgetCheck {
                 panel.paint(false);
                 require(chip.isSelected() && chip.isEnabled() && chip.getAlpha() == 1f, context + " não retomou destaque");
             }
+        }
+    }
+
+    /** Whether drawing the label puts any ink inside its own bounds. */
+    private static boolean inked(TextView label) {
+        android.graphics.Bitmap frame = android.graphics.Bitmap.createBitmap(label.getWidth(), label.getHeight(),
+                android.graphics.Bitmap.Config.ARGB_8888);
+        try {
+            label.draw(new android.graphics.Canvas(frame));
+            int[] pixels = new int[frame.getWidth() * frame.getHeight()];
+            frame.getPixels(pixels, 0, frame.getWidth(), 0, 0, frame.getWidth(), frame.getHeight());
+            for (int pixel : pixels) if ((pixel >>> 24) > 0x40) return true;
+            return false;
+        } finally {
+            frame.recycle();
         }
     }
 
